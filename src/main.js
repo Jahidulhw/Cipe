@@ -3,6 +3,7 @@ import { lighting, player } from './config.js'
 import { createRoom } from './room.js'
 import { applySurfaces } from './surfaces.js'
 import { createPlayer } from './player.js'
+import { createCeilingLight } from './lights.js'
 
 const canvas = document.querySelector('canvas')
 const renderer = new WebGLRenderer({ canvas, antialias: true })
@@ -30,13 +31,21 @@ window.addEventListener('resize', resize)
 createRoom(scene)
 await applySurfaces(scene, renderer)
 const controls = createPlayer(camera, canvas)
+const ceilingLight = createCeilingLight(scene)
+document.addEventListener('keydown', event => {
+  if (event.code !== 'KeyE' || event.repeat || !controls.active()) return
+  if (ceilingLight.reachable(camera)) ceilingLight.set(!ceilingLight.on)
+})
 let previousTime = performance.now()
+// Lets automated checks place the camera without pointer lock.
+if (import.meta.env.DEV) window.__room = { scene, camera, ceilingLight, render: () => { needsRender = true } }
 
 renderer.setAnimationLoop(time => {
   const dt = Math.min((time - previousTime) / 1000, player.maxStepSeconds)
   previousTime = time
   if (!controls.active() && !needsRender) return
   controls.update(dt)
+  if (controls.active()) ceilingLight.update(dt)
   renderer.render(scene, camera)
   needsRender = false
 })

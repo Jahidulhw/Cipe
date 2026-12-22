@@ -96,7 +96,9 @@ for item in data['meshes']:
     mesh.update()
     mesh.normals_split_custom_set_from_vertices(triples(item['normals']))
     if item['name'] == 'bulb':
-        mat = material((116, 104, 91), emitter=True)
+        # The fan ring has about twice the surface of the old dome diffuser.
+        # Halve its radiance so the room keeps the same total light.
+        mat = material((56, 50, 44), emitter=True)
     else:
         mat = material(item['color'], cloth=item['name'] == 'curtain')
     mesh.materials.append(mat)

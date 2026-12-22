@@ -59,15 +59,20 @@ test('clear paths lead from the door to the bed, shelves and both ends of the de
     }
     return p
   }
-  const bed = follow([-1.15, 0.1], [-1.15, -0.63])
-  const shelves = follow([-1.64, -0.53])
+  const bedEdge = furniture.bed.z + furniture.bed.d / 2
+  const bed = follow([-1.15, 0.1], [-1.15, bedEdge + player.radius + 0.05])
+  // The shelves hang over the bed. Their door end is in arm's reach from
+  // the aisle beside the bed.
+  const shelves = follow([-1.6, bedEdge + player.radius + 0.01])
   const desk = follow([0.05, 0.53], [1.34, 0.53])
   follow([0.1, 0.02], [0.3, -0.755], [1.345, -0.755])
 
   walk(bed, 0, 0, 1, 0.3, furnishings)
-  near(bed.z, furniture.bed.z + furniture.bed.d / 2 + player.radius)
+  near(bed.z, bedEdge + player.radius)
   walk(shelves, 0, -1, 0, 0.3, furnishings)
-  near(shelves.x, furniture.shelves.x + furniture.shelves.d / 2 + player.radius)
+  const shelfEnd = furniture.shelves.z + furniture.shelves.w / 2
+  const shelfFront = furniture.shelves.x + furniture.shelves.d / 2
+  assert.ok(Math.hypot(shelves.x - shelfFront, Math.max(0, shelves.z - shelfEnd)) < 0.3)
   walk(desk, 0, 1, 0, 0.3, furnishings)
   near(desk.x, furniture.desk.x - furniture.desk.d * furniture.desk.depthScale / 2 - player.radius)
 })

@@ -1,5 +1,7 @@
-import { Color, Float32BufferAttribute, MeshBasicMaterial, PointLight, SpotLight } from 'three'
-import { door, lighting, room, windowCover } from './config.js'
+import {
+  Color, LineCurve3, Mesh, MeshBasicMaterial, PointLight, SpotLight, TorusGeometry, TubeGeometry, Vector3,
+} from 'three'
+import { door, fan, lighting, room, windowCover } from './config.js'
 import { box, frame, group, paint, place, plane, turned } from './forms.js'
 import { createCurtain } from './curtain.js'
 import { createDoor } from './door.js'
@@ -74,31 +76,47 @@ function createWall(scene, side, w, x, z, rotation) {
   if (side === 'right') createCurtain(wall)
 }
 
+// A caged ceiling fan. The glowing ring around the blades is the room's main
+// light, hung from the canopy on thin dark spokes that clear the blade tips.
 function lightingAndFixture(scene) {
   const fixture = group(scene, 0, room.height, 0)
   fixture.name = 'fixture'
-  const metal = paint('#b98c5d', { metalness: 0.85, roughness: 0.29 })
-  const glass = new MeshBasicMaterial({ vertexColors: true })
+  const metal = paint('#9a9ca1', { metalness: 0.2, roughness: 0.45 })
+  // Lit mostly from below by the ring, so keep the undersides a clean grey.
+  const blade = paint('#c3c5ca', { roughness: 0.6, emissive: '#55565b' })
+  const dark = paint('#26262b', { metalness: 0.5, roughness: 0.45 })
+  const y = -fan.drop
+  turned(fixture, metal, [[0, -0.034], [0.048, -0.034], [0.06, -0.022], [0.063, 0]], 0, 0, 0, 40)
+  turned(fixture, metal, [[0.012, y + 0.04], [0.012, -0.03]], 0, 0, 0, 16)
   turned(fixture, metal, [
-    [0.173, -0.063], [0.192, -0.054], [0.193, -0.038], [0.178, -0.029],
-    [0.184, -0.013], [0.185, 0],
-  ], 0, 0, 0, 64)
-  const diffuser = turned(fixture, glass, [
-    [0, -0.126], [0.061, -0.122], [0.113, -0.108],
-    [0.152, -0.086], [0.174, -0.062], [0.175, -0.051],
-  ], 0, 0, 0, 64)
-  diffuser.name = 'bulb'
-  const points = diffuser.geometry.attributes.position
-  const colors = []
-  const light = new Color('#ffe7bd')
-  for (let i = 0; i < points.count; i++) {
-    const radius = Math.hypot(points.getX(i), points.getZ(i)) / 0.175
-    colors.push(...light.clone().multiplyScalar(0.95 + 9 * (1 - radius ** 4)).toArray())
+    [0, y - 0.046], [0.028, y - 0.045], [0.056, y - 0.034], [0.068, y - 0.012],
+    [0.068, y + 0.016], [0.05, y + 0.032], [0.014, y + 0.042],
+  ], 0, 0, 0, 40)
+
+  const rotor = group(fixture, 0, y - 0.012, 0)
+  rotor.name = 'rotor'
+  for (let i = 0; i < fan.blades; i++) {
+    const arm = group(rotor)
+    arm.rotation.y = i * Math.PI * 2 / fan.blades
+    box(arm, dark, 0.05, 0.008, 0.026, 0.078, 0.004, 0, 0.002)
+    const reach = fan.ring / 2 - 0.04
+    const length = reach - 0.085
+    box(arm, blade, length, 0.006, fan.bladeWidth, 0.085 + length / 2, 0, 0, 0.003).rotation.x = 0.16
   }
-  diffuser.geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
-  turned(fixture, metal, [
-    [0, -0.14], [0.013, -0.137], [0.024, -0.125], [0.024, -0.122],
-  ], 0, 0, 0)
+
+  const ring = new Mesh(
+    new TorusGeometry(fan.ring / 2, fan.tube, 16, 96),
+    new MeshBasicMaterial({ color: new Color('#fff6e8').multiplyScalar(fan.glow) }),
+  )
+  ring.name = 'bulb'
+  ring.rotation.x = Math.PI / 2
+  place(fixture, ring, 0, y, 0)
+  for (let i = 0; i < fan.spokes; i++) {
+    const a = (i + 0.5) * Math.PI * 2 / fan.spokes
+    const from = new Vector3(0.014 * Math.cos(a), -0.06, 0.014 * Math.sin(a))
+    const to = new Vector3(fan.ring / 2 * Math.cos(a), y + fan.tube * 0.6, fan.ring / 2 * Math.sin(a))
+    place(fixture, new Mesh(new TubeGeometry(new LineCurve3(from, to), 1, 0.0035, 6), dark))
+  }
 
   const ceilingLight = new SpotLight(lighting.warm, lighting.overhead, 0, Math.PI / 2, 0.38)
   ceilingLight.castShadow = true
@@ -109,7 +127,9 @@ function lightingAndFixture(scene) {
   ceilingLight.shadow.radius = 3
   ceilingLight.shadow.normalBias = 0.006
   ceilingLight.shadow.bias = -0.00012
-  place(scene, ceilingLight, 0, room.height - 0.15, 0)
+  ceilingLight.name = 'ceilingLight'
+  // Hang the source just under the hub so the blades above it cast nothing.
+  place(scene, ceilingLight, 0, room.height - fan.drop - 0.07, 0)
 
   for (const side of [-1, 1]) {
     const z = windowCover.z + side * windowCover.width / 3

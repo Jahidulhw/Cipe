@@ -2,7 +2,8 @@ import {
   Color, CubeCamera, Float32BufferAttribute, HalfFloatType, ImageLoader, RepeatWrapping, ShaderChunk,
   SRGBColorSpace, TextureLoader, Vector3, WebGLCubeRenderTarget,
 } from 'three'
-import { lighting, posters, posterWall, room, windowCover } from './config.js'
+import { fan, lighting, posters, posterWall, room, windowCover } from './config.js'
+import { ceilingGlow } from './lights.js'
 import { printed } from './models/kit.js'
 import { hangPoster } from './models/posters.js'
 import { furnish } from './models/furnish.js'
@@ -77,14 +78,16 @@ function paintedPlaster(shader) {
   )
 }
 
-// Soft light spilling through the frosted rim onto the ceiling.
+// Soft light spilling from the fan's glowing ring onto the ceiling above it.
 function ceilingFinish(shader) {
   paintedPlaster(shader)
+  shader.uniforms.ringGlow = ceilingGlow
   shader.fragmentShader = shader.fragmentShader.replace(
     '#include <emissivemap_fragment>',
     `vec2 offset = cameraPosition.xz - (vec4(vViewPosition, 0.) * viewMatrix).xz;
-    totalEmissiveRadiance += vec3(.76, .57, .36) * exp(-dot(offset, offset) * 11.0);`,
-  )
+    float rim = length(offset) - ${(fan.ring / 2).toFixed(3)};
+    totalEmissiveRadiance += ringGlow * vec3(.5, .38, .24) * exp(-rim * rim * 22.0);`,
+  ).replace('void main() {', 'uniform float ringGlow;\nvoid main() {')
 }
 
 // Keep the broad falloff of the wall lighting without printing the moulding's

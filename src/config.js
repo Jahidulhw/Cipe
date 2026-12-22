@@ -51,10 +51,26 @@ export const lighting = {
   daylight: 0xd9eeff,
   windowFill: 0.78,
   reflection: 1,
+  // Share of the baked and reflected light left with the ceiling light off.
+  // The curtain and the desk glow still light the room a little.
+  dark: 0.2,
+}
+
+// Caged ceiling fan. The ring is the main light and the wall switch turns it off.
+export const fan = {
+  drop: 0.3, // ceiling to ring
+  ring: 0.65, // outer diameter
+  tube: 0.02,
+  glow: 4.5,
+  blades: 3,
+  bladeWidth: 0.11,
+  spokes: 4,
+  speed: 1.6, // radians per second
+  reach: 1.1, // how close the player must be to use the switch
 }
 
 export const player = {
-  startInset: 0.47,
+  startInset: 0.5,
   yaw: -1.12,
   pitch: -0.15,
   fov: 69,
@@ -72,7 +88,7 @@ export const player = {
 // Scale the desk in depth with its contents to clear the curtain and wall.
 export const furniture = {
   bed: { x: -1.08, z: -1.15, w: 2.1, d: 1.4, h: 0.55, footHeight: 1, yaw: Math.PI },
-  shelves: { x: -2.047, z: -0.98, w: 1.46, d: 0.282, bottom: 1.35, yaw: Math.PI / 2 },
+  shelves: { x: -2.047, z: -0.98, w: 1.46, d: 0.282, bottom: 1.35, top: 2.165, yaw: Math.PI / 2 },
   desk: { x: 1.85, z: -0.1, w: 1.5, d: 0.7, h: 0.75, yaw: -Math.PI / 2, depthScale: 0.82 },
   chair: { x: 0.95, z: -0.1, w: 0.7, d: 0.7, h: 1.3, yaw: Math.PI / 2 },
   basket: { x: 1.94, z: 0.88, w: 0.284, d: 0.284 },

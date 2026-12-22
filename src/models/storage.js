@@ -65,33 +65,53 @@ function shelf(root) {
   unit.rotation.y = layout.yaw
   const enamel = mat('#f7f1e4')
   const w = 1.956, d = 0.282
+  const slab = 0.027
   unit.scale.x = layout.w / w
-  contact(unit,0,0.286,-0.15,w,0.72,0.32,true)
-  for (let i=0;i<3;i++) {
-    const y = 0.335*i
-    block(unit,enamel,0,y,0,w,0.027,d,0.003)
-    block(unit,'#d3bbb0',0,y-0.005,d/2, w,0.006,0.002)
+  // The case rises from the shelf bottom to just under the picture rail.
+  const top = layout.top - layout.bottom - slab
+  const edge = (x, y, width) => {
+    block(unit,enamel,x,y,0,width,slab,d,0.003)
+    block(unit,'#d3bbb0',x,y-0.005,d/2,width,0.006,0.002)
   }
-  for (const x of [-0.953,-0.485,0.05,0.56,0.953]) {
-    block(unit,enamel,x,0.335,-0.015,0.023,0.65,d-0.034,0.003)
+  contact(unit,0,top/2,-0.15,w,top+0.13,0.32,true)
+  edge(0,0,w)
+  edge(0,top,w)
+  // Small cubbies at the door end, two wide open shelves beside them.
+  const split = -0.485, door = -0.953
+  const cubby = (split+door)/2
+  const wide = (0.953+split)/2
+  edge(wide,0.335,0.953-split)
+  for (const y of [top/3, 2*top/3]) edge(cubby,y,split-door)
+  for (const x of [door,split,0.05,0.56,0.953]) {
+    block(unit,enamel,x,top/2,-0.015,0.023,top,d-0.034,0.003)
   }
+  block(unit,enamel,cubby,top/2,-0.015,0.019,top,d-0.034,0.003)
   for (const y of [0.014,0.349]) {
-    for (const x of [-0.725,-0.21,0.30,0.76]) contact(unit,x,y+0.001,-0.02,0.387,0.16,0.28)
+    for (const x of [-0.21,0.30,0.76]) contact(unit,x,y+0.001,-0.02,0.387,0.16,0.28)
   }
-  books(unit,-0.913,0.014,0.011,9,0.215)
-  plush(unit,-0.588,0.014,0.024,0.209,3,-0.23)
+  for (const y of [0, top/3, 2*top/3]) {
+    for (const x of [(door+cubby)/2,(cubby+split)/2]) contact(unit,x,y+slab/2+0.001,-0.02,0.19,0.16,0.28)
+  }
+  books(unit,-0.929,0.014,0.011,8,0.215)
   for(let i=0;i<7;i++) {
     figure(unit,-0.403+i*0.139,0.014,0.021,0.18+0.029*(i%3),i,0.27*Math.sin(i*2))
   }
   books(unit,0.607,0.014,0,12,0.228,0.025)
-  plush(unit,-0.815,0.349,0.022,0.21,1,0.38)
-  figure(unit,-0.617,0.349,0.018,0.224,4)
+  figure(unit,-0.617,top/3+0.014,0.018,0.224,4)
+  books(unit,-0.69,0.014,0.006,4,0.17,0.03)
+  books(unit,-0.927,2*top/3+0.014,0.011,6,0.2,0.026)
+  books(unit,-0.684,2*top/3+0.014,0.006,5,0.186,0.03)
   for (let i=0;i<3;i++) {
     block(unit,['#213653','#e0ad89','#7b3849'][i],-0.30,0.366+i*0.035,0.018,0.224,0.033,0.16,0.006).rotation.y = i*0.07
     block(unit,'#f9edd9',-0.30,0.367+i*0.035,0.023,0.218,0.023,0.16).rotation.y=i*0.07
   }
-  plush(unit,-0.293,0.454,0.033,0.156,0)
   books(unit,-0.121,0.349,-0.012,5,0.246,0.028)
+  // The three plushies sit on the top of the case.
+  const roof = top + slab/2
+  plush(unit,-0.78,roof,0.02,0.21,1,0.38)
+  plush(unit,-0.22,roof,0.024,0.209,3,-0.23)
+  plush(unit,0.42,roof,0.03,0.156,0,0.12)
+  for (const x of [-0.78,-0.22,0.42]) contact(unit,x,roof+0.001,0.02,0.3,0.2,0.3)
   racer(unit,0.305,0.349,0.018,-0.14)
   for(let i=0;i<2;i++) figure(unit,0.686+i*0.15,0.349,0.02,0.234,5+i,-0.18)
 }

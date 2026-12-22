@@ -79,9 +79,13 @@ export function createDoor(wall) {
   box(knob, dark, 0.003, 0.001, 0.01, 0, door.knobDepth - face, 0)
 
   const plate = group(wall, -door.switchZ, door.switchHeight, 0)
+  plate.name = 'lightSwitch'
   box(plate, trim, 0.076, 0.119, 0.011, 0, 0, 0.005, 0.005)
   box(plate, recess, 0.021, 0.033, 0.003, 0, 0, 0.011, 0.001)
-  box(plate, white, 0.013, 0.014, 0.021, 0, 0.005, 0.018, 0.002).rotation.x = -0.48
+  const lever = group(plate, 0, 0, 0.011)
+  lever.name = 'toggle'
+  lever.rotation.x = -0.48
+  box(lever, white, 0.013, 0.014, 0.021, 0, 0, 0.007, 0.002)
   for (const y of [-0.039, 0.039]) {
     box(plate, recess, 0.006, 0.006, 0.002, 0, y, 0.011, 0.001)
   }

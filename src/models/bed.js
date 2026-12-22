@@ -85,8 +85,9 @@ function footboard(bed, wood) {
   const { w, d, footHeight } = furniture.bed
   const bevel = 0.006
   const span = d - 0.04 - 2*bevel
-  // The walnut panel and its projecting cap follow the same shallow arc.
-  const crest = t => footHeight - bevel - 0.14*(1-MathUtils.smoothstep(t,0.08,0.95))
+  // The walnut panel and its projecting cap follow the same shallow arc,
+  // highest in the middle and easing down to each post.
+  const crest = t => footHeight - bevel - 0.07*(2*t-1)**2
   function piece(material, thickness, top, bottom) {
     const outline = new Shape()
     outline.moveTo(-span/2, top(0))

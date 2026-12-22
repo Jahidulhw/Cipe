@@ -1,24 +1,49 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Scene } from 'three'
+import { Scene, Vector3 } from 'three'
 import { door, furniture } from '../src/config.js'
 import { addCoats } from '../src/models/coats.js'
 import { addDesk } from '../src/models/desk.js'
 import { woodFinishes } from '../src/models/finishes.js'
 
-test('the three garments, including sleeves and cuffs, hang clear of each other', () => {
+test('the three coats stay on the door and overlap without passing through each other', () => {
   const scene = new Scene()
   addCoats(scene)
   scene.updateMatrixWorld(true)
   const face = scene.children[0]
   const coats = face.children.filter(child => child.isGroup)
-    .map(coat => new Box3().setFromObject(coat, true))
-    .sort((a, b) => a.min.z - b.min.z)
   assert.equal(coats.length, 3)
-  assert.ok(coats[0].min.z > door.z - door.width / 2)
-  assert.ok(coats[2].max.z < door.z + door.width / 2)
-  for (let i = 1; i < coats.length; i++) {
-    assert.ok(coats[i - 1].max.z < coats[i].min.z)
+  // Door-face coordinates: x across the door, z out of the wall.
+  const local = coats.map(coat => {
+    const points = []
+    coat.traverse(mesh => {
+      if (!mesh.isMesh) return
+      const position = mesh.geometry.attributes.position
+      for (let i = 0; i < position.count; i++) {
+        points.push(face.worldToLocal(mesh.localToWorld(new Vector3().fromBufferAttribute(position, i))))
+      }
+    })
+    return points
+  }).sort((a, b) => Math.min(...a.map(p => p.x)) - Math.min(...b.map(p => p.x)))
+  for (const points of local) {
+    for (const p of points) {
+      assert.ok(Math.abs(p.x) < door.width / 2, 'coat hangs past the door edge')
+      assert.ok(p.z > door.thickness / 2, 'coat passes into the door')
+    }
+  }
+  // Where two coats share a patch of the door, the one on the right is in front.
+  const cell = 0.015
+  const key = p => Math.round(p.x / cell) + ',' + Math.round(p.y / cell)
+  for (let i = 1; i < local.length; i++) {
+    const back = new Map()
+    for (const p of local[i - 1]) back.set(key(p), Math.max(back.get(key(p)) ?? -Infinity, p.z))
+    let shared = 0
+    for (const p of local[i]) {
+      if (!back.has(key(p))) continue
+      shared++
+      assert.ok(p.z > back.get(key(p)) - 0.004, `coat ${i} cuts into coat ${i - 1}`)
+    }
+    assert.ok(shared > 0, 'neighbouring coats should overlap a little')
   }
 })
 

@@ -11,7 +11,8 @@ createRoom(scene)
 scene.updateMatrixWorld(true)
 const meshes = []
 scene.traverse(object => {
-  if (!object.isMesh) return
+  // The fan blades spin, so they leave no baked shadow on the ceiling.
+  if (!object.isMesh || object.parent?.parent?.name === 'rotor') return
   const g = object.geometry.clone().applyMatrix4(object.matrixWorld)
   const values = attr => Array.from(attr.array, n => +n.toFixed(6))
   meshes.push({
