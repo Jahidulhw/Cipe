@@ -1,10 +1,11 @@
 import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
-import { lighting, player } from './config.js'
+import { hands, lighting, player } from './config.js'
 import { createRoom } from './room.js'
 import { applySurfaces } from './surfaces.js'
 import { createPlayer } from './player.js'
 import { createCeilingLight } from './lights.js'
-import { createPillowControls } from './pillow.js'
+import { createItems } from './items.js'
+import { addPillow } from './pillow.js'
 
 const canvas = document.querySelector('canvas')
 const renderer = new WebGLRenderer({ canvas, antialias: true })
@@ -12,7 +13,7 @@ renderer.toneMapping = ACESFilmicToneMapping
 renderer.toneMappingExposure = lighting.exposure
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = PCFShadowMap
-// Refresh shadows when the pillow leaves or returns to the bed.
+// The room is static apart from carried items, which refresh the shadows when they move.
 renderer.shadowMap.autoUpdate = false
 renderer.shadowMap.needsUpdate = true
 const scene = new Scene()
@@ -33,16 +34,23 @@ createRoom(scene)
 await applySurfaces(scene, renderer)
 const controls = createPlayer(camera, canvas)
 const ceilingLight = createCeilingLight(scene)
-const pillow = createPillowControls(scene, camera, renderer)
+const items = createItems({ scene, camera, renderer })
+addPillow(items, scene)
 document.addEventListener('keydown', event => {
   if (event.repeat || !controls.active()) return
-  if (event.code === 'Digit1') pillow.toggle()
-  if (event.code !== 'KeyE' || pillow.interact()) return
+  const slot = /^Digit([1-9])$/.exec(event.code)?.[1] - 1
+  if (slot < hands.slots) items.select(slot)
+  if (event.code === 'KeyQ') items.drop()
+  // E picks up the item in view first, otherwise it works the light switch.
+  if (event.code !== 'KeyE' || items.interact()) return
   if (ceilingLight.reachable(camera)) ceilingLight.set(!ceilingLight.on)
 })
+document.addEventListener('wheel', event => {
+  if (controls.active() && event.deltaY) items.cycle(Math.sign(event.deltaY))
+}, { passive: true })
 let previousTime = performance.now()
 // Lets automated checks place the camera without pointer lock.
-if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, render: () => { needsRender = true } }
+if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, render: () => { needsRender = true } }
 
 renderer.setAnimationLoop(time => {
   const dt = Math.min((time - previousTime) / 1000, player.maxStepSeconds)
@@ -50,7 +58,8 @@ renderer.setAnimationLoop(time => {
   if (!controls.active() && !needsRender) return
   controls.update(dt)
   if (controls.active()) ceilingLight.update(dt)
+  items.update(dt, { lightOn: ceilingLight.on, active: controls.active() })
   renderer.render(scene, camera)
-  pillow.update(ceilingLight.on)
+  items.render()
   needsRender = false
 })

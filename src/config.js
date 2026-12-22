@@ -141,6 +141,28 @@ export const posters = [
   { design: 'rider', x: room.width / 2 - 2.15, y: 1.50, w: 0.35, h: 0.28 },
 ]
 
+// Carrying props: reach, the hotbar and the pose of an item in the player's hands.
+export const hands = {
+  reach: 2, // metres from the eye to pick up or set down
+  slots: 5,
+  size: 0.42, // longest side of a held item
+  // Lower right, as fractions of the half screen from the centre, and the distance in front.
+  offset: [0.6, -0.68, 0.6],
+  level: 0.03, // how uneven a surface can be under a set-down item
+  messageTime: 1.6,
+}
+
+// The printed body pillow, at 75% of its exported size, lying flat along the
+// wall side of the bed on top of the bolster. Fitted against the bedding by
+// test/items.test.js.
+export const bodyPillow = {
+  scale: 0.75,
+  roll: -33 * Math.PI / 180, // about X, from its exported lean to flat, print up
+  position: [-1.103, 1.055, -1.245],
+  // In the hands: print towards the player, top tipped up and to the left.
+  turn: [Math.PI / 2 - 0.25, 0.3, -1.25, 'ZYX'],
+}
+
 export const game = {
   duration: 240,
   strikes: 3,
