@@ -2,13 +2,16 @@
 import { Scene } from 'three'
 import { addShelf } from '../src/models/shelf.js'
 import { addDesk } from '../src/models/desk.js'
+import { addStorage } from '../src/models/storage.js'
 import { woodFinishes } from '../src/models/finishes.js'
 import { staticParts } from '../src/models/staticLight.js'
 
 const scene = new Scene()
-if (process.argv[2] === 'desk') addDesk(scene, woodFinishes(null))
+let cabinet
+if (process.argv[2] === 'dresser') cabinet = addStorage(scene, woodFinishes(null)).cabinet
+else if (process.argv[2] === 'desk') addDesk(scene, woodFinishes(null))
 else addShelf(scene)
-const { parts, count, stamp } = staticParts(scene.children[0])
+const { parts, count, stamp } = staticParts(cabinet ?? scene.children[0])
 const points = new Float32Array(3 * count)
 const normals = new Float32Array(3 * count)
 const triangles = []

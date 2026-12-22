@@ -14,13 +14,16 @@ const walls = { x: room.width / 2 - room.baseDepth, z: room.depth / 2 - room.bas
 // What a thrown item bounces off: each piece of furniture as a box over its
 // floor footprint. The bed's box catches it instead, at the bedding.
 const { dresser } = furniture
-const { mirror } = dresser
+function onDresser(name, { x = 0, z, w, d, h, yaw = 0 }) {
+  const c = Math.cos(dresser.yaw), s = Math.sin(dresser.yaw)
+  return { name, bottom: dresser.h, top: dresser.h + h, ...plan({
+    x: dresser.x + c * x + s * z, z: dresser.z - s * x + c * z, w, d, yaw: dresser.yaw + yaw,
+  }) }
+}
 const obstacles = [
   ...Object.entries(throwing.tops).map(([name, top]) => ({ name, ...plan(furniture[name]), bottom: 0, top })),
-  { name: 'mirror', ...plan({
-    x: dresser.x + Math.sin(dresser.yaw) * mirror.z, z: dresser.z + Math.cos(dresser.yaw) * mirror.z,
-    w: mirror.w, d: mirror.d, yaw: dresser.yaw,
-  }), bottom: dresser.h, top: dresser.h + mirror.h },
+  onDresser('mirror', dresser.mirror),
+  onDresser('books', dresser.books),
   { name: 'bed', ...plan(furniture.bed), bottom: 0, top: throwing.bedTop, bed: true },
   { name: 'shelves', ...plan(furniture.shelves), bottom: furniture.shelves.bottom, top: furniture.shelves.top },
   { name: 'coats', x: -room.width / 2 + 0.165, z: door.z, w: 0.33, d: door.width, bottom: 0.5, top: door.height },
@@ -82,7 +85,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
   }
   const owner = mesh => items.find(item => item.object.getObjectById(mesh.id))
 
-  function add({ id, name, object, spot, scale = 1, rest = new Quaternion(), hold = {} }) {
+  function add({ id, name, object, spot, scale = 1, rest = new Quaternion(), hold = {}, rigid = false }) {
     // Its own geometry, since soft items bend when they land.
     object.traverse(mesh => { if (mesh.isMesh) mesh.geometry = mesh.geometry.clone() })
     // Pivot the item about its own centre so it can be posed anywhere.
@@ -101,7 +104,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     const restBox = new Box3().setFromObject(pivot, true)
     const size = restBox.getSize(new Vector3())
     const item = {
-      id, name, object: pivot, scale, rest: rest.clone(), restBox, state: 'placed', fall: null,
+      id, name, object: pivot, scale, rigid, rest: rest.clone(), restBox, state: 'placed', fall: null,
       hold: {
         size: (hold.size ?? hands.size) / Math.max(size.x, size.y, size.z),
         turn: new Quaternion().setFromEuler(new Euler(...(hold.turn ?? [-1.1, 0.35, 0.5]))),
@@ -113,7 +116,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     pivot.removeFromParent()
     solids = null
     // Its home is where it settles when dropped onto its spot.
-    item.home = land(item, spot.x, spot.z, spot.yaw ?? 0, room.height - 0.3, spot.on)
+    item.home = land(item, spot.x, spot.z, spot.yaw ?? 0, spot.top ?? room.height - 0.3, spot.on)
     goHome(item)
     refresh()
     return item
@@ -280,12 +283,18 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
           return { path, time: t, end: p.clone(), surface: 'bed' }
         }
         if (onTop) {
-          // Knocked off the top: slide out over the nearest edge.
+          // The back edge of the dresser is blocked by glass, and the wall
+          // behind it can trap a throw. Send it back out over the drawers.
           p.y = box.top + r
+          const speed = Math.max(1.2, Math.hypot(v.x, v.z))
+          if (box.name === 'dresser' || box.name === 'mirror' || box.name === 'books') {
+            v.set(Math.sin(dresser.yaw) * speed, Math.abs(v.y) * throwing.bounce, Math.cos(dresser.yaw) * speed)
+            continue
+          }
+          // Other furniture sheds the item over the nearest edge.
           const edges = [[box.x + box.w / 2 - p.x, 1, 0], [p.x - (box.x - box.w / 2), -1, 0],
             [box.z + box.d / 2 - p.z, 0, 1], [p.z - (box.z - box.d / 2), 0, -1]]
           const [, ex, ez] = edges.sort((a, b) => a[0] - b[0])[0]
-          const speed = Math.max(1.2, Math.hypot(v.x, v.z))
           v.set(ex * speed, Math.abs(v.y) * throwing.bounce, ez * speed)
           continue
         }
@@ -376,6 +385,11 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
           under.push([local.x, local.z, field.h[j * field.cols + i]])
         }
       }
+    }
+    // A rigid prop stands upright on its base and never squashes like the pillow.
+    if (item.rigid) {
+      const height = Math.max(...under.map(([, , h]) => h))
+      return { position: new Vector3(x, height - min.y * s, z), quaternion: turn.multiply(item.rest) }
     }
     // Fit a plane h = a + b u + c v to the support and lift it clear of all of it.
     let su = 0, sv = 0, sh = 0, suu = 0, svv = 0, suh = 0, svh = 0
@@ -518,11 +532,11 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     return Math.max(at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1))
   }
 
-  // The meshes an item may rest on: the floor and rug, or the bed.
+  // The dresser supports the decoy at home only. Throws still land on the bed or floor.
   const supportSets = {}
   function supports(kind) {
     if (supportSets[kind]) return supportSets[kind]
-    const roots = kind === 'bed' ? ['addBed'] : ['floor', 'addRug']
+    const roots = { bed: ['addBed'], dresser: ['addStorage'], floor: ['floor', 'addRug'] }[kind]
     const set = new Set()
     for (const name of roots) {
       scene.getObjectByName(name)?.traverse(mesh => {
@@ -597,6 +611,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
   // Bend a soft item to a landing shape, or back to its own shape with none.
   // Call it after posing the item where it landed.
   function drape(item, shape) {
+    if (item.rigid) return
     const s = item.scale
     const unrest = item.rest.clone().invert()
     // Its weight flattens the round underside onto what it lies on.

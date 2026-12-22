@@ -106,7 +106,7 @@ export async function applySurfaces(scene, renderer) {
   const maps = {}
   // Neutralize the blue dye in the source linen before tinting the fabric.
   const linenTint = new Color(windowCover.fabric).multiply(new Color(3.6, 2.92, 2.33))
-  const [oak, relief, finish, plaster, plasterNormal, cloth, weave, artwork, walnut, shelfLight, deskLight] = await Promise.all([
+  const [oak, relief, finish, plaster, plasterNormal, cloth, weave, artwork, walnut, shelfLight, deskLight, dresserLight] = await Promise.all([
     texture('parquet-Color', true), texture('parquet-NormalGL'), texture('parquet-Roughness'),
     texture('plaster-Diffuse', true), texture('plaster-nor_gl'),
     texture('linen-Diffuse', true), texture('linen-nor_gl'),
@@ -114,6 +114,7 @@ export async function applySurfaces(scene, renderer) {
     texture('walnut', true),
     fetch('/light/shelf.bin').then(response => response.arrayBuffer()),
     fetch('/light/desk.bin').then(response => response.arrayBuffer()),
+    fetch('/light/dresser.bin').then(response => response.arrayBuffer()),
     ...Object.keys(views).map(async name => {
       const map = await loader.loadAsync('/light/' + name + '.jpg')
       map.colorSpace = SRGBColorSpace
@@ -126,7 +127,7 @@ export async function applySurfaces(scene, renderer) {
   const wall = scene.getObjectByName(posterWall.name)
   const paperLight = paperLighting(maps[wall.name], views[wall.name])
   for (const poster of posters) hangPoster(wall, artwork, poster)
-  furnish(scene, walnut, shelfLight, await loadBed(walnut, weave), deskLight)
+  furnish(scene, walnut, shelfLight, await loadBed(walnut, weave), deskLight, dresserLight)
   scene.updateMatrixWorld(true)
   scene.traverse(mesh => {
     if (!mesh.isMesh || !mesh.material.isMeshStandardMaterial) return
@@ -167,7 +168,7 @@ export async function applySurfaces(scene, renderer) {
     }
   })
 
-  // Capture once, before the player is added. No per-frame reflection pass.
+  // Capture the static environment once. The probe does not see the mirror layer.
   const target = new WebGLCubeRenderTarget(256, { type: HalfFloatType })
   const probe = new CubeCamera(0.035, 12, target)
   probe.position.copy(probeCenter)

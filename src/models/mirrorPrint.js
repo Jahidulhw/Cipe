@@ -45,6 +45,25 @@ export function mirrorPrint() {
       ctx.arc(390, 783, 382 + rand() * 54, 2.65 + rand() * 0.3, 3.63 + 0.28 * rand())
       ctx.stroke()
     }
+    // Overlapping thumb smears, with broken ridges catching a little light.
+    for (const [x, y, angle] of [[148, 1350, -0.42], [185, 1305, -0.28], [1720, 833, 0.52], [1831, 1332, 0.21]]) {
+      ctx.save()
+      ctx.translate(x, y)
+      ctx.rotate(angle)
+      ctx.scale(0.71, 1)
+      const haze = ctx.createRadialGradient(0, 0, 4, 0, 0, 54)
+      haze.addColorStop(0, '#fff3dc0b')
+      haze.addColorStop(1, '#fff3dc00')
+      disk(0, 0, 54, haze)
+      ctx.strokeStyle = '#fffbeb12'
+      ctx.lineWidth = 1.4
+      for (let i = 5; i < 44; i += 3.1) {
+        ctx.beginPath()
+        ctx.arc(0, i * 0.2, i, 1.9 + rand(), 6.5 + rand())
+        ctx.stroke()
+      }
+      ctx.restore()
+    }
     function sticker(x, y, scale, angle, draw) {
       ctx.save()
       ctx.translate(x, y)

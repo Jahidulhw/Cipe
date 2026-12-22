@@ -1,4 +1,4 @@
-"""Bake the shelf by default or pass -- desk for the workstation."""
+"""Bake the shelf by default, or pass -- desk or -- dresser."""
 import math
 import sys
 from pathlib import Path
@@ -7,7 +7,7 @@ from subprocess import check_output
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-model = 'desk' if sys.argv[-1] == 'desk' else 'shelf'
+model = sys.argv[-1] if sys.argv[-1] in ('desk', 'dresser') else 'shelf'
 data = memoryview(check_output(['node', 'tools/export-shelf.mjs', model]))
 stamp, count = unpack_from('<II', data)
 vertices = list(iter_unpack('<fff', data[8:8+count*12]))
@@ -37,7 +37,7 @@ def visibility(point, normal):
         if distance is not None:
             total += math.exp(-distance*7.4)
     light = 1-total/samples
-    if model == 'desk' and normal[1] > 0.99:
+    if model in ('desk', 'dresser') and normal[1] > 0.99:
         # Soft light from the front of the desk. Weight the upper half
         # of the hemisphere more heavily on horizontal surfaces.
         shadow = 0

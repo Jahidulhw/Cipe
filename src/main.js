@@ -6,6 +6,7 @@ import { createPlayer } from './player.js'
 import { createCeilingLight } from './lights.js'
 import { createHeightMap, createItems } from './items.js'
 import { addPillow } from './pillow.js'
+import { addDecoy } from './models/decoy.js'
 
 const canvas = document.querySelector('canvas')
 const renderer = new WebGLRenderer({ canvas, antialias: true })
@@ -18,6 +19,7 @@ renderer.shadowMap.autoUpdate = false
 renderer.shadowMap.needsUpdate = true
 const scene = new Scene()
 const camera = new PerspectiveCamera(player.fov, 1, 0.02, 15)
+camera.layers.enable(furniture.dresser.mirror.glassLayer)
 let needsRender = true
 
 function resize() {
@@ -43,6 +45,7 @@ const controls = createPlayer(camera, canvas, { surfaceAt })
 const ceilingLight = createCeilingLight(scene)
 const items = createItems({ scene, camera, renderer, heightMap: createHeightMap(renderer, scene) })
 addPillow(items, scene)
+addDecoy(items)
 document.addEventListener('keydown', event => {
   if (event.repeat || !controls.active()) return
   const slot = /^Digit([1-9])$/.exec(event.code)?.[1] - 1

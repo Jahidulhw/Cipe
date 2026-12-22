@@ -7,7 +7,7 @@ The following surface maps are included locally under [CC0 1.0](https://creative
 | Parquet | [Wood Floor 054](https://ambientcg.com/view?id=WoodFloor054) by ambientCG | parquet-Color, parquet-NormalGL and parquet-Roughness, 2K |
 | Painted walls and trim | [White Plaster 02](https://polyhaven.com/a/white_plaster_02) by Rob Tuytel, Poly Haven | plaster-Diffuse and plaster-nor_gl, 1K |
 | Curtains | [Rough Linen](https://polyhaven.com/a/rough_linen) from Poly Haven | linen-Diffuse and linen-nor_gl, 1K |
-| Dressers and desk | [American Walnut Veneer](https://polyhaven.com/a/american_walnut_veneer) from Poly Haven | walnut, 1K |
+| Dresser and desk | [American Walnut Veneer](https://polyhaven.com/a/american_walnut_veneer) from Poly Haven | walnut, 1K |
 
 The room geometry is generated in Three.js. The lighting maps in `public/light` were rendered from that geometry with Blender Cycles.
 
@@ -38,4 +38,14 @@ After changing the desk geometry or arranging its contents, regenerate the conta
 
 ```powershell
 & 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' -b --factory-startup --python-exit-code 1 --python tools/bake-shelf.py -- desk
+```
+
+### Mirror dresser
+
+The cabinet, toys, stationery, stickers and decoy can are original Three.js geometry and procedural artwork. The cabinet uses the walnut map above. Three.js Reflector renders the glass separately. The movable can and glass are excluded from the cabinet's contact shadows.
+
+To rebuild `public/light/dresser.bin` after moving static props or changing their geometry, run this command from the project root.
+
+```powershell
+& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' -b --factory-startup --python-exit-code 1 --python tools/bake-shelf.py -- dresser
 ```

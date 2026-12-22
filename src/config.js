@@ -133,9 +133,11 @@ export const furniture = {
   // One dressing table on the -Z wall. The mirror rises from the back of the top.
   dresser: {
     x: wallX - 0.9, z: -wallZ + 0.248, w: 1.28, d: 0.43, h: 0.84, yaw: 0,
+    decoy: { x: -0.474, z: 0.146, yaw: 0.22 },
+    books: { x: -0.245, z: 0.004, w: 0.32, d: 0.29, h: 0.31, yaw: -0.055 },
     mirror: {
       w: 1.134, h: 1.11, d: 0.034, rise: 0.115, rim: 0.021, z: -0.174,
-      resolution: 1440, bodyLayer: 1,
+      glassDepth: 0.008, bevel: 0.005, resolutionScale: 0.5, bodyLayer: 1, glassLayer: 2,
     },
   },
   // From the door towards the desk, beside the bed.
