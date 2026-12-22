@@ -1,5 +1,5 @@
 import { MeshBasicMaterial } from 'three'
-import { black, block, cylinder, group, noise, plane, printed, wire } from './kit.js'
+import { black, block, cylinder, group, noise, plane, printed } from './kit.js'
 
 function landscape(ctx, x,y,w,h) {
   const rand=noise(78)
@@ -138,7 +138,7 @@ function studio(second) {
   return new MeshBasicMaterial({ map, toneMapped:false })
 }
 
-export function monitors(desk) {
+export function monitors(desk,connect) {
   for(const [i,x] of [-0.258,0.258].entries()) {
     const display=group(desk,x,0, -0.146)
     display.rotation.y=i?-0.26:0.13
@@ -149,6 +149,9 @@ export function monitors(desk) {
     plane(display,studio(i),0.493,0.264,0,0.201,0.0172)
     block(display,'#938e9e',0,0.061,0.0173,0.035,0.002,0.001)
     cylinder(display,'#9edaf3',0.218,0.061,0.018,0.002,0.002).rotation.x=Math.PI/2
-    wire(display,black,0.0036,[[0,0.15,-0.035],[-0.07,0.031,-0.065],[0.06,0.013,-0.128],[0.146,-0.02,-0.162]])
+    connect(display,[0.065,0.15,-0.035],i?4:1,0.0036,[
+      [x+0.069,0.11,-0.228],[x+0.079,0.022,-0.251],[x+0.094,0.005,-0.283],
+      [x+0.096,0.0038,-0.302],
+    ])
   }
 }

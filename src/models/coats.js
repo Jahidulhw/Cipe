@@ -25,7 +25,7 @@ function garment(wall, x, depth, length, m, style, lean) {
   const root=group(wall,x,1.893,depth)
   root.rotation.z=lean
   const puffy=style==='puffer'
-  const width=puffy?0.172:0.14
+  const width=puffy?0.11:0.105
   function panel(u,v) {
     const t=1-v
     const a=(u-0.5)*2
@@ -34,31 +34,47 @@ function garment(wall, x, depth, length, m, style, lean) {
     const quilt=puffy?0.017*(Math.abs(Math.sin(t*Math.PI*11))**0.33):0
     const y=-length*t-0.033*a*a-0.018*Math.sin(a*6+1)*t**5
     const z=0.02+fold*gather+quilt+0.018*Math.cos(a*3)-0.04*(1-gather)
-    return [a*width*gather + 0.01*Math.sin(5*t),y,z]
+    return [a*width*gather + 0.005*Math.sin(5*t),y,z]
   }
   sheet(root,m,48,88,panel)
   const rim=Array.from({length:45},(_,i)=>panel(i/44,0))
   wire(root,m,0.006,rim,44)
   for(const side of [-1,1]) {
-    // Dropped sleeves narrow at a ribbed cuff.
-    sheet(root,m,22,72,(u,v)=>{
+    // The outside arms can hang loose. Fold the others down the front
+    // of their own coat, with the elbow and cuff on the same curve.
+    const outside = side === Math.sign(x) && !puffy
+    const drop = 0.61*length + side*0.014
+    function arm(t) {
+      const bend = Math.sin(Math.PI*t)
+      const offset = 0.066 + (outside ? 0.051 : 0.008)*bend - 0.013*t
+      const front = (puffy ? 0.075 : 0.057) + 0.008*Math.sin(5*t)
+      return [side*offset, -0.085-drop*t, front*Math.min(1,t*6)]
+    }
+    sheet(root,m,24,72,(u,v)=>{
       const a=u*Math.PI*2
       const t=1-v
-      const down=0.61*length*t
+      const [cx,cy,cz]=arm(t)
       const seam=puffy?0.009*Math.abs(Math.sin(t*25))**0.4:0
-      const r=(0.053-0.019*t+seam)*(0.8+0.2*Math.min(1,12*t))
-      return [side*(width-0.022+0.046*Math.sin(t*3.5))+r*Math.cos(a),
-        -0.12-down+0.03*(1-t)*Math.cos(a),0.01+r*Math.sin(a)+0.009*Math.sin(5*t)]
+      const shoulder=Math.sqrt(Math.min(1,10*t))
+      const r=(0.038-0.012*t+seam)*shoulder
+      return [cx+r*Math.cos(a),cy,cz+r*Math.sin(a)]
     })
-    block(root,m,side*(width-0.038),-0.14-0.61*length,0.005,0.071,0.074,0.062,0.018)
+    const [cx,cy,cz]=arm(1)
+    block(root,m,cx,cy-0.023,cz,0.054,0.061,0.052,0.018)
   }
   if (style==='shirt') {
-    for(let i=0;i<7;i++) oval(root,'#f9eac9',0,-0.15-i*0.112,0.056,0.014,0.014,0.005,8)
+    for(let i=0;i<7;i++) {
+      const [x,y,z]=panel(0.5,1-(0.15+i*0.112)/length)
+      oval(root,'#f9eac9',x,y,z+0.002,0.014,0.014,0.005,8)
+    }
   } else {
-    oval(root,m,0,-0.112,0.029,0.245,0.254,0.122)
-    wire(root,m,0.011,[[-0.116,-0.101,0.061],[-0.058,-0.191,0.074],[0,-0.218,0.069],[0.107,-0.131,0.06]])
+    oval(root,m,0,-0.112,0.029,0.215,0.254,0.122)
+    wire(root,m,0.011,[[-0.089,-0.101,0.041],[-0.058,-0.191,0.074],[0,-0.218,0.069],[0.089,-0.131,0.041]])
   }
   if (puffy) {
+    // The middle coat hangs off-centre from the hook behind its hood.
+    wire(root,m,0.007,[[0.04,-0.055,0.019],[0.069,-0.009,0.008],
+      [0.072,-0.009,-0.011],[0.045,-0.061,0.003]],12)
     wire(root,'#334651',0.005,Array.from({length:51},(_,i)=>{
       const [x,y,z]=panel(0.5,i/50)
       return [x,y,z+0.014]
@@ -75,7 +91,7 @@ export function addCoats(scene) {
     oval(doorFace,brass,x,1.921,0.137,0.022,0.022,0.022)
   }
   contact(doorFace,0.036,1.319,0.026,0.618,1.076,0.4,true)
-  garment(doorFace,-0.197,0.083,0.944,fabric('#ffffff',printed(512,512,check)),'shirt',0.046)
-  garment(doorFace,-0.019,0.112,0.887,fabric('#236485'),'puffer',0.017)
-  garment(doorFace,0.209,0.136,1.203,fabric('#242532'),'hoodie',-0.017)
+  garment(doorFace,-0.26,0.083,0.944,fabric('#ffffff',printed(512,512,check)),'shirt',0.05)
+  garment(doorFace,0.011,0.112,0.887,fabric('#236485'),'puffer',0.009)
+  garment(doorFace,0.259,0.136,1.203,fabric('#242532'),'hoodie',-0.006)
 }

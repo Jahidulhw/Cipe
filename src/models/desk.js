@@ -1,11 +1,33 @@
-import { MeshBasicMaterial, PointLight } from 'three'
+import { MeshBasicMaterial, PointLight, Vector3 } from 'three'
 import { furniture } from '../config.js'
 import { black, block, brass, cylinder, group, metal, noise, oval, paint, place, plane, printed, rubber, turned, wire } from './kit.js'
 import { board, contact } from './finishes.js'
 import { monitors } from './screens.js'
 import { plush } from './collectibles.js'
 
-function keyboard(desk) {
+// Route each lead in desktop space, from its device's socket around the
+// rear edge to a plug on the PC. The devices have their own rotations.
+function cableRouter(top, pc) {
+  const back = -furniture.desk.d / 2
+  function onDesk(object, point) {
+    return top.worldToLocal(object.localToWorld(new Vector3(...point))).toArray()
+  }
+  return function connect(device, socket, slot, radius, path) {
+    const plug = block(pc,black,-0.042,0.219+slot*0.036,-0.216,0.018,0.012,0.03,0.003)
+    const [px,py,pz] = onDesk(plug,[0,0,-0.012])
+    const [x] = path.at(-1)
+    const span = px-x
+    wire(top,rubber,radius,[
+      onDesk(device,socket), ...path,
+      [x,radius+0.0003,back+0.013], [x,0.002,back-0.005],
+      [x,-0.012,back-0.015], [x,-0.036,back-0.018],
+      [x+span*0.09,-0.22,back-0.016], [px-span*0.38,py-0.098,back-0.01],
+      [px-0.024,py-0.039,pz-0.076], [px,py,pz-0.035], [px,py,pz],
+    ],144)
+  }
+}
+
+function keyboard(desk,connect) {
   const kb=group(desk,-0.071,0.01,0.252)
   kb.rotation.x=0.06
   kb.rotation.y=-0.043
@@ -26,7 +48,10 @@ function keyboard(desk) {
       i+=span-1
     }
   }
-  wire(desk,rubber,0.0028,[[-0.24,0.034,0.19],[-0.208,0.017,0.064],[-0.089,0.017,-0.017],[-0.06,0.011,-0.26]])
+  connect(kb,[-0.17,0.009,-0.072],2,0.0028,[
+    [-0.238,0.018,0.143],[-0.207,0.01,0.065],[-0.118,0.01,0.012],
+    [-0.088,0.004,-0.02],[-0.068,0.003,-0.065],[-0.049,0.003,-0.145],[-0.06,0.003,-0.266],
+  ])
   const pad=printed(1024,384,(ctx,w,h)=>{
     ctx.fillStyle='#242031'
     ctx.fillRect(0,0,w,h)
@@ -45,7 +70,10 @@ function keyboard(desk) {
   oval(mouse,black,0,0.017,0,0.074,0.039,0.123)
   for (const s of [-1,1]) oval(mouse,'#38343d',s*0.016,0.024,-0.014,0.031,0.022,0.083)
   cylinder(mouse,leds[1],0,0.032,-0.031,0.009,0.009).rotation.z=Math.PI/2
-  wire(desk,black,0.002,[[0.276,0.023,0.176],[0.229,0.016,0.082],[0.081,0.014,0.043],[0.063,0.014,-0.261]])
+  connect(mouse,[0,0.017,-0.055],3,0.002,[
+    [0.265,0.012,0.121],[0.216,0.0085,0.082],[0.105,0.0085,0.043],
+    [0.078,0.009,0.012],[0.067,0.003,-0.023],[0.062,0.0022,-0.055],[0.063,0.0022,-0.261],
+  ])
 }
 
 function can(desk) {
@@ -78,7 +106,7 @@ function can(desk) {
   oval(root,metal,0,0.165,-0.005,0.011,0.002,0.022)
 }
 
-function accessories(desk) {
+function accessories(desk,connect) {
   can(desk)
   const bowl=group(desk,0.527,0.003,0.181)
   const ceramic=paint('#ffefd7',{roughness:0.35})
@@ -112,7 +140,11 @@ function accessories(desk) {
     oval(headset,rubber,0.077*s,0,0.017,0.047,0.085,0.108)
     oval(headset,black,0.105*s,0,0.017,0.027,0.09,0.1)
   }
-  wire(headset,rubber,0.0025,[[0.1,0,0.015],[0.13,-0.03,0.152],[-0.069,-0.034,0.182],[-0.21,-0.03,0.126]])
+  connect(headset,[0.105,-0.01,0.052],0,0.0025,[
+    [-0.508,0.016,0.243],[-0.556,0.0045,0.281],[-0.61,0.003,0.284],[-0.677,0.003,0.264],
+    [-0.718,0.003,0.148],[-0.69,0.003,-0.04],[-0.552,0.003,-0.146],
+    [-0.537,0.003,-0.265],
+  ])
   plush(desk,0.63,0,-0.215,0.165,3,-0.23)
   block(desk,'#e4e3da',0.467,0.024,-0.035,0.192,0.044,0.11,0.014)
   block(desk,'#494652',0.467,0.03,0.021,0.128,0.007,0.001)
@@ -157,17 +189,14 @@ export function addDesk(root,wood) {
     block(base,metal,-0.519,y+0.015,0.281,0.131,0.017,0.029,0.005)
   }
   board(base,wood.espresso,-0.519,0.144,-0.023,0.326,0.044,0.522)
-  tower(group(base,0.536,0,-0.024))
-  for (let i=0;i<5;i++) {
-    const x=0.178+0.062*i
-    wire(base,black,0.0035,[[0.065*i,h,-0.348],[x,0.631,-0.36],[x+0.08,0.21,-0.295],
-      [x-0.09,0.091+i*0.034,-0.189],[0.456,0.353,-0.204]])
-  }
+  const pc=group(base,0.536,0,-0.024)
+  tower(pc)
   contact(base,0,0.002,0,w*0.97,d,0.52)
   const top=group(base,0,h,0)
-  monitors(top)
-  keyboard(top)
-  accessories(top)
+  const connect=cableRouter(top,pc)
+  monitors(top,connect)
+  keyboard(top,connect)
+  accessories(top,connect)
   const basket=group(root,-1.28,0,1.59)
   const bin=paint('#e4ae4b')
   turned(basket,bin,[[0,0],[0.095,0],[0.139,0.29],[0.142,0.306],[0.133,0.306],[0.09,0.012],[0,0.012]],0,0,0,28)
