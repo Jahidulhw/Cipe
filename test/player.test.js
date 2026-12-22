@@ -51,7 +51,10 @@ test('the player can follow the entire curtain and clear its corner', () => {
 test('a path at least 0.6 wide runs from the door to the desk', () => {
   const clearance = 0.3
   const start = { x: -room.width / 2 + player.startInset, z: door.z }
-  const route = [[start.x, start.z], [-0.6, 0.45], [-0.15, 0.8], [0.7, 0.82]]
+  const desk = furniture.desk
+  const front = desk.x - desk.d * desk.depthScale / 2
+  const lane = furniture.chair.z + furniture.chair.d / 2 + clearance + 0.02
+  const route = [[start.x, start.z], [furniture.chair.x - 0.55, lane], [front - clearance - 0.01, lane]]
   const wall = { x: room.width / 2 - room.baseDepth, z: room.depth / 2 - room.baseDepth }
   for (let i = 1; i < route.length; i++) {
     const [ax, az] = route[i - 1], [bx, bz] = route[i]

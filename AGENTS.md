@@ -54,26 +54,26 @@ Look at every image in `reference/` before modeling.
 
 ## Room layout
 
-Origin is the center of the floor. +X is the window and desk wall, -X is the door and shelf wall, -Z is the bed wall. Room is 3.3 wide (X), 2.4 deep (Z), 2.6 high. These measurements were refitted to a straight-on stream frame of the current room (camera at 0.65, 1.1, 0.05 looking toward -X, vertical FOV 43), which overrides the earlier estimates.
+Origin is the center of the floor. +X is the window and desk wall, -X is the door and shelf wall, -Z is the bed wall. Room is 4.2 wide (X), 2.8 deep (Z), 2.7 high. The layout was first refitted to a straight-on stream frame of the current room (camera at 0.65, 1.1, 0.05 looking toward -X, vertical FOV 43), then enlarged to these dimensions with the same arrangement. The extra width is open floor between the bed and the desk.
 
-Cipe sits at the desk facing +X, with the door and shelves behind him. From the desk looking back: door on the left in the +Z corner, then a short strip of wall with the light switch and outlet, then the bed in the -X/-Z corner with the shelves above it.
+Cipe sits at the desk facing +X, with the door and shelves behind him. From the desk looking back: a narrow strip of wall in the +Z corner, then the door, then a short strip of wall with the light switch and outlet, then the bed in the -X/-Z corner with the shelves above it.
 
 Positions are estimates from video. Keep them in `config.js`, where most are derived from the room and door. "Seen" is visible in the stream frame. "Guess" is not, so make it easy to move.
 
 | Item | Center (x, z) | Size | Status | Notes |
 |---|---|---|---|---|
-| Door | -1.65, 0.71 | 0.8 wide, 2.0 high, 0.09 trim | Seen | White, paneled, trim touching the +Z corner. One messy, mostly charcoal pile of coats with a sliver of blue, hems about 0.55 to 0.7 off the floor, about 0.3 out from the door |
-| Light switch and outlet | -1.65, 0.13 | small | Seen | On the 0.26 strip of wall between the door trim and the bed, just under the door end of the shelves. Outlet below with a cable to the floor |
-| Wall shelves | -1.51, -0.49 | 1.42 along Z (trim to corner), 0.28 deep, bottom at 1.2 high | Seen | White cubbies above the head of the bed, up to just under the rail. Figures, white and black book spines, three plushies on top |
-| Bed | -0.65, -0.62 | 2.0 along X, 1.16 along Z, mattress top 0.68 | Seen | In the -X/-Z corner, head at the -X wall. Dark wood, arched headboard about 1.0 high, two drawers along the open side, footboard about 1.0 on the open side curving up to 1.15 at the wall |
-| Rug | -0.7, 0.4 | 1.7 x 0.85 | Seen | Red Persian-style rug from in front of the door towards the desk, beside the bed |
-| Hard case and lockbox | -0.85, 1.11 and -0.6, 1.05 | 0.46 x 0.33 x 0.13, 0.24 x 0.1 x 0.17 | Seen | Silver aluminium case with tissues on top, and a small black lockbox, on the floor by the +Z wall near the door |
-| Chair and Cipe | 0.4, 0.15 | about 0.7 x 0.7 x 1.3 | Guess | Facing +X |
-| Desk | 1.3, 0.15 | 1.5 along Z, 0.7 deep, 0.75 high | Guess | Against the +X wall. Look comes from the old shots |
-| Window and curtain | 1.65, 0.15 | 1.4 wide | Guess | Behind the desk, dark gray-brown curtain |
-| Main dresser | 0.74, -1.02 | 1.1 x 0.5 x 1.1 model at 0.68 scale | Guess | Past the foot of the bed on the -Z wall, out of the stream view. Orange-brown wood, curved metal handles, figures and plushies on top |
-| Second dresser | 1.37, -1.05 | 0.9 x 0.5 x 0.9 model at 0.55 scale | Guess | Beside the main dresser. Same wood, small boxes |
-| Posters | +Z wall, x 1.0, 0.15, -0.5 | three | Guess | See below. Out of the stream view |
+| Door | -2.1, 0.69 | 0.9 wide, 2.0 high, 0.09 trim | Seen | White, paneled, with a 0.17 strip of wall between the trim and the +Z corner. One messy, mostly charcoal pile of coats with a sliver of blue, hems about 0.55 to 0.7 off the floor, about 0.3 out from the door |
+| Light switch and outlet | -2.1, 0.13 | small | Seen | On the 0.3 strip of wall between the door trim and the bed, just under the door end of the shelves. Outlet below with a cable to the floor |
+| Wall shelves | -1.96, -0.63 | 1.55 along Z (trim to corner), 0.28 deep, bottom at 1.2, top 2.17 | Seen | White cubbies above the head of the bed, ending a little under the rail. Figures, white and black book spines, three plushies on top |
+| Bed | -1.1, -0.78 | 2.0 along X, 1.25 along Z, mattress top 0.68 | Seen | In the -X/-Z corner, head at the -X wall. Dark wood, arched headboard about 1.0 high, two drawers along the open side, footboard about 1.0 on the open side curving up to 1.15 at the wall |
+| Rug | -1.15, 0.29 | 1.7 x 0.85 | Seen | Red Persian-style rug from in front of the door towards the desk, beside the bed |
+| Hard case and lockbox | -1.3, 1.31 and -0.9, 1.25 | 0.46 x 0.33 x 0.13, 0.24 x 0.1 x 0.17 | Seen | Silver aluminium case with tissues on top, and a small black lockbox, on the floor by the +Z wall near the door |
+| Chair and Cipe | 0.85, 0.15 | about 0.7 x 0.7 x 1.3 | Guess | Facing +X, 0.6 of open floor from the foot of the bed |
+| Desk | 1.75, 0.15 | 1.5 along Z, 0.7 deep, 0.75 high | Guess | Against the +X wall. Look comes from the old shots |
+| Window and curtain | 2.1, 0.15 | 1.4 wide | Guess | Behind the desk, dark gray-brown curtain |
+| Main dresser | 1.19, -1.22 | 1.1 x 0.5 x 1.1 model at 0.68 scale | Guess | On the -Z wall towards the +X corner, out of the stream view. Orange-brown wood, curved metal handles, figures and plushies on top |
+| Second dresser | 1.82, -1.25 | 0.9 x 0.5 x 0.9 model at 0.55 scale | Guess | Beside the main dresser, in the +X corner. Same wood, small boxes |
+| Posters | +Z wall, x 1.45, 0.6, -0.05 | three | Guess | See below. Out of the stream view |
 
 Keep a walking path at least 0.6 wide from the door to the desk.
 
