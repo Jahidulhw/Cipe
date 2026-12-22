@@ -1,0 +1,21 @@
+# Room materials
+
+The following surface maps are included locally under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+| Surface | Source | Files in public/materials |
+| --- | --- | --- |
+| Parquet | [Wood Floor 054](https://ambientcg.com/view?id=WoodFloor054) by ambientCG | parquet-Color, parquet-NormalGL and parquet-Roughness, 2K |
+| Painted walls and trim | [White Plaster 02](https://polyhaven.com/a/white_plaster_02) by Rob Tuytel, Poly Haven | plaster-Diffuse and plaster-nor_gl, 1K |
+| Curtains | [Rough Linen](https://polyhaven.com/a/rough_linen) from Poly Haven | linen-Diffuse and linen-nor_gl, 1K |
+| Dressers and desk | [American Walnut Veneer](https://polyhaven.com/a/american_walnut_veneer) from Poly Haven | walnut, 1K |
+
+The room geometry is generated in Three.js. The lighting maps in `public/light` were rendered from that geometry with Blender Cycles.
+
+## Updating baked lighting
+
+After changing the shell dimensions, trim, door or curtain geometry, run the following from the project root to regenerate the lighting. The normal dev server and production build use the supplied maps directly.
+
+```powershell
+node tools/export-room.mjs
+& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' -b --factory-startup --python-exit-code 1 --python tools/bake.py
+```

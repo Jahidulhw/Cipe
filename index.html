@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#272331" />
+    <link rel="icon" href="data:," />
+    <title>Cipe’s Room</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas aria-label="Cipe’s room in first person"></canvas>
+    <div id="reticle"></div>
+    <div id="controls">
+      <button id="enter" type="button" disabled>
+        <svg width="17" height="21" viewBox="0 0 18 22" fill="none" aria-hidden="true">
+          <rect x="2" y="1.5" width="14" height="19" rx="7" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M9 5.5v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span>Loading room…</span>
+      </button>
+      <span class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
+      <span class="hint"><kbd>C</kbd> Crouch</span>
+      <span class="hint"><kbd>Esc</kbd> Pause</span>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

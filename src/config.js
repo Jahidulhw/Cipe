@@ -1,0 +1,88 @@
+// Metres, with the origin on the floor. +X faces the window, -Z faces the back.
+export const room = {
+  width: 4.4,
+  depth: 3.8,
+  height: 2.6,
+  creamBand: 0.4,
+  baseHeight: 0.115,
+  baseDepth: 0.022,
+  panelMargin: 0.085,
+  parquetSquare: 0.25,
+  paint: '#b4b4dc',
+  band: '#fff1db',
+  ceiling: '#fff9ee',
+  woodwork: '#fff8ea',
+}
+
+export const door = {
+  z: 0.3,
+  width: 0.85,
+  thickness: 0.05,
+  height: 2,
+  casing: 0.075,
+  casingDepth: 0.05,
+  knobHeight: 0.96,
+  knobInset: 0.075,
+  knobDepth: 0.095,
+  switchZ: 0.95,
+  switchHeight: 1.16,
+}
+
+export const windowCover = {
+  z: 0.2,
+  width: 1.4,
+  overlap: 0.105, // fabric overhang on either side of the window
+  top: 2.105,
+  bottom: 0.022,
+  rodDepth: 0.125,
+  foldDepth: 0.046,
+  foldsPerSide: 7,
+  fabric: '#514844',
+}
+
+export const lighting = {
+  exposure: 0.95,
+  indirect: 1.12,
+  overhead: 3.5,
+  warm: 0xffecd7,
+  daylight: 0xd9eeff,
+  windowFill: 0.78,
+  reflection: 1,
+}
+
+export const player = {
+  startInset: 0.39,
+  yaw: -1.12,
+  pitch: -0.15,
+  fov: 69,
+  eyeHeight: 1.57,
+  crouchHeight: 0.92,
+  crouchEase: 13,
+  speed: 1.7,
+  crouchSpeed: 0.95,
+  sensitivity: 0.002,
+  radius: 0.21,
+  maxStepSeconds: 0.05,
+}
+
+export const furniture = {
+  dresser: { x: -1.5, z: -1.65, w: 1.1, d: 0.5, h: 1.1 },
+  bed: { x: 0.9, z: -1.4, w: 2, d: 1, h: 0.55 },
+  desk: { x: -0.3, z: 1.5, w: 1.5, d: 0.7, h: 0.75 },
+  vanity: { x: 1.05, z: 1.6, w: 0.9, d: 0.5, h: 0.9 },
+  chair: { x: -0.3, z: 0.75, w: 0.7, d: 0.7, h: 1.3 },
+}
+
+export const game = {
+  duration: 240,
+  strikes: 3,
+  work: [6, 14],
+  warning: 1,
+  look: [1.5, 3],
+  turn: 0.55,
+  grace: 0.25,
+  fov: 100,
+  range: 3.35,
+  blackout: 10,
+  snitchCooldown: 30,
+}
