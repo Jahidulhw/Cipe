@@ -4,7 +4,7 @@ import { createRoom } from './room.js'
 import { applySurfaces } from './surfaces.js'
 import { createPlayer } from './player.js'
 import { createCeilingLight } from './lights.js'
-import { createItems } from './items.js'
+import { createHeightMap, createItems } from './items.js'
 import { addPillow } from './pillow.js'
 
 const canvas = document.querySelector('canvas')
@@ -34,7 +34,7 @@ createRoom(scene)
 await applySurfaces(scene, renderer)
 const controls = createPlayer(camera, canvas)
 const ceilingLight = createCeilingLight(scene)
-const items = createItems({ scene, camera, renderer })
+const items = createItems({ scene, camera, renderer, heightMap: createHeightMap(renderer, scene) })
 addPillow(items, scene)
 document.addEventListener('keydown', event => {
   if (event.repeat || !controls.active()) return

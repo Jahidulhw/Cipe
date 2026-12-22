@@ -5,7 +5,7 @@ const halfWidth = room.width / 2
 const halfDepth = room.depth / 2
 const knobZ = door.z + door.width / 2 - door.knobInset
 // Convert each model's local dimensions to a world footprint after rotation.
-function footprint({ x, z, w, d, yaw = 0, depthScale = 1, scale = 1 }) {
+export function footprint({ x, z, w, d, yaw = 0, depthScale = 1, scale = 1 }) {
   const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw))
   w *= scale
   d *= depthScale * scale

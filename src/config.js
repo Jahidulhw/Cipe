@@ -148,18 +148,39 @@ export const hands = {
   size: 0.42, // longest side of a held item
   // Lower right, as fractions of the half screen from the centre, and the distance in front.
   offset: [0.6, -0.68, 0.6],
-  tilt: 0.45, // radians: the steepest a dropped item leans to follow what it lands on
-  nestle: 0.025, // how far a dropped item settles into bumps under it, like soft bedding
+  tilt: 0.45, // radians: the most a landed item leans as a whole; its soft underside does the rest
+  sag: 0.45, // how far a soft item's underside can bend down onto what is below it
+  squash: 0.04, // how much a soft item flattens under its own weight when it lies down
+  round: 0.03, // how far up its rounded underside a soft item still settles onto what is below
+  grain: 0.01, // spacing of the points a soft item bends at
+  smoothing: 0, // passes that round off how it bends over sharp edges
+  mapStep: 0.005, // height map spacing under a landing (GPU, or software in the tests)
   messageTime: 1.6,
+}
+
+// Throwing a carried item with Q. It may only come to rest on the floor or
+// the bed: it bounces off walls and everything else, and is knocked off the
+// top of any other furniture onto the floor.
+export const throwing = {
+  speed: 3.2, // m/s along the view
+  lift: 1.2, // m/s upwards on top of that
+  gravity: 9.8,
+  bounce: 0.35, // share of speed kept off a wall or furniture
+  radius: 0.09, // the tumbling item, for collisions in flight
+  bedTop: 0.75, // the bedding catches it from above at about this height
+  bedSide: 0.45, // and from the side above the frame
+  margin: 0.05, // kept clear of walls, furniture and the bed's edges
+  // Tops of the furniture it bounces off, above their floor footprints.
+  tops: { desk: 1.15, chair: 1.3, basket: 0.32, dresser: 1.0, vanity: 0.7, hardCase: 0.4, lockbox: 0.15 },
 }
 
 // The printed body pillow, at 75% of its exported size, lying flat along the
 // wall side of the bed. Its home is where it settles when dropped on its spot,
-// nestled into the bolster, checked by test/items.test.js.
+// its underside bending onto the bolster, checked by test/items.test.js.
 export const bodyPillow = {
   scale: 0.75,
   roll: -33 * Math.PI / 180, // about X, from its exported lean to flat, print up
-  spot: { x: -1.103, z: -1.25, yaw: 0 }, // pushed out from the wall as far as it fits
+  spot: { x: -1.103, z: -1.25, yaw: 0, on: 'bed' }, // pushed out from the wall as far as it fits
   // In the hands: print towards the player, top tipped up and to the left.
   turn: [Math.PI / 2 - 0.25, 0.3, -1.25, 'ZYX'],
 }

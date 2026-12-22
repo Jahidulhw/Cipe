@@ -1,18 +1,33 @@
 import {
-  Box3, DirectionalLight, Euler, Group, HemisphereLight, PerspectiveCamera, Quaternion, Raycaster,
-  Scene, SRGBColorSpace, Vector3, WebGLRenderTarget,
+  Box3, Color, DirectionalLight, DoubleSide, Euler, FloatType, Group, HemisphereLight, OrthographicCamera,
+  Matrix4, PerspectiveCamera, Quaternion, Raycaster, Scene, ShaderMaterial, SRGBColorSpace, Vector3, WebGLRenderTarget,
 } from 'three'
-import { hands, lighting, room } from './config.js'
+import { door, furniture, hands, lighting, room, throwing, windowCover } from './config.js'
+import { footprint as plan } from './player.js'
 
 const up = new Vector3(0, 1, 0)
 const down = new Vector3(0, -1, 0)
+// The unbent vertex positions of soft items.
+const ownShapes = new WeakMap()
 const walls = { x: room.width / 2 - room.baseDepth, z: room.depth / 2 - room.baseDepth }
+
+// What a thrown item bounces off: each piece of furniture as a box over its
+// floor footprint. The bed's box catches it instead, at the bedding.
+const obstacles = [
+  ...Object.entries(throwing.tops).map(([name, top]) => ({ name, ...plan(furniture[name]), bottom: 0, top })),
+  { name: 'bed', ...plan(furniture.bed), bottom: 0, top: throwing.bedTop, bed: true },
+  { name: 'shelves', ...plan(furniture.shelves), bottom: furniture.shelves.bottom, top: furniture.shelves.top },
+  { name: 'coats', x: -room.width / 2 + 0.165, z: door.z, w: 0.33, d: door.width, bottom: 0.5, top: door.height },
+  { name: 'curtain', x: room.width / 2 - (windowCover.rodDepth + windowCover.foldDepth) / 2, z: windowCover.z,
+    w: windowCover.rodDepth + windowCover.foldDepth, d: windowCover.width + 2 * windowCover.overlap,
+    bottom: windowCover.lift, top: windowCover.top + 0.05 },
+]
 
 // Movable props share one system: look at one within reach and press E to
 // pick it up into the hotbar, choose a slot with 1 to 5 or the wheel to hold
-// it, and press Q to set it down on the surface in view. Each item has a home
-// spot it returns to on reset, and optionally a surface that sends it home.
-export function createItems({ scene, camera, renderer, ui = createItemUi(), icon }) {
+// it, and press Q to throw it. It only ever comes to rest on the floor or the
+// bed. Each item has a home spot it returns to on reset.
+export function createItems({ scene, camera, renderer, ui = createItemUi(), icon, heightMap }) {
   const items = []
   const slots = Array(hands.slots).fill(null)
   let selected = -1
@@ -30,6 +45,8 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
   handScene.add(rig)
 
   const ray = new Raycaster()
+  // Heights under a drop: rendered from above on the GPU when available.
+  const heights = area => (heightMap ? heightMap(area) : drawnHeights(area))
   let solids = null
   // Everything an item can rest on or be hidden behind, except the items themselves.
   function surfaces() {
@@ -60,6 +77,8 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
   const owner = mesh => items.find(item => item.object.getObjectById(mesh.id))
 
   function add({ id, name, object, spot, scale = 1, rest = new Quaternion(), hold = {} }) {
+    // Its own geometry, since soft items bend when they land.
+    object.traverse(mesh => { if (mesh.isMesh) mesh.geometry = mesh.geometry.clone() })
     // Pivot the item about its own centre so it can be posed anywhere.
     object.updateMatrixWorld(true)
     const middle = new Box3().setFromObject(object, true).getCenter(new Vector3())
@@ -88,7 +107,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     pivot.removeFromParent()
     solids = null
     // Its home is where it settles when dropped onto its spot.
-    item.home = land(item, spot.x, spot.z, spot.yaw ?? 0, spot.from ?? 2)
+    item.home = land(item, spot.x, spot.z, spot.yaw ?? 0, room.height - 0.3, spot.on)
     goHome(item)
     refresh()
     return item
@@ -106,9 +125,11 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     item.state = 'placed'
     item.fall = null
     pose(item, item.home.position, item.home.quaternion)
+    drape(item, item.home.shape)
   }
   function stow(item) {
     item.object.removeFromParent()
+    drape(item, null)
     renderer.shadowMap.needsUpdate = true
   }
 
@@ -186,38 +207,125 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     return true
   }
 
-  // Q lets go of the held item. It drops from the hand towards the spot in
-  // view, or the foot of the wall in view, and settles on whatever is there.
+  // Q throws the held item from the hand along the view. It flies in an arc,
+  // bounces off walls and furniture, and comes to rest on the floor or the bed.
   function drop() {
     const item = held()
     if (!item) return false
-    camera.getWorldPosition(eye)
-    camera.getWorldDirection(look)
-    const hit = cast(eye, look, hands.reach, [...surfaces(), ...placedMeshes()])
-    const point = hit ? hit.point.clone() : eye.clone().addScaledVector(look, hands.reach)
-    const yaw = new Euler().setFromQuaternion(camera.quaternion, 'YXZ').y
-    if (hit && hit.face) {
-      const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
-      // Against a wall or the side of furniture, fall just in front of it.
-      if (normal.y < 0.5) point.addScaledVector(normal.setY(0).normalize(), footprint(item, yaw).reach + 0.03)
-    }
-    // Let go from the hand, so it shows the whole way down.
     place(item)
     follow()
+    camera.getWorldPosition(eye)
+    camera.getWorldDirection(look)
     const from = {
       position: item.object.getWorldPosition(new Vector3()),
       quaternion: item.object.getWorldQuaternion(new Quaternion()),
       scale: item.hold.size,
     }
+    // Start from the hand, or short of a wall the hand pokes into.
+    const reach = from.position.clone().sub(eye)
+    const blocked = cast(eye, reach.clone().normalize(), reach.length(), surfaces())
+    if (blocked) from.position.copy(eye).addScaledVector(reach.normalize(), Math.max(0, blocked.distance - throwing.radius))
+    const velocity = look.clone().multiplyScalar(throwing.speed).add(new Vector3(0, throwing.lift, 0))
+    const flight = fly(from.position, velocity)
+    const yaw = Math.atan2(-velocity.x, -velocity.z)
+    const to = settle(item, flight.end, yaw, flight.surface)
     slots[slots.indexOf(item)] = null
-    const to = land(item, point.x, point.z, yaw, Math.max(from.position.y, point.y + 0.05))
     item.state = 'falling'
-    item.fall = { from, to, time: 0, length: Math.sqrt(2 * Math.max(0.05, from.position.y - to.position.y) / 9.8) }
+    const axis = new Vector3(velocity.z, 0, -velocity.x).normalize()
+    item.fall = { from, to, path: flight.path, time: 0, length: flight.time, axis }
     pose(item, from.position, from.quaternion)
     item.object.scale.setScalar(from.scale)
     solids = null
     refresh()
     return true
+  }
+
+  // Follow a thrown item until it reaches the floor or the bedding.
+  function fly(start, velocity) {
+    const r = throwing.radius
+    const p = start.clone(), v = velocity.clone()
+    p.x = Math.min(Math.max(p.x, -walls.x + r), walls.x - r)
+    p.z = Math.min(Math.max(p.z, -walls.z + r), walls.z - r)
+    const step = 1 / 240
+    const path = [p.clone()]
+    for (let t = step; t < 8; t += step) {
+      v.y -= throwing.gravity * step
+      p.addScaledVector(v, step)
+      // Walls and ceiling.
+      for (const [axis, limit] of [['x', walls.x], ['z', walls.z]]) {
+        if (Math.abs(p[axis]) > limit - r) {
+          p[axis] = Math.sign(p[axis]) * (limit - r)
+          v[axis] *= -throwing.bounce
+        }
+      }
+      if (p.y > room.height - r) { p.y = room.height - r; v.y *= -throwing.bounce }
+      // Furniture: bounce off the sides, get knocked off the tops.
+      for (const box of obstacles) {
+        const cx = Math.min(Math.max(p.x, box.x - box.w / 2), box.x + box.w / 2)
+        const cz = Math.min(Math.max(p.z, box.z - box.d / 2), box.z + box.d / 2)
+        const cy = Math.min(Math.max(p.y, box.bottom), box.top)
+        const away = new Vector3(p.x - cx, p.y - cy, p.z - cz)
+        const gap = away.length()
+        if (gap >= r) continue
+        const onTop = p.y >= box.top - 0.02 && away.y >= Math.hypot(away.x, away.z)
+        // The bed catches it from above, or from the side above its frame.
+        if (box.bed && (onTop || p.y > throwing.bedSide)) {
+          path.push(p.clone())
+          return { path, time: t, end: p.clone(), surface: 'bed' }
+        }
+        if (onTop) {
+          // Knocked off the top: slide out over the nearest edge.
+          p.y = box.top + r
+          const edges = [[box.x + box.w / 2 - p.x, 1, 0], [p.x - (box.x - box.w / 2), -1, 0],
+            [box.z + box.d / 2 - p.z, 0, 1], [p.z - (box.z - box.d / 2), 0, -1]]
+          const [, ex, ez] = edges.sort((a, b) => a[0] - b[0])[0]
+          const speed = Math.max(1.2, Math.hypot(v.x, v.z))
+          v.set(ex * speed, Math.abs(v.y) * throwing.bounce, ez * speed)
+          continue
+        }
+        // A side or underside: push out and bounce back.
+        const normal = gap > 1e-6 ? away.divideScalar(gap) : new Vector3(Math.sign(p.x - box.x) || 1, 0, 0)
+        p.addScaledVector(normal, r - gap)
+        const into = v.dot(normal)
+        if (into < 0) v.addScaledVector(normal, -(1 + throwing.bounce) * into)
+      }
+      if (p.y <= r) {
+        p.y = r
+        path.push(p.clone())
+        return { path, time: t, end: p.clone(), surface: 'floor' }
+      }
+      path.push(p.clone())
+    }
+    return { path, time: 8, end: p.clone(), surface: 'floor' }
+  }
+
+  // Where a thrown item settles: on the bed inside its edges, or on the floor
+  // clear of the walls and of every piece of furniture's footprint.
+  function settle(item, end, yaw, surface) {
+    const { x: ex, z: ez } = footprint(item, yaw)
+    const m = throwing.margin
+    let { x, z } = end
+    if (surface === 'bed') {
+      const bed = obstacles.find(box => box.bed)
+      x = Math.min(Math.max(x, bed.x - bed.w / 2 + m + ex), bed.x + bed.w / 2 - m - ex)
+      z = Math.min(Math.max(z, bed.z - bed.d / 2 + m + ez), bed.z + bed.d / 2 - m - ez)
+      return land(item, x, z, yaw, room.height - 0.3, 'bed')
+    }
+    const floorBoxes = obstacles.filter(box => box.bottom < 0.3)
+    const clear = (cx, cz) => Math.abs(cx) <= walls.x - m - ex && Math.abs(cz) <= walls.z - m - ez &&
+      floorBoxes.every(box => Math.abs(cx - box.x) >= box.w / 2 + ex + m || Math.abs(cz - box.z) >= box.d / 2 + ez + m)
+    // The nearest free spot, searching outwards in rings.
+    let spot = clear(x, z) ? [x, z] : null
+    for (let ring = 1; !spot && ring < 80; ring++) {
+      const radius = ring * 0.03
+      const count = Math.ceil(2 * Math.PI * radius / 0.03)
+      for (let k = 0; k < count && !spot; k++) {
+        const a = k / count * 2 * Math.PI
+        if (clear(x + radius * Math.cos(a), z + radius * Math.sin(a))) spot = [x + radius * Math.cos(a), z + radius * Math.sin(a)]
+      }
+    }
+    ;[x, z] = spot ?? [0, 0]
+    return land(item, x, z, yaw, 0.3, 'floor')
   }
 
   // The item's footprint for a heading: its half sizes along the room axes
@@ -237,30 +345,38 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
   // Where the item comes to rest when dropped from height top over (x, z):
   // it falls onto whatever is below its footprint and tilts to follow it,
   // up to hands.tilt, without passing through anything it lands on.
-  function land(item, x, z, yaw, top) {
+  function land(item, x, z, yaw, top, support) {
     const { min, max } = item.restBox
     const s = item.scale
     const { x: ex, z: ez, turn } = footprint(item, yaw)
     const margin = 0.03
     x = Math.min(Math.max(x, -walls.x + margin + ex), walls.x - margin - ex)
     z = Math.min(Math.max(z, -walls.z + margin + ez), walls.z - margin - ez)
-    const list = [...surfaces(), ...placedMeshes(item)]
-    const points = []
-    for (let i = 0; i <= 6; i++) {
-      for (let j = 0; j <= 3; j++) {
-        const u = (min.x + (max.x - min.x) * (0.03 + 0.94 * i / 6)) * s
-        const v = (min.z + (max.z - min.z) * (0.05 + 0.9 * j / 3)) * s
-        const offset = new Vector3(u, 0, v).applyQuaternion(turn)
-        const hit = cast(new Vector3(x + offset.x, top, z + offset.z), down, top + 0.01, list)
-        points.push([u, v, hit ? hit.point.y : 0])
+    // The height of whatever is highest below top, everywhere under the item.
+    const field = heights({
+      x0: x - ex - 0.06, x1: x + ex + 0.06, z0: z - ez - 0.06, z1: z + ez + 0.06, top,
+      item, hidden: new Set(meshesOf(item)), only: support ? supports(support) : null,
+    })
+    const unturn = turn.clone().invert()
+    const toLocal = (wx, wz) => new Vector3(wx - x, 0, wz - z).applyQuaternion(unturn)
+    const toWorld = (u, v) => new Vector3(u, 0, v).applyQuaternion(turn).add(new Vector3(x, 0, z))
+    const u0 = min.x * s, u1 = max.x * s, v0 = min.z * s, v1 = max.z * s
+    // Every cell under the footprint, in the item's own axes.
+    const under = []
+    for (let j = 0; j < field.rows; j++) {
+      for (let i = 0; i < field.cols; i++) {
+        const local = toLocal(field.x0 + (i + 0.5) * field.dx, field.z0 + (j + 0.5) * field.dz)
+        if (local.x >= u0 && local.x <= u1 && local.z >= v0 && local.z <= v1) {
+          under.push([local.x, local.z, field.h[j * field.cols + i]])
+        }
       }
     }
-    // Fit a plane h = a + b u + c v to the support, then raise it to clear every sample.
+    // Fit a plane h = a + b u + c v to the support and lift it clear of all of it.
     let su = 0, sv = 0, sh = 0, suu = 0, svv = 0, suh = 0, svh = 0
-    for (const [u, v, h] of points) {
+    for (const [u, v, h] of under) {
       su += u; sv += v; sh += h; suu += u * u; svv += v * v; suh += u * h; svh += v * h
     }
-    const n = points.length
+    const n = under.length
     const limit = Math.tan(hands.tilt)
     const slope = (sxy, sx, sy, sxx) => {
       const k = (sxy - sx * sy / n) / Math.max(1e-9, sxx - sx * sx / n)
@@ -268,33 +384,268 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     }
     const b = slope(suh, su, sh, suu)
     const c = slope(svh, sv, sh, svv)
-    // Rest on the support, nestling into soft bumps by up to hands.nestle.
-    // On a flat surface every sample agrees, so nothing sinks in.
-    const heights = points.map(([u, v, h]) => h - b * u - c * v).sort((p, q) => p - q)
-    const highest = heights.at(-1)
-    const a = Math.max(highest - hands.nestle, heights[Math.floor(heights.length * 0.8)])
+    // The item is soft: from that plane its underside sags onto everything
+    // below, smoothed so it bends rather than creases, and never into it.
+    const cols = Math.ceil((u1 - u0) / hands.grain) + 1
+    const rows = Math.ceil((v1 - v0) / hands.grain) + 1
+    const ground = new Float32Array(cols * rows)
+    const below = new Float32Array(cols * rows)
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        const u = u0 + (u1 - u0) * i / (cols - 1), v = v0 + (v1 - v0) * j / (rows - 1)
+        const w = toWorld(u, v)
+        below[j * cols + i] = heightAt(field, w.x, w.z)
+        ground[j * cols + i] = below[j * cols + i] - b * u - c * v
+      }
+    }
+    // Lift the plane clear of the support everywhere under the item, edges included.
+    const a = Math.max(...under.map(([u, v, h]) => h - b * u - c * v), ...ground)
     const tilt = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.atan(b))
       .multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.atan(c)))
     const quaternion = turn.clone().multiply(tilt).multiply(item.rest)
     const normal = new Vector3(0, 1, 0).applyQuaternion(turn.clone().multiply(tilt))
     const position = new Vector3(x, a, z).addScaledVector(normal, -min.y * s / Math.max(0.5, normal.y))
-    return { position, quaternion }
+    // Where its real, round underside ends up once posed, and how far each
+    // part of it then has to sag to rest on what is below.
+    const low = underside(item, position, quaternion, { u0, u1, v0, v1, cols, rows, x, z, unturn })
+    // Only its underside settles: the rounded rim keeps its curve instead of
+    // flopping down like a sheet.
+    const drop = ground.map((h, k) => {
+      const i = k % cols, j = Math.floor(k / cols)
+      const plane = a + b * (u0 + (u1 - u0) * i / (cols - 1)) + c * (v0 + (v1 - v0) * j / (rows - 1))
+      const round = Number.isFinite(low[k]) ? Math.min(Math.max(0, low[k] - plane), hands.round) : 0
+      return Math.min(0, h - a - round)
+    })
+    let sag = drop
+    for (let pass = 0; pass < hands.smoothing; pass++) {
+      const next = new Float32Array(sag.length)
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          let sum = 0, count = 0
+          for (let dj = -1; dj <= 1; dj++) {
+            for (let di = -1; di <= 1; di++) {
+              const ii = i + di, jj = j + dj
+              if (ii < 0 || jj < 0 || ii >= cols || jj >= rows) continue
+              sum += sag[jj * cols + ii]
+              count++
+            }
+          }
+          next[j * cols + i] = Math.max(drop[j * cols + i], sum / count)
+        }
+      }
+      sag = next
+    }
+    const shape = { u0, u1, v0, v1, cols, rows, sag: Array.from(sag, d => Math.max(d, -hands.sag)), x, z, unturn, field }
+    return { position, quaternion, shape }
   }
 
-  // Animate a dropped item falling into place.
+  // Every vertex of an item, unbent and squashed, posed at position and
+  // quaternion, in world space.
+  function squashed(item, position, quaternion, visit) {
+    const s = item.scale
+    const unrest = item.rest.clone().invert()
+    const bottom = item.restBox.min.y
+    const squash = hands.squash / s
+    const toWorld = new Matrix4().compose(position, quaternion, new Vector3(s, s, s))
+    const v = new Vector3()
+    item.object.updateMatrixWorld(true)
+    item.object.traverse(mesh => {
+      if (!mesh.isMesh) return
+      const position = mesh.geometry.attributes.position
+      const own = ownShapes.get(position) ?? position.array
+      const toItem = mesh.matrix.clone()
+      for (let node = mesh.parent; node !== item.object; node = node.parent) toItem.premultiply(node.matrix)
+      const world = new Float32Array(position.count * 3)
+      for (let k = 0; k < position.count; k++) {
+        v.fromArray(own, k * position.itemSize).applyMatrix4(toItem).applyQuaternion(item.rest)
+        v.y = Math.max(v.y - squash, bottom)
+        v.applyQuaternion(unrest).applyMatrix4(toWorld).toArray(world, k * 3)
+      }
+      visit(mesh, world)
+    })
+  }
+
+  // The lowest point of the posed item over each point of a grid in its own
+  // horizontal axes: every triangle drawn from below.
+  function underside(item, position, quaternion, { u0, u1, v0, v1, cols, rows, x, z, unturn }) {
+    const low = new Float32Array(cols * rows).fill(Infinity)
+    const du = (u1 - u0) / (cols - 1), dv = (v1 - v0) / (rows - 1)
+    const a = new Vector3(), b = new Vector3(), c = new Vector3()
+    const flat = p => p.set(p.x - x, p.y, p.z - z).applyQuaternion(unturn)
+    squashed(item, position, quaternion, (mesh, world) => {
+      const index = mesh.geometry.index
+      const count = index ? index.count : world.length / 3
+      for (let t = 0; t < count; t += 3) {
+        const [i, j, k] = index ? [index.getX(t), index.getX(t + 1), index.getX(t + 2)] : [t, t + 1, t + 2]
+        flat(a.fromArray(world, i * 3)); flat(b.fromArray(world, j * 3)); flat(c.fromArray(world, k * 3))
+        const ci0 = Math.max(0, Math.ceil((Math.min(a.x, b.x, c.x) - u0) / du))
+        const ci1 = Math.min(cols - 1, Math.floor((Math.max(a.x, b.x, c.x) - u0) / du))
+        const cj0 = Math.max(0, Math.ceil((Math.min(a.z, b.z, c.z) - v0) / dv))
+        const cj1 = Math.min(rows - 1, Math.floor((Math.max(a.z, b.z, c.z) - v0) / dv))
+        if (ci0 > ci1 || cj0 > cj1) continue
+        const area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)
+        if (Math.abs(area) < 1e-12) continue
+        for (let cj = cj0; cj <= cj1; cj++) {
+          const pv = v0 + cj * dv
+          for (let ci = ci0; ci <= ci1; ci++) {
+            const pu = u0 + ci * du
+            const wa = ((b.x - pu) * (c.z - pv) - (c.x - pu) * (b.z - pv)) / area
+            const wb = ((c.x - pu) * (a.z - pv) - (a.x - pu) * (c.z - pv)) / area
+            const wc = 1 - wa - wb
+            if (wa < -1e-9 || wb < -1e-9 || wc < -1e-9) continue
+            const y = wa * a.y + wb * b.y + wc * c.y
+            if (y < low[cj * cols + ci]) low[cj * cols + ci] = y
+          }
+        }
+      }
+    })
+    return low
+  }
+
+  // The support height at (x, z): the highest of the four cells around it,
+  // so the item never dips into a sharp edge that falls between cells.
+  function heightAt(field, x, z) {
+    const fx = Math.min(Math.max((x - field.x0) / field.dx - 0.5, 0), field.cols - 1)
+    const fz = Math.min(Math.max((z - field.z0) / field.dz - 0.5, 0), field.rows - 1)
+    const i = Math.min(Math.floor(fx), field.cols - 2), j = Math.min(Math.floor(fz), field.rows - 2)
+    const at = (ii, jj) => field.h[jj * field.cols + ii]
+    return Math.max(at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1))
+  }
+
+  // The meshes an item may rest on: the floor and rug, or the bed.
+  const supportSets = {}
+  function supports(kind) {
+    if (supportSets[kind]) return supportSets[kind]
+    const roots = kind === 'bed' ? ['addBed'] : ['floor', 'addRug']
+    const set = new Set()
+    for (const name of roots) {
+      scene.getObjectByName(name)?.traverse(mesh => {
+        if (mesh.isMesh && !mesh.material.transparent && !owner(mesh)) set.add(mesh)
+      })
+    }
+    return (supportSets[kind] = set)
+  }
+
+  function meshesOf(item) {
+    const list = []
+    item.object.traverse(mesh => mesh.isMesh && list.push(mesh))
+    return list
+  }
+
+  // Without a GPU, draw the same height map in software: every triangle of
+  // the support, seen from above, keeping the highest surface below top.
+  function drawnHeights({ x0, x1, z0, z1, top, item, only, step = hands.mapStep }) {
+    const cols = Math.max(2, Math.ceil((x1 - x0) / step)), rows = Math.max(2, Math.ceil((z1 - z0) / step))
+    const dx = (x1 - x0) / cols, dz = (z1 - z0) / rows
+    const h = new Float32Array(cols * rows)
+    const list = only ? [...only] : [...surfaces(), ...placedMeshes(item)]
+    const box = new Box3()
+    const a = new Vector3(), b = new Vector3(), c = new Vector3()
+    for (const mesh of list) {
+      mesh.updateWorldMatrix(true, false)
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+      box.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld)
+      if (box.max.x < x0 || box.min.x > x1 || box.max.z < z0 || box.min.z > z1 || box.min.y > top) continue
+      const position = mesh.geometry.attributes.position
+      const world = new Float32Array(position.count * 3)
+      for (let k = 0; k < position.count; k++) a.fromBufferAttribute(position, k).applyMatrix4(mesh.matrixWorld).toArray(world, k * 3)
+      const index = mesh.geometry.index
+      const count = index ? index.count : position.count
+      for (let t = 0; t < count; t += 3) {
+        const [i, j, k] = index ? [index.getX(t), index.getX(t + 1), index.getX(t + 2)] : [t, t + 1, t + 2]
+        a.fromArray(world, i * 3); b.fromArray(world, j * 3); c.fromArray(world, k * 3)
+        const ci0 = Math.max(0, Math.ceil((Math.min(a.x, b.x, c.x) - x0) / dx - 0.5))
+        const ci1 = Math.min(cols - 1, Math.floor((Math.max(a.x, b.x, c.x) - x0) / dx - 0.5))
+        const cj0 = Math.max(0, Math.ceil((Math.min(a.z, b.z, c.z) - z0) / dz - 0.5))
+        const cj1 = Math.min(rows - 1, Math.floor((Math.max(a.z, b.z, c.z) - z0) / dz - 0.5))
+        if (ci0 > ci1 || cj0 > cj1) continue
+        const area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)
+        if (Math.abs(area) < 1e-12) continue
+        for (let cj = cj0; cj <= cj1; cj++) {
+          const pz = z0 + (cj + 0.5) * dz
+          for (let ci = ci0; ci <= ci1; ci++) {
+            const px = x0 + (ci + 0.5) * dx
+            const wa = ((b.x - px) * (c.z - pz) - (c.x - px) * (b.z - pz)) / area
+            const wb = ((c.x - px) * (a.z - pz) - (a.x - px) * (c.z - pz)) / area
+            const wc = 1 - wa - wb
+            if (wa < -1e-9 || wb < -1e-9 || wc < -1e-9) continue
+            const y = wa * a.y + wb * b.y + wc * c.y
+            if (y <= top && y > h[cj * cols + ci]) h[cj * cols + ci] = y
+          }
+        }
+      }
+    }
+    return { x0, z0, dx, dz, cols, rows, h }
+  }
+
+  // How far the underside sags at (u, v), between the sampled points.
+  function sagAt({ u0, u1, v0, v1, cols, rows, sag }, u, v) {
+    const fu = Math.min(Math.max((u - u0) / (u1 - u0), 0), 1) * (cols - 1)
+    const fv = Math.min(Math.max((v - v0) / (v1 - v0), 0), 1) * (rows - 1)
+    const i = Math.min(Math.floor(fu), cols - 2), j = Math.min(Math.floor(fv), rows - 2)
+    const du = fu - i, dv = fv - j
+    const at = (ii, jj) => sag[jj * cols + ii]
+    return (at(i, j) * (1 - du) + at(i + 1, j) * du) * (1 - dv) + (at(i, j + 1) * (1 - du) + at(i + 1, j + 1) * du) * dv
+  }
+
+  // Bend a soft item to a landing shape, or back to its own shape with none.
+  // Call it after posing the item where it landed.
+  function drape(item, shape) {
+    const s = item.scale
+    const unrest = item.rest.clone().invert()
+    // Its weight flattens the round underside onto what it lies on.
+    const bottom = item.restBox.min.y
+    const squash = hands.squash / s
+    item.object.updateMatrixWorld(true)
+    const toWorld = item.object.matrixWorld
+    const fromWorld = toWorld.clone().invert()
+    const v = new Vector3(), flat = new Vector3()
+    item.object.traverse(mesh => {
+      if (!mesh.isMesh) return
+      const position = mesh.geometry.attributes.position
+      if (!ownShapes.has(position)) ownShapes.set(position, position.array.slice())
+      position.array.set(ownShapes.get(position))
+      if (shape) {
+        const toItem = mesh.matrix.clone()
+        for (let node = mesh.parent; node !== item.object; node = node.parent) toItem.premultiply(node.matrix)
+        const back = toItem.clone().invert()
+        for (let k = 0; k < position.count; k++) {
+          // Squash in the item's resting frame, where up is out of its underside.
+          v.fromBufferAttribute(position, k).applyMatrix4(toItem).applyQuaternion(item.rest)
+          v.y = Math.max(v.y - squash, bottom)
+          v.applyQuaternion(unrest).applyMatrix4(toWorld)
+          // Sag straight down onto the support measured under this exact spot.
+          flat.set(v.x - shape.x, 0, v.z - shape.z).applyQuaternion(shape.unturn)
+          v.y += sagAt(shape, flat.x, flat.z)
+          // Wherever it still meets something, it presses around it rather than through.
+          v.y = Math.max(v.y, heightAt(shape.field, v.x, v.z))
+          v.applyMatrix4(fromWorld).applyMatrix4(back)
+          position.setXYZ(k, v.x, v.y, v.z)
+        }
+      }
+      position.needsUpdate = true
+      mesh.geometry.computeBoundingBox()
+      mesh.geometry.computeBoundingSphere()
+    })
+  }
+
+  // Play a thrown item's flight, tumbling once, and ease it into its resting pose.
   function fall(item, dt) {
     const f = item.fall
     f.time = Math.min(f.length, f.time + dt)
-    const t = f.time / f.length
-    const ease = 1 - (1 - t) ** 2
-    item.object.position.lerpVectors(f.from.position, f.to.position, ease)
-    item.object.position.y = f.from.position.y + (f.to.position.y - f.from.position.y) * t * t
+    const t = f.length ? f.time / f.length : 1
+    const index = Math.min(f.path.length - 1, Math.round(t * (f.path.length - 1)))
+    const ease = t * t * (3 - 2 * t)
+    const end = f.path.at(-1)
+    item.object.position.copy(f.path[index]).addScaledVector(f.to.position.clone().sub(end), ease)
     item.object.quaternion.slerpQuaternions(f.from.quaternion, f.to.quaternion, ease)
-    item.object.scale.setScalar(f.from.scale + (item.scale - f.from.scale) * Math.min(1, t * 3))
+      .premultiply(new Quaternion().setFromAxisAngle(f.axis, 2 * Math.PI * ease))
+    item.object.scale.setScalar(f.from.scale + (item.scale - f.from.scale) * Math.min(1, t * 4))
     renderer.shadowMap.needsUpdate = true
     if (t < 1) return
     item.fall = null
     pose(item, f.to.position, f.to.quaternion)
+    drape(item, f.to.shape)
     item.state = 'placed'
     solids = null
   }
@@ -361,7 +712,9 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     isHolding: () => Boolean(held()),
     item: id => items.find(item => item.id === id),
     // Where an item would settle if dropped from height top over (x, z).
-    restingPose: (id, x, z, yaw = 0, top = 2) => land(items.find(item => item.id === id), x, z, yaw, top),
+    restingPose: (id, x, z, yaw = 0, support = 'bed') => land(items.find(item => item.id === id), x, z, yaw, room.height - 0.3, support),
+    // The flight of a throw, for checks: where it ends and on what.
+    flight: (start, velocity) => fly(new Vector3(...start), new Vector3(...velocity)),
     slots: () => slots.map(item => item?.id ?? null),
     get selected() { return selected },
     // Every item back to its home spot and empty hands, for a restarted round.
@@ -394,6 +747,74 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
       renderer.render(handScene, camera)
       renderer.autoClear = auto
     },
+  }
+}
+
+// A height map of the room seen from above: one orthographic render of
+// everything below a height, storing each surface's world height. Thousands
+// of samples in a few milliseconds, where rays through the merged furniture
+// meshes take most of a second.
+export function createHeightMap(renderer, scene) {
+  const material = new ShaderMaterial({
+    vertexShader: `varying float height;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        height = world.y;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: `varying float height;
+      void main() { gl_FragColor = vec4(height, 0.0, 0.0, 1.0); }`,
+    side: DoubleSide,
+  })
+  const lens = new OrthographicCamera()
+  lens.up.set(0, 0, -1)
+  return ({ x0, x1, z0, z1, top, hidden, only, step = hands.mapStep }) => {
+    const cols = Math.max(2, Math.ceil((x1 - x0) / step)), rows = Math.max(2, Math.ceil((z1 - z0) / step))
+    const target = new WebGLRenderTarget(cols, rows, { type: FloatType, depthBuffer: true })
+    lens.left = (x0 - x1) / 2
+    lens.right = (x1 - x0) / 2
+    lens.top = (z1 - z0) / 2
+    lens.bottom = (z0 - z1) / 2
+    lens.near = 0
+    lens.far = top + 0.05
+    lens.position.set((x0 + x1) / 2, top, (z0 + z1) / 2)
+    lens.lookAt((x0 + x1) / 2, 0, (z0 + z1) / 2)
+    lens.updateProjectionMatrix()
+    lens.updateMatrixWorld()
+    // Leave out the items, glows, decals and see-through parts.
+    const off = []
+    scene.traverse(mesh => {
+      if (!mesh.isMesh || !mesh.visible) return
+      if (hidden?.has(mesh) || (only && !only.has(mesh)) || mesh.material.transparent || mesh.material.isMeshBasicMaterial) {
+        mesh.visible = false
+        off.push(mesh)
+      }
+    })
+    const before = { target: renderer.getRenderTarget(), alpha: renderer.getClearAlpha(),
+      color: renderer.getClearColor(new Color()), shadows: renderer.shadowMap.needsUpdate,
+      override: scene.overrideMaterial, background: scene.background }
+    scene.overrideMaterial = material
+    scene.background = null
+    renderer.shadowMap.needsUpdate = false
+    renderer.setRenderTarget(target)
+    renderer.setClearColor(0x000000, 1)
+    renderer.clear()
+    renderer.render(scene, lens)
+    const pixels = new Float32Array(cols * rows * 4)
+    renderer.readRenderTargetPixels(target, 0, 0, cols, rows, pixels)
+    renderer.setRenderTarget(before.target)
+    renderer.setClearColor(before.color, before.alpha)
+    renderer.shadowMap.needsUpdate = before.shadows
+    scene.overrideMaterial = before.override
+    scene.background = before.background
+    for (const mesh of off) mesh.visible = true
+    target.dispose()
+    // Row 0 of the pixels is the bottom of the view, which is the +Z edge.
+    const h = new Float32Array(cols * rows)
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) h[j * cols + i] = Math.max(0, pixels[((rows - 1 - j) * cols + i) * 4])
+    }
+    return { x0, z0, dx: (x1 - x0) / cols, dz: (z1 - z0) / rows, cols, rows, h }
   }
 }
 
