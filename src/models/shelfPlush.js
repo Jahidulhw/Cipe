@@ -16,7 +16,6 @@ const styles = {
   plum: ['#604882', '#eab1b4', '#7967a7', '#ffead7'],
   moss: ['#163358', '#38896d', '#7ca64f', '#ffddb4'],
   sky: ['#9cd6ef', '#333137', '#9c5279', '#ffe2d3'],
-  twins: ['#6e4136', '#305590', '#453d32', '#ffdcad'],
 }
 const names = Object.keys(styles)
 
@@ -148,7 +147,6 @@ function plushHead(root, id) {
     plum: 0.29,
     moss: -0.26,
     sky: 0.27,
-    twins: 0,
   }[id]
   const fringe = (t, v) => {
     const wave = Math.abs(Math.sin((t - part) * Math.PI * (id === 'maple' ? 1.24 : 2.34)))
@@ -258,15 +256,14 @@ export function plushDoll(parent, x, z, h, id, yaw = 0, tilt = 0) {
       plum: '#8177a7',
       moss: '#33514c',
       sky: black,
-      twins: '#2b5998',
     }[id] || cloth
   bead(toy, cloth, 0, 0.234, 0, 0.425, 0.455, 0.366, 18)
   cylinder(toy, pants, 0, 0.136, 0, 0.19, 0.064, 0.202, 20)
   for (const s of sides) {
     bead(toy, id === 'sky' ? skin : cloth, s * 0.227, 0.265, 0.039, 0.133, 0.262, 0.158, 14).rotation.z = s * 0.711
-    bead(toy, id === 'twins' ? milk : skin, s * 0.298, 0.195, 0.088, 0.119, 0.117, 0.117, 12)
+    bead(toy, skin, s * 0.298, 0.195, 0.088, 0.119, 0.117, 0.117, 12)
     bead(toy, pants, s * 0.122, 0.112, 0.111, 0.191, 0.213, 0.293, 14).rotation.x = 0.38
-    const shoe = id === 'twins' ? '#6a402f' : ['moss', 'sky'].includes(id) ? black : milk
+    const shoe = ['moss', 'sky'].includes(id) ? black : milk
     bead(toy, shoe, s * 0.122, 0.081, 0.208, 0.167, 0.163, 0.196, 16)
     wire(
       toy,
@@ -314,8 +311,8 @@ export function plushDoll(parent, x, z, h, id, yaw = 0, tilt = 0) {
       )
       bead(head, hair, 0.436 * s, -0.22, 0.154, 0.157, 0.462, 0.172).rotation.z = -s * 0.298
     }
-    if (id === 'mint' || id === 'twins') {
-      const trim = id === 'mint' ? '#b9c93d' : '#20498d'
+    if (id === 'mint') {
+      const trim = '#b9c93d'
       wire(
         toy,
         trim,
@@ -403,15 +400,6 @@ export function plushDoll(parent, x, z, h, id, yaw = 0, tilt = 0) {
   if (id === 'mint') {
     cylinder(head, '#94b036', 0, 0.48, 0, 0.276, 0.116, 0.222, 18)
     bow(head, 0.161, 0.522, 0.121, 0.244, '#ecbe50')
-  }
-  if (id === 'twins') {
-    bead(head, ruby, 0, 0.376, -0.01, 1.103, 0.556, 1.061, 24)
-    bead(head, '#821b32', 0, 0.235, 0.414, 0.913, 0.108, 0.553, 22)
-    bead(head, '#e2ad64', 0, 0.426, 0.519, 0.143, 0.143, 0.033, 12)
-    cylinder(toy, ruby, 0, 0.316, 0, 0.215, 0.073, 0.178, 24)
-    for (const s of sides)
-      bead(head, '#543537', s * 0.085, -0.177, 0.446, 0.232, 0.073, 0.051, 14).rotation.z = s * 0.287
-    bead(head, skin, 0, -0.09, 0.469, 0.158, 0.138, 0.129, 16)
   }
   return toy
 }

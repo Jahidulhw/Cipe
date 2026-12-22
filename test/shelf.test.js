@@ -28,6 +28,11 @@ test('the 4–3–4 shelf layout fits all eleven displays and the three top plus
   assert.equal(top.children.filter((o) => o.isGroup).length, 3)
   const pikachu = top.getObjectByName('Pikachu')
   assert.ok(pikachu?.userData.plush && pikachu.position.x > 0)
+  const pair = columns[0][2]
+  const marios = pair.children.filter((item) => item.name === 'Mario' && item.userData.plush)
+  assert.equal(marios.length, 2)
+  assert.ok(pair.getObjectByName('Steve').position.x < marios[0].position.x)
+  assert.ok(pair.getObjectByName('Redstone Ore').position.x > marios[1].position.x)
   const [lowerBooks, , upperBooks] = columns[2]
   for (let i = 1; i <= 3; i++) assert.ok(lowerBooks.getObjectByName('Death Note ' + i))
   for (let i = 1; i <= 8; i++) assert.ok(lowerBooks.getObjectByName('Chainsaw Man ' + i))

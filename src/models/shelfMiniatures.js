@@ -161,43 +161,7 @@ export function acrobat(row, right) {
   }
 }
 
-export function blockDiver(row) {
-  const toy = stand(row, -0.121, 0.0, 0.096, 0.086, 0.16)
-  block(toy, '#3095aa', 0, 0.522, 0, 0.48, 0.401, 0.296, 0.015)
-  for (const s of sides) {
-    block(toy, '#4c545c', s * 0.128, 0.158, 0, 0.242, 0.316, 0.254, 0.009)
-    block(toy, '#f0c375', s * 0.311, 0.51, 0, 0.14, 0.367, 0.203, 0.015)
-  }
-  const head = stand(toy, 0, 0.862, 0, 1, 0.126)
-  head.rotation.z = -0.267
-  block(head, '#f0c375', 0, 0, 0, 0.343, 0.324, 0.342, 0.034)
-  for (const s of sides) bead(head, ink, s * 0.077, 0.027, 0.169, 0.032, 0.046, 0.018)
-  wire(
-    head,
-    ink,
-    0.009,
-    [
-      [-0.078, -0.037, 0.172],
-      [0, -0.081, 0.172],
-      [0.081, -0.042, 0.172],
-    ],
-    7,
-  )
-  const tower = stand(row, 0.131, 0, 0.075, 0.095, -0.23)
-  for (let j = 0; j < 6; j++)
-    for (let i = -1; i <= 1; i++) {
-      block(
-        tower,
-        (i + 2 * j) % 4 === 0 ? red : '#d7d7d9',
-        i * 0.227,
-        0.056 + j * 0.113,
-        0,
-        0.222,
-        0.11,
-        0.566,
-        0.008,
-      )
-    }
+export function silverHelmet(tower) {
   const dome = group(tower, 0, 0.687, 0)
   bead(dome, chrome, 0, 0.24, 0, 0.638, 0.592, 0.555, 18)
   block(dome, black, 0, 0.218, 0.264, 0.372, 0.131, 0.068, 0.03)

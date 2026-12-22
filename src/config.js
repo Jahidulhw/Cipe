@@ -92,6 +92,7 @@ export const player = {
   speed: 1.7,
   crouchSpeed: 0.95,
   sensitivity: 0.002,
+  keyboardLookSpeed: 1.9, // radians per second
   radius: 0.21,
   maxStepSeconds: 0.05,
 }

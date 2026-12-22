@@ -102,3 +102,19 @@ kbd:last-child {
   button { width: 100%; justify-content: center; }
   kbd { min-width: 12px; padding: 0 2px; }
 }
+
+#look-hint { display: none; }
+.drag-look canvas { cursor: grab; }
+.drag-look canvas:active { cursor: grabbing; }
+.drag-look #look-hint {
+  display: block;
+  position: fixed;
+  bottom: 4vh;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #201b28e0;
+  padding: 9px 14px;
+  border-radius: 12px;
+  text-align: center;
+  pointer-events: none;
+}

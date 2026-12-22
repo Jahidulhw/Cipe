@@ -85,45 +85,82 @@ export function createPlayer(camera, canvas) {
   const label = button.querySelector('span')
   label.textContent = 'Click to enter'
   button.disabled = false
-  const active = () => document.pointerLockElement === canvas
+  const locked = () => document.pointerLockElement === canvas
+  let playing = false
+  let drag = null
+  const active = () => playing
 
-  function enter() {
-    if (!active()) canvas.requestPointerLock()?.catch(showRetry)
+  function setPlaying(value) {
+    playing = value
+    keys.clear()
+    drag = null
+    document.body.classList.toggle('playing', playing)
+    document.body.classList.toggle('drag-look', playing && !locked())
+    if (!playing) label.textContent = 'Click to resume'
   }
 
-  function showRetry() {
-    label.textContent = 'Click to try again'
+  function enter() {
+    if (playing) return
+    // Keep the room usable even when the browser denies mouse capture.
+    setPlaying(true)
+    try {
+      canvas.requestPointerLock?.()?.catch(() => {})
+    } catch {
+      // Some browsers throw synchronously when embedded.
+    }
+  }
+
+  function pause() {
+    setPlaying(false)
+    if (locked()) document.exitPointerLock()
   }
 
   canvas.addEventListener('click', enter)
   button.addEventListener('click', enter)
-  document.addEventListener('pointerlockerror', showRetry)
   document.addEventListener('pointerlockchange', () => {
-    keys.clear()
-    document.body.classList.toggle('playing', active())
-    if (!active()) label.textContent = 'Click to resume'
+    if (locked() && !playing) document.exitPointerLock()
+    else setPlaying(locked())
   })
   window.addEventListener('blur', () => {
-    keys.clear()
-    if (active()) document.exitPointerLock()
+    if (playing) pause()
   })
-  document.addEventListener('mousemove', event => {
-    if (!active()) return
-    camera.rotation.y -= event.movementX * player.sensitivity
+
+  function look(dx, dy) {
+    camera.rotation.y -= dx * player.sensitivity
     camera.rotation.x = MathUtils.clamp(
-      camera.rotation.x - event.movementY * player.sensitivity,
+      camera.rotation.x - dy * player.sensitivity,
       -Math.PI / 2, Math.PI / 2,
     )
+  }
+
+  document.addEventListener('mousemove', event => {
+    if (playing && locked()) look(event.movementX || 0, event.movementY || 0)
   })
+  canvas.addEventListener('pointerdown', event => {
+    if (!playing || locked() || event.button !== 0) return
+    canvas.setPointerCapture(event.pointerId)
+    drag = event
+  })
+  canvas.addEventListener('pointermove', event => {
+    if (locked() || event.pointerId !== drag?.pointerId) return
+    look(event.clientX - drag.clientX, event.clientY - drag.clientY)
+    drag = event
+  })
+  canvas.addEventListener('lostpointercapture', () => { drag = null })
+
   document.addEventListener('keydown', event => {
     if (!active()) return
-    if (event.code === 'Escape') document.exitPointerLock()
+    if (event.code === 'Escape') return pause()
+    if (event.code.startsWith('Arrow')) event.preventDefault()
     keys.add(event.code)
   })
   document.addEventListener('keyup', event => keys.delete(event.code))
 
   function update(dt) {
     if (!active()) return
+    const turn = player.keyboardLookSpeed * dt / player.sensitivity
+    look((keys.has('ArrowRight') - keys.has('ArrowLeft')) * turn,
+      (keys.has('ArrowDown') - keys.has('ArrowUp')) * turn)
     const crouch = keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
     // Stay low until the player has cleared the overhanging end of the shelves.
     const dx = Math.max(0, Math.abs(camera.position.x - shelves.x) - shelves.w / 2)

@@ -1,7 +1,9 @@
 import { addBooks } from './shelfBooks.js'
 import { leftDisplay, rightDisplay, lowerRow } from './shelfFigures.js'
 import { BoxGeometry, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three'
-import { acrobat, blockDiver, chrome, crest, diorama, heartBot, sentry } from './shelfMiniatures.js'
+import { acrobat, silverHelmet, chrome, crest, diorama, heartBot, sentry } from './shelfMiniatures.js'
+import { redstoneOre, steve } from './shelfMinecraft.js'
+import { marioPlush } from './shelfMario.js'
 import { plushDoll } from './shelfPlush.js'
 import { shadeShelf } from './shelfLight.js'
 import { furniture } from '../config.js'
@@ -207,9 +209,10 @@ function upperRow(row) {
 function leftColumn([bottom, guards, pair, top]) {
   plushDoll(top, 0, 0.014, 0.178, 'flax', 0.04, -0.066)
   for (const s of [-1, 1]) sentry(top, s * 0.124, -s * 0.208)
-  blockDiver(pair)
-  plushDoll(pair, -0.093, 0.008, 0.158, 'twins', 0.38, 0.196)
-  plushDoll(pair, 0.048, 0.022, 0.173, 'twins', -0.678, -0.116)
+  steve(pair)
+  silverHelmet(redstoneOre(pair))
+  marioPlush(pair, -0.086, -0.005, 0.166, 0.29, 0.144)
+  marioPlush(pair, 0.047, -0.008, 0.178, -0.66, -0.105)
   guard(guards, -0.107, -0.036, 0.183, '#675349', '#77767b', 0, 'coat', 0.29)
   guard(guards, -0.026, 0.04, 0.17, '#dddeda', '#282737', 4, 'seat', -0.12)
   guard(guards, 0.022, 0.095, 0.105, '#482f2d', '#242631', 3, 'guard', 0.36)
