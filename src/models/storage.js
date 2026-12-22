@@ -60,9 +60,12 @@ function racer(parent, x,y,z, yaw) {
 }
 
 function shelf(root) {
-  const unit = group(root,0.624,1.29,-1.735)
+  const layout = furniture.shelves
+  const unit = group(root,layout.x,layout.bottom+0.027/2,layout.z)
+  unit.rotation.y = layout.yaw
   const enamel = mat('#f7f1e4')
   const w = 1.956, d = 0.282
+  unit.scale.x = layout.w / w
   contact(unit,0,0.286,-0.15,w,0.72,0.32,true)
   for (let i=0;i<3;i++) {
     const y = 0.335*i
@@ -113,6 +116,7 @@ function plant(root,x,y,z) {
 export function addStorage(scene,wood) {
   const big = furniture.dresser
   const main = group(scene,big.x,0,big.z)
+  main.rotation.y=big.yaw
   cabinet(main,wood.honey,big,5)
   const top=big.h
   plush(main,-0.365,top,-0.066,0.28,3,0.32)
@@ -125,7 +129,7 @@ export function addStorage(scene,wood) {
   shelf(scene)
   const small=furniture.vanity
   const side=group(scene,small.x,0,small.z)
-  side.rotation.y=Math.PI
+  side.rotation.y=small.yaw
   cabinet(side,wood.cherry,small,4)
   const y=small.h
   plant(side,-0.274,y,-0.039)

@@ -175,7 +175,8 @@ function tower(base) {
 export function addDesk(root,wood) {
   const { x,z,w,h,d }=furniture.desk
   const base=group(root,x,0,z)
-  base.rotation.y=Math.PI
+  base.rotation.y=furniture.desk.yaw
+  base.scale.z=furniture.desk.depthScale
   board(base,wood.cherry,0,h-0.021,0,w,0.042,d,0.009)
   board(base,wood.espresso,0,h-0.079,-0.192,w-0.034,0.128,0.026)
   for (const s of [-1,1]) {
@@ -197,7 +198,7 @@ export function addDesk(root,wood) {
   monitors(top,connect)
   keyboard(top,connect)
   accessories(top,connect)
-  const basket=group(root,-1.28,0,1.59)
+  const basket=group(root,furniture.basket.x,0,furniture.basket.z)
   const bin=paint('#e4ae4b')
   turned(basket,bin,[[0,0],[0.095,0],[0.139,0.29],[0.142,0.306],[0.133,0.306],[0.09,0.012],[0,0.012]],0,0,0,28)
   for(let i=0;i<9;i++) oval(basket,'#eee8dc',Math.sin(i*2)*0.066,0.101+i*0.021,Math.cos(i*2)*0.056,0.103,0.095,0.092,8)
@@ -205,6 +206,6 @@ export function addDesk(root,wood) {
 }
 
 export function screenLight(scene) {
-  const {x,z,h}=furniture.desk
-  place(scene,new PointLight(0xb79cfe,0.16,1.35,1.7),x,h+0.3,z-0.34)
+  const {x,z,h,yaw}=furniture.desk
+  place(scene,new PointLight(0xb79cfe,0.16,1.35,1.7),x+0.34*Math.sin(yaw),h+0.3,z+0.34*Math.cos(yaw))
 }

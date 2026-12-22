@@ -4,12 +4,19 @@ import { door, furniture, player, room, windowCover } from './config.js'
 const halfWidth = room.width / 2
 const halfDepth = room.depth / 2
 const knobZ = door.z + door.width / 2 - door.knobInset
-export const furnishings = [
-  ...Object.values(furniture),
-  // Coats on the inside of the door, the basket next to the desk.
-  { x: -halfWidth, z: door.z - 0.04, w: 0.35, d: 0.70 },
-  { x: -1.28, z: 1.59, w: 0.28, d: 0.28 },
+// Convert each model's local dimensions to a world footprint after rotation.
+function footprint({ x, z, w, d, yaw = 0, depthScale = 1 }) {
+  const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw))
+  return { x, z, w: w*c + d*depthScale*s, d: w*s + d*depthScale*c }
+}
+
+const shelves = footprint(furniture.shelves)
+const floorSolids = [
+  ...[furniture.bed, furniture.desk, furniture.chair, furniture.basket,
+    furniture.dresser, furniture.vanity].map(footprint),
+  { x: -halfWidth + 0.12, z: door.z, w: 0.24, d: 0.8 }, // hanging coats
 ]
+export const furnishings = [...floorSolids, shelves]
 
 // In plan view each fixture is a box attached to its wall. The player's
 // radius rounds the exposed corners so diagonal movement slides past them.
@@ -115,7 +122,11 @@ export function createPlayer(camera, canvas) {
 
   function update(dt) {
     if (!active()) return
-    const low = keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
+    const crouch = keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
+    // Stay low until the player has cleared the overhanging end of the shelves.
+    const dx = Math.max(0, Math.abs(camera.position.x - shelves.x) - shelves.w / 2)
+    const dz = Math.max(0, Math.abs(camera.position.z - shelves.z) - shelves.d / 2)
+    const low = crouch || Math.hypot(dx, dz) < player.radius - 1e-6
     const height = low ? player.crouchHeight : player.eyeHeight
     camera.position.y = MathUtils.damp(camera.position.y, height, player.crouchEase, dt)
 
@@ -124,7 +135,7 @@ export function createPlayer(camera, canvas) {
       keys.has('KeyD') - keys.has('KeyA'),
       keys.has('KeyW') - keys.has('KeyS'),
       (low ? player.crouchSpeed : player.speed) * dt,
-      furnishings,
+      camera.position.y < furniture.shelves.bottom ? floorSolids : furnishings,
     )
   }
 

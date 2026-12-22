@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { door, player, room, windowCover } from '../src/config.js'
-import { walk } from '../src/player.js'
+import { door, furniture, player, room, windowCover } from '../src/config.js'
+import { furnishings, walk } from '../src/player.js'
 
 function near(value, target) {
   assert.ok(Math.abs(value - target) < 1e-8, `${value} should equal ${target}`)
@@ -46,4 +46,28 @@ test('the player can follow the entire curtain and clear its corner', () => {
   }
   near(p.x, room.width / 2 - room.baseDepth - player.radius)
   near(p.z, -room.depth / 2 + room.baseDepth + player.radius)
+})
+
+test('clear paths lead from the door to the bed, shelves and both ends of the desk', () => {
+  function follow(...waypoints) {
+    const p = { x: -room.width / 2 + player.startInset, z: door.z }
+    for (const [x, z] of waypoints) {
+      const dx = x - p.x, dz = z - p.z
+      walk(p, 0, dx, -dz, Math.hypot(dx, dz), furnishings)
+      near(p.x, x)
+      near(p.z, z)
+    }
+    return p
+  }
+  const bed = follow([-1.15, 0.1], [-1.15, -0.63])
+  const shelves = follow([-1.64, -0.53])
+  const desk = follow([0.05, 0.53], [1.34, 0.53])
+  follow([0.1, 0.02], [0.3, -0.755], [1.345, -0.755])
+
+  walk(bed, 0, 0, 1, 0.3, furnishings)
+  near(bed.z, furniture.bed.z + furniture.bed.d / 2 + player.radius)
+  walk(shelves, 0, -1, 0, 0.3, furnishings)
+  near(shelves.x, furniture.shelves.x + furniture.shelves.d / 2 + player.radius)
+  walk(desk, 0, 1, 0, 0.3, furnishings)
+  near(desk.x, furniture.desk.x - furniture.desk.d * furniture.desk.depthScale / 2 - player.radius)
 })

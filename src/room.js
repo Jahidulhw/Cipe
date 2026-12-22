@@ -114,7 +114,7 @@ function lightingAndFixture(scene) {
   for (const side of [-1, 1]) {
     const z = windowCover.z + side * windowCover.width / 3
     const light = new PointLight(lighting.daylight, lighting.windowFill, 5.6, 1.7)
-    place(scene, light, room.width / 2 + 0.47, 1.38, z)
+    place(scene, light, room.width / 2 + 0.47, windowCover.lift + windowCover.heightScale * 1.38, z)
   }
 }
 

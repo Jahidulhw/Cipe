@@ -109,9 +109,11 @@ window = data['windowCover']
 x = data['room']['width'] / 2 - 0.012
 z = window['z']
 r = window['width'] / 2
+low = window['lift'] + window['heightScale'] * 0.64
+high = window['lift'] + window['heightScale'] * 2.05
 mesh = bpy.data.meshes.new('daylight')
-mesh.from_pydata([(x, 0.64, z - r), (x, 0.64, z + r), (x, 2.05, z + r),
-                  (x, 2.05, z - r)], [], [(0, 1, 2, 3)])
+mesh.from_pydata([(x, low, z - r), (x, low, z + r), (x, high, z + r),
+                  (x, high, z - r)], [], [(0, 1, 2, 3)])
 mesh.materials.append(material((26, 31, 40), emitter=True))
 source = bpy.data.objects.new('daylight', mesh)
 scene.collection.objects.link(source)

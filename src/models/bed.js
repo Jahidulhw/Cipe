@@ -82,6 +82,9 @@ function pillow(root, m, x, y, z, w, h, d, angle) {
 }
 
 function cover(bed, material, x, w, lift, drop, throwRug) {
+  // Turn the covers towards the aisle and tip the far edges onto the mattress.
+  const cloth = group(bed, 2*x, throwRug ? 0.023 : 0, throwRug ? -0.054 : -0.013)
+  cloth.rotation.set(throwRug ? 0.035 : 0.02, Math.PI, 0)
   const start = x - w/2
   function surface(u,v) {
     const a = start+u*w
@@ -106,11 +109,11 @@ function cover(bed, material, x, w, lift, drop, throwRug) {
     }
     return [a+tuck, y, z]
   }
-  sheet(bed,material,throwRug?52:110,80,surface)
+  sheet(cloth,material,throwRug?52:110,80,surface)
   for (const side of [0,1]) {
-    wire(bed,material,0.0045,Array.from({length:81},(_,i) => surface(side,i/80)),88)
+    wire(cloth,material,0.0045,Array.from({length:81},(_,i) => surface(side,i/80)),88)
   }
-  wire(bed,material,0.005,Array.from({length:91},(_,i) => surface(i/90,0)),98)
+  wire(cloth,material,0.005,Array.from({length:91},(_,i) => surface(i/90,0)),98)
 }
 
 function whale(parent) {
@@ -135,6 +138,7 @@ function whale(parent) {
 export function addBed(root, wood) {
   const { x,z,w,h,d } = furniture.bed
   const bed = group(root,x,0,z)
+  bed.rotation.y = furniture.bed.yaw
   const frame = wood.espresso
   contact(bed,0,0.002,0,w,d,0.72)
   for (const side of [-1,1]) {
@@ -179,6 +183,6 @@ export function addBed(root, wood) {
   })
   pillow(bed,fabric('#fff',stripe),0.61,0.8,-0.19,0.428,0.18,0.457,-0.15).rotation.z=0.5
   pillow(bed,mat('#f5ddb4'),0.11,0.755,-0.289,0.467,0.182,0.39,-0.11).rotation.x=0.80
-  plush(bed,-0.194,0.654,-0.159,0.263,2,0.32).rotation.x=-0.28
+  plush(bed,-0.194,0.63,-0.159,0.263,2,0.32).rotation.x=-0.28
   whale(bed)
 }

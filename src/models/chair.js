@@ -40,11 +40,11 @@ function sling(root, net, y, h, width, z, recline, lumbar, radius) {
 }
 
 export function addChair(scene) {
-  const {x,z}=furniture.chair
-  const base=group(scene,x,0,z)
+  const {x,z,yaw}=furniture.chair
+  const base=group(scene,x,-0.006,z) // Wheels now rest on the floor, off the rug.
+  base.rotation.y=yaw
   swivel(base)
   const seat=group(base)
-  seat.rotation.y=-0.27
   block(seat,black,0,0.434,0.012,0.513,0.064,0.458,0.036)
   const cushion=block(seat,'#2e2c36',0,0.484,0.017,0.529,0.098,0.501,0.052)
   cushion.rotation.x=0.035

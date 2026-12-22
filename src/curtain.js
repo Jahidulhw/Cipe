@@ -62,7 +62,8 @@ function panel(side) {
 }
 
 export function createCurtain(wall) {
-  const root = group(wall, drape.z, 0, 0)
+  const root = group(wall, drape.z, drape.lift, 0)
+  root.scale.y = drape.heightScale
   root.name = 'hardware'
   const fabric = paint(drape.fabric, {
     vertexColors: true, side: DoubleSide, roughness: 1,
