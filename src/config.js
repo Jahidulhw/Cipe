@@ -111,6 +111,7 @@ export const furniture = {
   shelves: {
     x: -wallX + 0.141, z: (door.trim - wallZ) / 2, w: door.trim + wallZ, d: 0.282,
     bottom: 1.2, top: 2.165, yaw: Math.PI / 2,
+    board: 0.019, cap: 0.059, middleWidth: 0.766,
   },
   desk: { x: wallX - 0.35, z: 0.15, w: 1.5, d: 0.7, h: 0.75, yaw: -Math.PI / 2, depthScale: 0.82 },
   chair: { x: wallX - 1.25, z: 0.15, w: 0.7, d: 0.7, h: 1.3, yaw: Math.PI / 2 },

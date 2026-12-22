@@ -19,3 +19,13 @@ After changing the shell dimensions, trim, door or curtain geometry, run the fol
 node tools/export-room.mjs
 & 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' -b --factory-startup --python-exit-code 1 --python tools/bake.py
 ```
+
+### Shelf lighting
+
+The shelf models and textures are generated locally in Three.js. The Pikachu plush follows the supplied shelf photos. The *Death Note* and *Chainsaw Man* spines use custom lettering and illustrations. The shelf includes no downloaded models or photo textures.
+
+The game loads the precomputed ambient visibility in `public/light/shelf.bin`. After changing the shelf geometry or placement of its contents, regenerate the file from the project root with Blender and Node on your path.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 --python tools/bake-shelf.py
+```
