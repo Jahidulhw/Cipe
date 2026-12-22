@@ -79,6 +79,8 @@ export function fabric(color, map = null) {
   return m
 }
 
+const solid = paint('#ffffff', { vertexColors: true })
+
 // Convert a rigid assembly into one draw per material. Moving parts stay in
 // separate groups so a static shelf of miniatures never costs hundreds of draws.
 export function batch(root) {
@@ -87,17 +89,27 @@ export function batch(root) {
   const bins = new Map()
   root.traverse(obj => {
     if (!obj.isMesh) return
-    let g = obj.geometry
-    g = g.index ? g.toNonIndexed() : g.clone()
+    const g = obj.geometry.clone()
+    const count = g.attributes.position.count
+    if (!g.index) g.setIndex(Array.from({ length: count }, (_, i) => i))
     g.applyMatrix4(inverse.clone().multiply(obj.matrixWorld))
-    if (!g.attributes.uv) g.setAttribute('uv', new Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2))
-    if (!bins.has(obj.material)) bins.set(obj.material, [])
-    bins.get(obj.material).push(g)
+    if (!g.attributes.uv) g.setAttribute('uv', new Float32BufferAttribute(new Float32Array(count * 2), 2))
+    let material = obj.material
+    if (material.isMeshStandardMaterial && !material.map && !material.metalness &&
+        !material.transparent && !material.emissive.getHex() && !material.vertexColors &&
+        material.roughness === solid.roughness && material.side === solid.side) {
+      const colors = new Float32Array(count * 3)
+      for (let i = 0; i < count; i++) material.color.toArray(colors, i * 3)
+      g.setAttribute('color', new Float32BufferAttribute(colors, 3))
+      material = solid
+    }
+    if (!bins.has(material)) bins.set(material, [])
+    bins.get(material).push(g)
   })
   root.clear()
   for (const [m, geometries] of bins) {
     const mesh = new Mesh(mergeGeometries(geometries), m)
-    mesh.castShadow = mesh.receiveShadow = true
+    mesh.castShadow = mesh.receiveShadow = !m.transparent
     root.add(mesh)
   }
   return root

@@ -1,9 +1,15 @@
 import { MathUtils } from 'three'
-import { door, player, room, windowCover } from './config.js'
+import { door, furniture, player, room, windowCover } from './config.js'
 
 const halfWidth = room.width / 2
 const halfDepth = room.depth / 2
 const knobZ = door.z + door.width / 2 - door.knobInset
+export const furnishings = [
+  ...Object.values(furniture),
+  // Coats on the inside of the door, the basket next to the desk.
+  { x: -halfWidth, z: door.z - 0.04, w: 0.35, d: 0.70 },
+  { x: -1.28, z: 1.59, w: 0.28, d: 0.28 },
+]
 
 // In plan view each fixture is a box attached to its wall. The player's
 // radius rounds the exposed corners so diagonal movement slides past them.
@@ -16,7 +22,7 @@ const obstacles = [
   },
 ]
 
-export function constrain(position) {
+export function constrain(position, solids = []) {
   const edge = room.baseDepth + player.radius
   position.x = MathUtils.clamp(position.x, -halfWidth + edge, halfWidth - edge)
   position.z = MathUtils.clamp(position.z, -halfDepth + edge, halfDepth - edge)
@@ -31,15 +37,34 @@ export function constrain(position) {
     position.x -= box.side * dx * push
     position.z += Math.sign(position.z - box.z) * dz * push
   }
+  for (const { x, z, w, d } of solids) {
+    const dx = position.x - MathUtils.clamp(position.x, x - w / 2, x + w / 2)
+    const dz = position.z - MathUtils.clamp(position.z, z - d / 2, z + d / 2)
+    const length = Math.hypot(dx, dz)
+    if (length >= player.radius) continue
+    if (!length) {
+      // Recover a spawn inside a solid by finding its nearest face.
+      const gapX = w / 2 - Math.abs(position.x - x)
+      const gapZ = d / 2 - Math.abs(position.z - z)
+      if (gapX < gapZ) position.x += (Math.sign(position.x - x) || 1) * (gapX + player.radius)
+      else position.z += (Math.sign(position.z - z) || 1) * (gapZ + player.radius)
+    } else {
+      position.x += dx * (player.radius / length - 1)
+      position.z += dz * (player.radius / length - 1)
+    }
+  }
 }
 
-export function walk(position, yaw, right, forward, distance) {
+export function walk(position, yaw, right, forward, distance, solids) {
   const length = Math.hypot(right, forward)
   if (!length) return
-  const scale = distance / length
-  position.x += (right * Math.cos(yaw) - forward * Math.sin(yaw)) * scale
-  position.z -= (forward * Math.cos(yaw) + right * Math.sin(yaw)) * scale
-  constrain(position)
+  const steps = Math.max(1, Math.ceil(distance / (player.radius * 0.5)))
+  const scale = distance / (length * steps)
+  for (let i = 0; i < steps; i++) {
+    position.x += (right * Math.cos(yaw) - forward * Math.sin(yaw)) * scale
+    position.z -= (forward * Math.cos(yaw) + right * Math.sin(yaw)) * scale
+    constrain(position, solids)
+  }
 }
 
 export function createPlayer(camera, canvas) {
@@ -99,6 +124,7 @@ export function createPlayer(camera, canvas) {
       keys.has('KeyD') - keys.has('KeyA'),
       keys.has('KeyW') - keys.has('KeyS'),
       (low ? player.crouchSpeed : player.speed) * dt,
+      furnishings,
     )
   }
 

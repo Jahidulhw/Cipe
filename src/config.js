@@ -73,6 +73,14 @@ export const furniture = {
   chair: { x: -0.3, z: 0.75, w: 0.7, d: 0.7, h: 1.3 },
 }
 
+// The desk wall is at +Z. Centres use world X and height above the floor, in metres.
+export const posterWall = { name: 'desk', offset: 0.01 }
+export const posters = [
+  { design: 'sunset', x: 0.60, y: 1.65, w: 0.90, h: 0.60 },
+  { design: 'duo', x: -0.50, y: 1.55, w: 0.60, h: 0.90 },
+  { design: 'rider', x: -1.10, y: 1.50, w: 0.35, h: 0.28 },
+]
+
 export const game = {
   duration: 240,
   strikes: 3,

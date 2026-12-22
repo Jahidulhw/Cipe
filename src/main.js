@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
+import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 import { lighting, player } from './config.js'
 import { createRoom } from './room.js'
 import { applySurfaces } from './surfaces.js'
@@ -8,6 +8,11 @@ const canvas = document.querySelector('canvas')
 const renderer = new WebGLRenderer({ canvas, antialias: true })
 renderer.toneMapping = ACESFilmicToneMapping
 renderer.toneMappingExposure = lighting.exposure
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = PCFShadowMap
+// All the room geometry is static, including the furniture.
+renderer.shadowMap.autoUpdate = false
+renderer.shadowMap.needsUpdate = true
 const scene = new Scene()
 const camera = new PerspectiveCamera(player.fov, 1, 0.02, 15)
 let needsRender = true

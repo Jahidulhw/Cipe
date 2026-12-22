@@ -101,6 +101,14 @@ function lightingAndFixture(scene) {
   ], 0, 0, 0)
 
   const ceilingLight = new SpotLight(lighting.warm, lighting.overhead, 0, Math.PI / 2, 0.38)
+  ceilingLight.castShadow = true
+  ceilingLight.shadow.mapSize.set(2048, 2048)
+  ceilingLight.shadow.focus = 0.82
+  ceilingLight.shadow.camera.near = 0.25
+  ceilingLight.shadow.camera.far = 5
+  ceilingLight.shadow.radius = 3
+  ceilingLight.shadow.normalBias = 0.006
+  ceilingLight.shadow.bias = -0.00012
   place(scene, ceilingLight, 0, room.height - 0.15, 0)
 
   for (const side of [-1, 1]) {

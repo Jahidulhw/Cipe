@@ -1,8 +1,11 @@
 import {
-  Color, CubeCamera, Float32BufferAttribute, HalfFloatType, RepeatWrapping, ShaderChunk,
+  Color, CubeCamera, Float32BufferAttribute, HalfFloatType, ImageLoader, RepeatWrapping, ShaderChunk,
   SRGBColorSpace, TextureLoader, Vector3, WebGLCubeRenderTarget,
 } from 'three'
-import { lighting, room, windowCover } from './config.js'
+import { lighting, posters, posterWall, room, windowCover } from './config.js'
+import { printed } from './models/kit.js'
+import { hangPoster } from './models/posters.js'
+import { furnish } from './models/furnish.js'
 import { projectionFor, views } from './projections.js'
 
 const loader = new TextureLoader()
@@ -84,14 +87,27 @@ function ceilingFinish(shader) {
   )
 }
 
+// Keep the broad falloff of the wall lighting without printing the moulding's
+// baked contact shadows onto the paper hanging in front of it.
+function paperLighting(map, view) {
+  const light = printed(Math.round(view.width * 8), Math.round(view.height * 8), (ctx, w, h) => {
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(map.image, 0, 0, w, h)
+  })
+  light.channel = map.channel
+  return light
+}
+
 export async function applySurfaces(scene, renderer) {
   const maps = {}
   // Neutralize the blue dye in the source linen before tinting the fabric.
   const linenTint = new Color(windowCover.fabric).multiply(new Color(3.6, 2.92, 2.33))
-  const [oak, relief, finish, plaster, plasterNormal, cloth, weave] = await Promise.all([
+  const [oak, relief, finish, plaster, plasterNormal, cloth, weave, artwork, walnut] = await Promise.all([
     texture('parquet-Color', true), texture('parquet-NormalGL'), texture('parquet-Roughness'),
     texture('plaster-Diffuse', true), texture('plaster-nor_gl'),
     texture('linen-Diffuse', true), texture('linen-nor_gl'),
+    new ImageLoader().loadAsync('/materials/posters.png'),
+    texture('walnut', true),
     ...Object.keys(views).map(async name => {
       const map = await loader.loadAsync('/light/' + name + '.jpg')
       map.colorSpace = SRGBColorSpace
@@ -101,17 +117,23 @@ export async function applySurfaces(scene, renderer) {
     }),
   ])
 
+  const wall = scene.getObjectByName(posterWall.name)
+  const paperLight = paperLighting(maps[wall.name], views[wall.name])
+  for (const poster of posters) hangPoster(wall, artwork, poster)
+  furnish(scene, walnut)
   scene.updateMatrixWorld(true)
   scene.traverse(mesh => {
     if (!mesh.isMesh || !mesh.material.isMeshStandardMaterial) return
     const mat = mesh.material
+    mesh.receiveShadow = !mat.transparent
     mat.onBeforeCompile = roomReflections
     const id = projectionFor(mesh)
     if (!id) return
     const isPaint = mesh.name === 'plaster' || id === 'ceiling'
     const tile = id === 'floor' ? room.parquetSquare * 8 : 1.35
-    project(mesh, views[id], id === 'curtain' ? null : tile)
-    mat.lightMap = maps[id]
+    const isPoster = mesh.name === 'poster'
+    project(mesh, views[id], id === 'curtain' || isPoster ? null : tile)
+    mat.lightMap = isPoster ? paperLight : maps[id]
     // Invert the calibrated grey reflectance used by tools/bake.py.
     mat.lightMapIntensity = lighting.indirect * Math.PI / 0.32
     if (id === 'floor') {
@@ -132,7 +154,7 @@ export async function applySurfaces(scene, renderer) {
       mat.normalMap = plasterNormal
       mat.normalScale.setScalar(0.26)
       mat.onBeforeCompile = id === 'ceiling' ? ceilingFinish : paintedPlaster
-    } else {
+    } else if (!isPoster) {
       mat.normalMap = plasterNormal
       mat.normalScale.setScalar(0.075)
       mat.roughness = 0.5
