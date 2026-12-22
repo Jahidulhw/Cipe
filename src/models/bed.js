@@ -1,6 +1,6 @@
-import { DoubleSide } from 'three'
+import { DoubleSide, ExtrudeGeometry, MathUtils, Mesh, Shape } from 'three'
 import { furniture } from '../config.js'
-import { block, fabric, group, mat, oval, paint, printed, sheet, wire } from './kit.js'
+import { block, fabric, group, mat, oval, paint, place, printed, sheet, wire } from './kit.js'
 import { board, contact, woven } from './finishes.js'
 import { plush } from './collectibles.js'
 
@@ -81,33 +81,58 @@ function pillow(root, m, x, y, z, w, h, d, angle) {
   return p
 }
 
-function cover(bed, material, x, w, lift, drop, throwRug) {
-  // Turn the covers towards the aisle and tip the far edges onto the mattress.
-  const cloth = group(bed, 2*x, throwRug ? 0.023 : 0, throwRug ? -0.054 : -0.013)
-  cloth.rotation.set(throwRug ? 0.035 : 0.02, Math.PI, 0)
-  const start = x - w/2
+function footboard(bed, wood) {
+  const { w, d, footHeight } = furniture.bed
+  const bevel = 0.006
+  const span = d - 0.04 - 2*bevel
+  // The walnut panel and its projecting cap follow the same shallow arc.
+  const crest = t => footHeight - bevel - 0.14*(1-MathUtils.smoothstep(t,0.08,0.95))
+  function piece(material, thickness, top, bottom) {
+    const outline = new Shape()
+    outline.moveTo(-span/2, top(0))
+    for (let i=1; i<=40; i++) outline.lineTo(span*(i/40-0.5), top(i/40))
+    for (let i=40; i>=0; i--) outline.lineTo(span*(i/40-0.5), bottom(i/40))
+    outline.closePath()
+    const geometry = new ExtrudeGeometry(outline, {
+      depth: thickness, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3,
+    })
+    const panel = new Mesh(geometry, material)
+    place(bed, panel, -w/2+0.033+thickness/2, 0, 0)
+    panel.rotation.y = -Math.PI/2
+  }
+  piece(wood.espresso, 0.042, t => crest(t)-0.039, () => 0.046)
+  piece(wood.cherry, 0.054, crest, t => crest(t)-0.034)
+}
+
+const mattressInset = 0.067
+const mattressRadius = 0.064
+
+function cover(bed, material, throwRug) {
+  const { w, d, h } = furniture.bed
+  const foot = -w/2 + mattressInset
+  const start = foot + (throwRug ? 0.048 : -0.006)
+  const end = throwRug ? start+0.53 : w/2-0.24
+  const cloth = group(bed)
+  cloth.name = throwRug ? 'throw' : 'duvet'
+  // Both layers follow the same folds. At the foot, ease out the loft
+  // and wrap the hem over the mattress radius behind the footboard.
   function surface(u,v) {
-    const a = start+u*w
+    const a = end - (end-start)*u
     const edge = Math.min(1,v/0.24)
     const t = Math.max(0,(v-0.24)/0.76)
     const wave = 0.55*Math.sin(19*a+t*7)+0.35*Math.sin(36*a-2*t)+0.1*Math.sin(63*a+8*t)
-    const off = throwRug ? 0.017 : 0
-    const crease = 0.013*Math.sin(a*15+v*7) + 0.021*Math.sin(11*t+3*a) +
-      0.009*Math.cos(40*t+4*Math.cos(a*5)) + 0.005*Math.cos(9*a+72*t)
-    const puff = 0.036*Math.sin(t*Math.PI) + 0.021*wave + crease
-    const tuck = throwRug ? 0.035*Math.sin(v*9+3*u) : 0.009*Math.sin(13*v+u*5)
-    const top = furniture.bed.h+lift
-    let y, z
-    if (v < 0.24) {
-      const curl = Math.sin(edge*Math.PI/2)
-      y = top + (edge-1)*drop + 0.04*Math.sin(a*9)*((1-edge)**2) +
-        (0.021*wave+0.013*Math.sin(a*15)+0.009)*edge
-      z = 0.54+off + 0.028*wave*(1-edge)-0.094*curl**12
-    } else {
-      y = top + puff + (throwRug?0.026*Math.sin(Math.PI*u*3+v):0)
-      z = 0.446+off-t*(0.91+off)
-    }
-    return [a+tuck, y, z]
+    const crease = 0.011*Math.sin(a*15+v*7) + 0.014*Math.sin(11*t+3*a) +
+      0.008*Math.cos(40*t+4*Math.cos(a*5)) + 0.004*Math.cos(9*a+72*t)
+    const loft = MathUtils.smoothstep(a-foot,0.04,0.21) * (1-MathUtils.smoothstep(t,0.87,1))
+    const offset = MathUtils.clamp(mattressRadius-(a-foot),0,mattressRadius)
+    const roll = mattressRadius - Math.sqrt(mattressRadius**2 - offset**2)
+    const puff = 0.054 + 0.026*Math.sin(t*Math.PI) + 0.021*wave + crease
+    const layer = throwRug ? 0.014+0.012*Math.sin(Math.PI*u)**2*(1+Math.cos(16*t+3*u)) : 0
+    const hang = 1-edge
+    const drop = (throwRug ? 0.46 : 0.39) + 0.032*Math.sin(a*9)
+    const y = h + 0.004 - roll + loft*puff + layer - drop*hang**1.5
+    const z = -d/2 + 0.09 + t*(d-0.19) - (0.112+layer)*(1-edge**6) + 0.015*wave*hang
+    return [a,y,z]
   }
   sheet(cloth,material,throwRug?52:110,80,surface)
   for (const side of [0,1]) {
@@ -143,17 +168,16 @@ export function addBed(root, wood) {
   contact(bed,0,0.002,0,w,d,0.72)
   for (const side of [-1,1]) {
     board(bed,frame,0,0.245,side*(d/2-0.045),w-0.06,0.234,0.046)
-    for (const end of [-1,1]) board(bed,frame,end*0.943,0.11,side*0.414,0.064,0.22,0.064)
+    for (const end of [-1,1]) board(bed,frame,end*(w/2-0.057),0.11,side*(d/2-0.086),0.064,0.22,0.064)
   }
   board(bed,wood.cherry,0,0.334,0,w-0.05,0.06,d-0.04)
-  board(bed,frame,-0.975,0.245,0,0.046,0.41,0.956,0.012)
-  board(bed,wood.cherry,-0.975,0.45,0,0.05,0.032,0.96,0.01)
-  board(bed,frame,0.972,0.42,0,0.055,0.82,0.96,0.018)
-  board(bed,wood.cherry,0.972,0.825,0,0.064,0.045,0.958,0.014)
-  block(bed,'#e3d4c8',0,h-0.106,0,1.89,0.212,0.924,0.064)
+  footboard(bed, wood)
+  board(bed,frame,w/2-0.032,0.42,0,0.055,0.82,d-0.04,0.018)
+  board(bed,wood.cherry,w/2-0.032,0.825,0,0.064,0.045,d-0.042,0.014)
+  block(bed,'#e3d4c8',0,h-0.106,0,w-2*mattressInset,0.212,d-0.076,mattressRadius)
   const pattern = printed(768,768,duvetPrint)
-  pattern?.repeat.set(2.45,1.7)
-  cover(bed,fabric('#ffffff',pattern),-0.078,1.705,0.053,0.39,false)
+  pattern?.repeat.set(2.45*w/2,1.7*d)
+  cover(bed,fabric('#ffffff',pattern),false)
   const knit = printed(512,512,(ctx,w,h)=>{
     ctx.fillStyle = '#645474'
     ctx.fillRect(0,0,w,h)
@@ -165,7 +189,7 @@ export function addBed(root, wood) {
     }
     woven(ctx,w,h,322)
   })
-  cover(bed,fabric('#ffffff',knit),-0.64,0.48,0.125,0.475,true)
+  cover(bed,fabric('#ffffff',knit),true)
   const ivory = paint('#fff4df',{roughness:1,side:DoubleSide})
   pillow(bed,ivory,0.74,0.676,-0.028,0.473,0.216,0.812,-0.021).rotation.z=0.13
   const stripe = printed(512,512,(ctx,w,h)=>{
