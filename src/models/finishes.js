@@ -143,18 +143,18 @@ function carpetPattern(ctx, w, h) {
 }
 
 export function addRug(scene) {
-  const w = 2.56, d = 1.52
-  const layout = furniture.rug
-  const rug = group(scene, layout.x, 0, layout.z)
-  rug.scale.set(layout.w / w, 1, layout.d / d)
-  const pile = paint('#fff8f4', { map: printed(1536,912,carpetPattern), roughness: 1 })
+  const { w, d } = furniture.rug
+  const rug = group(scene, furniture.rug.x, 0, furniture.rug.z)
+  // The pattern keeps its borders a fixed size at 600 pixels per metre.
+  const pile = paint('#fff8f4', { map: printed(Math.round(600*w),Math.round(600*d),carpetPattern), roughness: 1 })
   block(rug,'#53222d',0,0.004,0,w,0.008,d,0.003)
   plane(rug,pile,w,d,0,0.0085,0).rotation.x = -Math.PI / 2
   const rand = noise(41)
   const thread = paint('#e7ceb1')
   for (const side of [-1,1]) {
-    for (let i=0; i<160; i++) {
-      const dz = d * ((i + 0.5)/160 - 0.5)
+    const tassels = Math.round(105*d)
+    for (let i=0; i<tassels; i++) {
+      const dz = d * ((i + 0.5)/tassels - 0.5)
       const fringe = block(rug,thread,side*(w/2+0.015),0.003,dz,
         0.038+rand()*0.016,0.003,0.007)
       fringe.rotation.y = (rand()-0.5)*0.22

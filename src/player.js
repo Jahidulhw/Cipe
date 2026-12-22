@@ -14,7 +14,7 @@ const shelves = footprint(furniture.shelves)
 const floorSolids = [
   ...[furniture.bed, furniture.desk, furniture.chair, furniture.basket,
     furniture.dresser, furniture.vanity].map(footprint),
-  { x: -halfWidth + 0.14, z: door.z, w: 0.28, d: 0.84 }, // hanging coats
+  { x: -halfWidth + 0.155, z: door.z, w: 0.31, d: door.width }, // hanging coats
 ]
 export const furnishings = [...floorSolids, shelves]
 

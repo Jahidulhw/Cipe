@@ -166,15 +166,19 @@ export function addBed(root, wood) {
   const bed = group(root,x,0,z)
   bed.rotation.y = furniture.bed.yaw
   const frame = wood.espresso
+  // The model was drawn for a 0.55 m mattress. Lengthen the legs and
+  // headboard and lift everything that rests on the frame.
+  const lift = h - 0.55
+  const top = group(bed,0,lift,0)
   contact(bed,0,0.002,0,w,d,0.72)
   for (const side of [-1,1]) {
-    board(bed,frame,0,0.245,side*(d/2-0.045),w-0.06,0.234,0.046)
-    for (const end of [-1,1]) board(bed,frame,end*(w/2-0.057),0.11,side*(d/2-0.086),0.064,0.22,0.064)
+    board(bed,frame,0,0.245+lift,side*(d/2-0.045),w-0.06,0.234,0.046)
+    for (const end of [-1,1]) board(bed,frame,end*(w/2-0.057),(0.22+lift)/2,side*(d/2-0.086),0.064,0.22+lift,0.064)
   }
-  board(bed,wood.cherry,0,0.334,0,w-0.05,0.06,d-0.04)
+  board(bed,wood.cherry,0,0.334+lift,0,w-0.05,0.06,d-0.04)
   footboard(bed, wood)
-  board(bed,frame,w/2-0.032,0.42,0,0.055,0.82,d-0.04,0.018)
-  board(bed,wood.cherry,w/2-0.032,0.825,0,0.064,0.045,d-0.042,0.014)
+  board(bed,frame,w/2-0.032,(0.83+lift)/2,0,0.055,0.82+lift,d-0.04,0.018)
+  board(bed,wood.cherry,w/2-0.032,0.825+lift,0,0.064,0.045,d-0.042,0.014)
   block(bed,'#e3d4c8',0,h-0.106,0,w-2*mattressInset,0.212,d-0.076,mattressRadius)
   const pattern = printed(768,768,duvetPrint)
   pattern?.repeat.set(2.45*w/2,1.7*d)
@@ -192,7 +196,7 @@ export function addBed(root, wood) {
   })
   cover(bed,fabric('#ffffff',knit),true)
   const ivory = paint('#fff4df',{roughness:1,side:DoubleSide})
-  pillow(bed,ivory,0.74,0.676,-0.028,0.473,0.216,0.812,-0.021).rotation.z=0.13
+  pillow(top,ivory,0.74,0.676,-0.028,0.473,0.216,0.812,-0.021).rotation.z=0.13
   const stripe = printed(512,512,(ctx,w,h)=>{
     ctx.fillStyle='#e9c1ab'
     ctx.fillRect(0,0,w,h)
@@ -206,8 +210,8 @@ export function addBed(root, wood) {
     }
     woven(ctx,w,h,17)
   })
-  pillow(bed,fabric('#fff',stripe),0.61,0.8,-0.19,0.428,0.18,0.457,-0.15).rotation.z=0.5
-  pillow(bed,mat('#f5ddb4'),0.11,0.755,-0.289,0.467,0.182,0.39,-0.11).rotation.x=0.80
-  plush(bed,-0.194,0.63,-0.159,0.263,2,0.32).rotation.x=-0.28
-  whale(bed)
+  pillow(top,fabric('#fff',stripe),0.61,0.8,-0.19,0.428,0.18,0.457,-0.15).rotation.z=0.5
+  pillow(top,mat('#f5ddb4'),0.11,0.755,-0.289,0.467,0.182,0.39,-0.11).rotation.x=0.80
+  plush(top,-0.194,0.63,-0.159,0.263,2,0.32).rotation.x=-0.28
+  whale(top)
 }

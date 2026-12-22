@@ -11,6 +11,7 @@ export function furnish(scene, walnut) {
   const wood = woodFinishes(walnut)
   for (const make of [addRug, addBed, addStorage, addDesk, addChair, addCoats]) {
     const root = group(scene)
+    root.name = make.name // e.g. 'addChair', for hiding pieces in debug views
     make(root,wood)
     batch(root)
   }

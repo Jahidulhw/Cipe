@@ -6,15 +6,15 @@ import { addCoats } from '../src/models/coats.js'
 import { addDesk } from '../src/models/desk.js'
 import { woodFinishes } from '../src/models/finishes.js'
 
-test('the three coats stay on the door and overlap without passing through each other', () => {
+test('the coat pile covers the door in layers without coats passing through each other', () => {
   const scene = new Scene()
   addCoats(scene)
   scene.updateMatrixWorld(true)
   const face = scene.children[0]
-  const coats = face.children.filter(child => child.isGroup)
-  assert.equal(coats.length, 3)
+  const coats = face.children.filter(child => child.name === 'coat')
+  assert.ok(coats.length >= 5 && coats.length <= 6)
   // Door-face coordinates: x across the door, z out of the wall.
-  const local = coats.map(coat => {
+  const piles = coats.map(coat => {
     const points = []
     coat.traverse(mesh => {
       if (!mesh.isMesh) return
@@ -23,27 +23,42 @@ test('the three coats stay on the door and overlap without passing through each 
         points.push(face.worldToLocal(mesh.localToWorld(new Vector3().fromBufferAttribute(position, i))))
       }
     })
-    return points
-  }).sort((a, b) => Math.min(...a.map(p => p.x)) - Math.min(...b.map(p => p.x)))
-  for (const points of local) {
-    for (const p of points) {
-      assert.ok(Math.abs(p.x) < door.width / 2, 'coat hangs past the door edge')
-      assert.ok(p.z > door.thickness / 2, 'coat passes into the door')
-    }
+    const xs = points.map(p => p.x)
+    return { tier: coat.userData.tier, points, left: Math.min(...xs), right: Math.max(...xs),
+      hem: Math.min(...points.map(p => p.y)) }
+  })
+  const all = piles.flatMap(pile => pile.points)
+  for (const p of all) {
+    assert.ok(Math.abs(p.x) < door.width / 2, 'coat hangs past the door edge')
+    assert.ok(p.z > door.thickness / 2, 'coat passes into the door')
+    assert.ok(p.y < door.height, 'coat rises above the door')
   }
-  // Where two coats share a patch of the door, the one on the right is in front.
+  const out = Math.max(...all.map(p => p.z)) - door.thickness / 2
+  assert.ok(out > 0.2 && out < 0.3, `pile sticks out ${out}`)
+  assert.ok(Math.max(...piles.map(p => p.right)) - Math.min(...piles.map(p => p.left)) > 0.8 * door.width)
+  // Hems end unevenly, above the bottom door panels.
+  const hems = piles.map(p => p.hem)
+  assert.ok(Math.min(...hems) > 0.845, 'a coat hides the bottom panels')
+  assert.ok(Math.max(...hems) < 1.1)
+  assert.ok(Math.max(...hems) - Math.min(...hems) > 0.08)
+
   const cell = 0.015
   const key = p => Math.round(p.x / cell) + ',' + Math.round(p.y / cell)
-  for (let i = 1; i < local.length; i++) {
-    const back = new Map()
-    for (const p of local[i - 1]) back.set(key(p), Math.max(back.get(key(p)) ?? -Infinity, p.z))
-    let shared = 0
-    for (const p of local[i]) {
-      if (!back.has(key(p))) continue
-      shared++
-      assert.ok(p.z > back.get(key(p)) - 0.004, `coat ${i} cuts into coat ${i - 1}`)
+  for (const a of piles) {
+    for (const b of piles) {
+      if (a === b) continue
+      if (a.tier === b.tier) {
+        if (a.left < b.left) assert.ok(a.right < b.left, 'coats in one tier overlap')
+        continue
+      }
+      if (a.tier > b.tier) continue
+      // b hangs in front of a wherever they share a patch of the door.
+      const behind = new Map()
+      for (const p of a.points) behind.set(key(p), Math.max(behind.get(key(p)) ?? -Infinity, p.z))
+      for (const p of b.points) {
+        if (behind.has(key(p))) assert.ok(p.z > behind.get(key(p)) - 0.004, 'a front coat cuts into one behind it')
+      }
     }
-    assert.ok(shared > 0, 'neighbouring coats should overlap a little')
   }
 })
 

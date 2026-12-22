@@ -16,11 +16,11 @@ export const room = {
 
 export const door = {
   z: 0.3,
-  width: 0.85,
+  width: 0.92,
   thickness: 0.05,
   height: 2,
-  casing: 0.075,
-  casingDepth: 0.05,
+  casing: 0.105,
+  casingDepth: 0.058,
   knobHeight: 0.96,
   knobInset: 0.075,
   knobDepth: 0.095,
@@ -70,7 +70,7 @@ export const fan = {
 }
 
 export const player = {
-  startInset: 0.5,
+  startInset: 0.54,
   yaw: -1.12,
   pitch: -0.15,
   fov: 69,
@@ -87,14 +87,16 @@ export const player = {
 // World centres, with width and depth in the model's local axes.
 // Scale the desk in depth with its contents to clear the curtain and wall.
 export const furniture = {
-  bed: { x: -1.08, z: -1.15, w: 2.1, d: 1.4, h: 0.55, footHeight: 1, yaw: Math.PI },
-  shelves: { x: -2.047, z: -0.98, w: 1.46, d: 0.282, bottom: 1.35, top: 2.165, yaw: Math.PI / 2 },
+  // h is the top of the mattress.
+  bed: { x: -1.08, z: -1.15, w: 2.1, d: 1.4, h: 0.75, footHeight: 1.1, yaw: Math.PI },
+  // The door end of the shelves meets the outer edge of the door trim.
+  shelves: { x: -2.047, z: door.z - door.width / 2 - door.casing - 0.73, w: 1.46, d: 0.282, bottom: 1.35, top: 2.165, yaw: Math.PI / 2 },
   desk: { x: 1.85, z: -0.1, w: 1.5, d: 0.7, h: 0.75, yaw: -Math.PI / 2, depthScale: 0.82 },
   chair: { x: 0.95, z: -0.1, w: 0.7, d: 0.7, h: 1.3, yaw: Math.PI / 2 },
   basket: { x: 1.94, z: 0.88, w: 0.284, d: 0.284 },
   dresser: { x: 0.6, z: 1.62, w: 1.1, d: 0.5, h: 1.1, yaw: Math.PI },
   vanity: { x: 1.7, z: 1.62, w: 0.9, d: 0.5, h: 0.9, yaw: Math.PI },
-  rug: { x: -1.6, z: 0.6, w: 1, d: 0.7 },
+  rug: { x: -1.25, z: 0.15, w: 1.5, d: 1.3 },
 }
 
 // 'desk' is the original lightmap name for the +Z poster wall.
