@@ -13,10 +13,39 @@ function footprint({ x, z, w, d, yaw = 0, depthScale = 1, scale = 1 }) {
 }
 
 const shelves = footprint(furniture.shelves)
-const floorSolids = [
-  ...[furniture.bed, furniture.desk, furniture.chair, furniture.basket,
+const bed = footprint(furniture.bed)
+const coats = { x: -halfWidth + 0.165, z: door.z, w: 0.33, d: door.width }
+
+// Distances along the open side are measured from the headboard. Using
+// separate boxes keeps the tucked-in end by the switch accessible.
+function bedsideSolids() {
+  const { drape, drawerInset, pullDepth, pullInset, pullRadius } = furniture.bed
+  function projection(from, to, depth) {
+    return { x: bed.x - bed.w / 2 + (from + to) / 2, z: bed.z + (bed.d + depth) / 2,
+      w: to - from, d: depth }
+  }
+  const drawer = bed.w / 4 + drawerInset / 2
+  const solids = [
+    // The foot drawer's pulls are already covered by the hanging quilt.
+    ...[drawer - pullInset, drawer + pullInset].map(x => projection(x - pullRadius, x + pullRadius, pullDepth)),
+    projection(drape.start, drape.end, drape.overhang),
+  ]
+  // The gap under the shelf is narrower than the player's diameter. Close
+  // it at the point where the player touches the bed and coat corner at
+  // once, so resolving one collision can't push them through the other.
+  const gap = coats.z - coats.d / 2 - (bed.z + bed.d / 2)
+  if (gap > 0 && gap < 2 * player.radius) {
+    const dx = Math.sqrt(player.radius ** 2 - (gap - player.radius) ** 2)
+    solids.push(projection(0, coats.w + dx - player.radius, gap))
+  }
+  return solids
+}
+
+export const floorSolids = [
+  bed, ...bedsideSolids(),
+  ...[furniture.desk, furniture.chair, furniture.basket,
     furniture.dresser, furniture.vanity, furniture.hardCase, furniture.lockbox].map(footprint),
-  { x: -halfWidth + 0.165, z: door.z, w: 0.33, d: door.width }, // hanging coats
+  coats,
 ]
 export const furnishings = [...floorSolids, shelves]
 

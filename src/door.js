@@ -78,34 +78,76 @@ export function createDoor(wall) {
   ], 0, 0, 0, 64)
   box(knob, dark, 0.003, 0.001, 0.01, 0, door.knobDepth - face, 0)
 
-  const plate = group(wall, -door.switchZ, door.switchHeight, 0)
-  plate.name = 'lightSwitch'
-  box(plate, trim, 0.076, 0.119, 0.011, 0, 0, 0.005, 0.005)
-  box(plate, recess, 0.021, 0.033, 0.003, 0, 0, 0.011, 0.001)
-  const lever = group(plate, 0, 0, 0.011)
-  lever.name = 'toggle'
-  lever.rotation.x = -0.48
-  box(lever, white, 0.013, 0.014, 0.021, 0, 0, 0.007, 0.002)
-  for (const y of [-0.039, 0.039]) {
-    box(plate, recess, 0.006, 0.006, 0.002, 0, y, 0.011, 0.001)
+  addBedsideFixtures(wall)
+}
+
+function addBedsideFixtures(wall) {
+  // Both plates stand just proud of the raised wall moulding.
+  const ivory = paint('#eae3d5', { roughness: 0.44 })
+  const white = paint('#fff9f0', { roughness: 0.36 })
+  const inset = paint('#a59b89')
+  const slot = paint('#352f2a')
+  const fixtures = group(wall)
+  fixtures.name = 'bedsideFixtures'
+  function faceplate(z, y, width, height) {
+    const plate = group(fixtures, -z, y, 0)
+    box(plate, inset, width - 0.003, height - 0.003, 0.01, 0, 0, 0.005, 0.004)
+    box(plate, ivory, width, height, 0.009, 0, 0, 0.013, 0.004)
+    return plate
+  }
+  function screw(plate, x, y) {
+    const head = turned(plate, ivory, [[0.003, 0], [0.0027, 0.001], [0, 0.0014]],
+      x, y, 0.0175, 12)
+    head.rotation.x = Math.PI / 2
+    box(plate, inset, 0.004, 0.0007, 0.0005, x, y, 0.019).rotation.z = 0.32
   }
 
-  // Outlet below the switch. A plug in the upper socket feeds a cable that
-  // drops to the floor and runs off under the bed.
-  const outlet = group(wall, -door.switchZ, door.outletHeight, 0)
-  box(outlet, trim, 0.072, 0.116, 0.009, 0, 0, 0.0045, 0.004)
-  for (const y of [-0.025, 0.025]) {
-    box(outlet, white, 0.036, 0.04, 0.006, 0, y, 0.011, 0.006)
-    for (const x of [-0.006, 0.006]) box(outlet, dark, 0.0025, 0.01, 0.002, x, y + 0.004, 0.014)
+  const plate = faceplate(door.switchZ, door.switchHeight, 0.143, 0.112)
+  plate.name = 'lightSwitch'
+  box(plate, inset, 0.025, 0.049, 0.002, 0, 0, 0.018, 0.001)
+  box(plate, white, 0.022, 0.045, 0.006, 0, 0, 0.02, 0.002)
+  box(plate, slot, 0.015, 0.024, 0.002, 0, 0, 0.023, 0.001)
+  const pivot = group(plate, 0, 0, 0.024)
+  pivot.name = 'hardware' // exclude the moving lever from the static projection
+  const lever = group(pivot)
+  lever.name = 'toggle'
+  lever.rotation.x = -0.48
+  // The projection adds a light map to the faceplate materials. Keep the
+  // projecting hardware on its own material so it receives room light.
+  const plastic = white.clone()
+  box(lever, plastic, 0.012, 0.016, 0.037, 0, 0, 0.013, 0.0025)
+  box(lever, plastic, 0.014, 0.02, 0.009, 0, 0, 0.029, 0.002)
+  for (const y of [-0.036, 0.036]) screw(plate, 0, y)
+
+  const outlet = faceplate(door.outletZ, door.outletHeight, 0.081, 0.122)
+  outlet.name = 'outlet'
+  screw(outlet, 0, 0)
+  for (const y of [-0.024, 0.024]) {
+    box(outlet, inset, 0.037, 0.034, 0.003, 0, y, 0.018, 0.0015)
+    box(outlet, ivory, 0.035, 0.032, 0.005, 0, y, 0.02, 0.0025)
+    for (const x of [-0.006, 0.006]) {
+      box(outlet, slot, 0.0022, x < 0 ? 0.009 : 0.007, 0.001, x, y + 0.005, 0.023)
+    }
+    box(outlet, slot, 0.005, 0.005, 0.001, 0, y - 0.007, 0.023, 0.0005)
   }
-  const rubber = paint('#202024', { roughness: 0.6 })
-  const plug = group(outlet, 0, 0.025, 0.014)
+  const rubber = paint('#241e20', { roughness: 0.66 })
+  const plug = group(outlet, 0, -0.024, 0.0225)
   plug.name = 'hardware'
-  box(plug, rubber, 0.026, 0.034, 0.024, 0, 0, 0.012, 0.005)
+  box(plug, rubber, 0.031, 0.036, 0.031, 0, 0, 0.0155, 0.008)
+  for (let i = 0; i < 4; i++) {
+    box(plug, rubber, 0.013 - i*0.001, 0.004, 0.013, 0, -0.018 - i*0.004, 0.02, 0.001)
+  }
+  const floor = 0.024 - door.outletHeight + 0.0035
   const cable = new Mesh(new TubeGeometry(new CatmullRomCurve3([
-    [0, -0.017, 0.016], [0.004, -0.09, 0.03], [0.012, -0.37, 0.05], [0.03, -0.436, 0.08],
-    [0.09, -0.4415, 0.16], [0.2, -0.4415, 0.2], [0.32, -0.4415, 0.21],
-  ].map(p => new Vector3(...p))), 48, 0.0035, 6), rubber)
-  cable.name = 'hardware'
+    [0, -0.025, 0.02], [0.009, -0.068, 0.024], [0.03, -0.14, 0.029],
+    [0.065, -0.22, 0.035], [0.07, floor + 0.032, 0.055], [0.095, floor, 0.093],
+    [0.175, floor, 0.14], [0.32, floor, 0.21],
+  ].map(p => new Vector3(...p))), 56, 0.0034, 8), rubber)
+  cable.name = 'outletCable'
   place(plug, cable)
+  // Small folded white tag around the descending lead.
+  const tag = group(plug, 0.03, -0.14, 0.029)
+  tag.rotation.z = 0.38
+  box(tag, plastic, 0.011, 0.034, 0.011, 0, 0, 0, 0.003)
+  box(tag, plastic, 0.044, 0.032, 0.001, 0.021, 0, 0.004).rotation.y = -0.21
 }

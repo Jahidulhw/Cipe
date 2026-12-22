@@ -7,6 +7,7 @@ import { ceilingGlow } from './lights.js'
 import { printed } from './models/kit.js'
 import { hangPoster } from './models/posters.js'
 import { furnish } from './models/furnish.js'
+import { loadBed } from './models/bed.js'
 import { projectionFor, views } from './projections.js'
 
 const loader = new TextureLoader()
@@ -124,7 +125,7 @@ export async function applySurfaces(scene, renderer) {
   const wall = scene.getObjectByName(posterWall.name)
   const paperLight = paperLighting(maps[wall.name], views[wall.name])
   for (const poster of posters) hangPoster(wall, artwork, poster)
-  furnish(scene, walnut, shelfLight)
+  furnish(scene, walnut, shelfLight, await loadBed(walnut, weave))
   scene.updateMatrixWorld(true)
   scene.traverse(mesh => {
     if (!mesh.isMesh || !mesh.material.isMeshStandardMaterial) return

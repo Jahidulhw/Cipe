@@ -27,9 +27,10 @@ export const door = {
   knobDepth: 0.095,
   // Between the door and the bed, just under the door end of the shelves,
   // with an outlet below it.
-  switchZ: 0.13,
+  switchZ: 0.006,
   switchHeight: 1.135,
-  outletHeight: 0.42,
+  outletZ: 0.06,
+  outletHeight: 0.385,
 }
 // Along the -X wall from the +Z corner: a short strip of wall, the door and
 // its trim, a gap with the switch, then the bed in the -Z corner.
@@ -107,6 +108,9 @@ export const furniture = {
   bed: {
     x: -wallX + 1, z: -wallZ + bedWidth / 2, w: 2, d: bedWidth, h: 0.68,
     headHeight: 1.0, footLow: 0.98, footHigh: 1.15, yaw: Math.PI,
+    // The hanging quilt projects into the aisle only along the foot half.
+    drape: { start: 0.85, end: 1.9, overhang: 0.07 },
+    drawerInset: 0.077, pullDepth: 0.013, pullInset: 0.216, pullRadius: 0.019,
   },
   // From the door trim to the -Z corner.
   shelves: {
