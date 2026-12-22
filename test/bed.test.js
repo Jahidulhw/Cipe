@@ -53,6 +53,7 @@ test('bedding uses separate folded layers and a long pillow beside the wall', ()
   assert.equal(json.images?.length ?? 0, 0, 'keep photos and embedded textures out of the GLB')
   for (const [name, material] of Object.entries({
     Pillow: 'Patchwork', Comforter: 'Patchwork', Throw: 'Rockets', BodyPillow: 'Stars',
+    PrintedPillow: 'PrintedCotton', PrintedPillowBack: 'Ticking',
   })) {
     const part = scene.getObjectByName(name)
     assert.equal(part.material.name, material)
@@ -64,6 +65,26 @@ test('bedding uses separate folded layers and a long pillow beside the wall', ()
   assert.ok(bounds('Comforter').min.y < bed.h - 0.25)
   assert.ok(bounds('Comforter').max.z > openZ + 0.05)
   assert.ok(bounds('Pillow').max.y < furniture.shelves.bottom)
+})
+
+test('the printed pillow spans the bed with one upright print and clears the shelf', () => {
+  const pillow = bounds('PrintedPillow')
+  const length = pillow.max.x - pillow.min.x
+  assert.ok(length > 1 && length < 1.1)
+  assert.ok(pillow.max.z < bed.z && pillow.min.z > -room.depth / 2)
+  assert.ok(pillow.min.x > headX && pillow.max.x < headX + bed.w)
+  assert.ok(pillow.min.y >= bed.h && pillow.max.y < furniture.shelves.bottom)
+  assert.ok(pillow.max.z < openZ)
+  const mesh = scene.getObjectByName('PrintedPillow')
+  const { position, uv } = mesh.geometry.attributes
+  const ends = [new Box3(), new Box3()]
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i), v = uv.getY(i)
+    assert.ok(u >= 0 && u <= 1 && v >= 0 && v <= 1)
+    if (v === 0 || v === 1) ends[v].expandByPoint(mesh.localToWorld(new Vector3().fromBufferAttribute(position, i)))
+  }
+  near(ends[1].min.x, pillow.min.x)
+  near(ends[0].max.x, pillow.max.x)
 })
 
 test('the collision boxes cover the exported overhang and pulls and allow walking up to the foot', () => {

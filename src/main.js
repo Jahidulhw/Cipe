@@ -4,6 +4,7 @@ import { createRoom } from './room.js'
 import { applySurfaces } from './surfaces.js'
 import { createPlayer } from './player.js'
 import { createCeilingLight } from './lights.js'
+import { createPillowControls } from './pillow.js'
 
 const canvas = document.querySelector('canvas')
 const renderer = new WebGLRenderer({ canvas, antialias: true })
@@ -11,7 +12,7 @@ renderer.toneMapping = ACESFilmicToneMapping
 renderer.toneMappingExposure = lighting.exposure
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = PCFShadowMap
-// All the room geometry is static, including the furniture.
+// Refresh shadows when the pillow leaves or returns to the bed.
 renderer.shadowMap.autoUpdate = false
 renderer.shadowMap.needsUpdate = true
 const scene = new Scene()
@@ -32,8 +33,11 @@ createRoom(scene)
 await applySurfaces(scene, renderer)
 const controls = createPlayer(camera, canvas)
 const ceilingLight = createCeilingLight(scene)
+const pillow = createPillowControls(scene, camera, renderer)
 document.addEventListener('keydown', event => {
-  if (event.code !== 'KeyE' || event.repeat || !controls.active()) return
+  if (event.repeat || !controls.active()) return
+  if (event.code === 'Digit1') pillow.toggle()
+  if (event.code !== 'KeyE' || pillow.interact()) return
   if (ceilingLight.reachable(camera)) ceilingLight.set(!ceilingLight.on)
 })
 let previousTime = performance.now()
@@ -47,5 +51,6 @@ renderer.setAnimationLoop(time => {
   controls.update(dt)
   if (controls.active()) ceilingLight.update(dt)
   renderer.render(scene, camera)
+  pillow.update(ceilingLight.on)
   needsRender = false
 })

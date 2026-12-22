@@ -1,3 +1,4 @@
+import { SRGBColorSpace, TextureLoader } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { furniture } from '../config.js'
 import { contact, woven } from './finishes.js'
@@ -6,7 +7,12 @@ import { group, noise, printed } from './kit.js'
 // The Blender export contains the UVs, grain direction, wear and contact
 // shading. Reuse the room's existing walnut and linen maps for fine detail.
 export async function loadBed(walnut, linen) {
-  const { scene } = await new GLTFLoader().loadAsync('/models/bed.glb')
+  const [{ scene }, print] = await Promise.all([
+    new GLTFLoader().loadAsync('/models/bed.glb'),
+    new TextureLoader().loadAsync('/materials/printed-cotton.webp'),
+  ])
+  print.colorSpace = SRGBColorSpace
+  print.anisotropy = 8
   const cloth = (size, design, seed) => {
     const map = printed(1024, 1024, (ctx, w, h) => {
       design(ctx, w)
@@ -20,6 +26,7 @@ export async function loadBed(walnut, linen) {
     Patchwork: cloth(0.77, patchwork, 122),
     Rockets: cloth(0.71, skyPrint, 245),
     Stars: cloth(0.74, starPrint, 387),
+    PrintedCotton: print,
   }
   const materials = new Set()
   scene.traverse(obj => {

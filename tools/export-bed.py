@@ -41,6 +41,7 @@ patch = material('Patchwork', .94)
 stars = material('Stars', .9)
 rockets = material('Rockets', .98)
 binding = material('Binding', .91)
+illustration = material('PrintedCotton', .89)
 
 
 def clamp(t):
@@ -371,15 +372,54 @@ def pillow(long):
     cord(name+'Piping', seam, .0028, (.53, .66, .75) if long else (.07, .18, .3))
 
 
-def bake():
-    # Cosine-weighted visibility, stored with the stain as linear vertex
-    # colour. Only the bed occludes itself, so no room lightmaps change.
+def bed_surface():
     verts, faces = [], []
     for obj in scene.objects:
         start = len(verts)
         verts.extend(v.co for v in obj.data.vertices)
         faces.extend(tuple(start+i for i in f.vertices) for f in obj.data.polygons)
-    tree = BVHTree.FromPolygons(verts, faces)
+    return BVHTree.FromPolygons(verts, faces)
+
+
+def printed_pillow():
+    # A single non-repeating print on the wall side.
+
+    # The pillow moves independently of the baked bedding.
+    cols, rows = 108, 38
+
+    def shell(u, v, side=1):
+        a, b = 2*u-1, 2*v-1
+        x = .997 + .518*a*(1-.017*b**6) + .012*b
+        center = spline([1.045, 1.07, 1.09, 1.09, 1.067, 1.04, 1.02], u)
+        height = spline([.34, .353, .362, .363, .369, .382, .377, .354], u)
+        roll = .67 + .09*sin(6*u)
+        across = .156*b*(1-.045*a**4) + .005*sin(13*a+4*b)
+        # Side darts and short puckers radiate in from the piping, leaving
+        # the central panel gently rounded and the print legible.
+        fill = max(0, (1-a**8)*(1-b*b))**.47
+        loft = .084 - .013*bell((u-.35)/.13) + .006*cos(10*u)
+        folds = (.009*b**4*sin(36*a+6*b+sin(11*a)) +
+                 .007*a**6*sin(17*b+5*a) + .004*sin(15*a-4*b)*b*b)
+        depth = side*fill*(loft + .22*wrinkle(x, across)) + folds
+        y = center + across*cos(roll) - depth*sin(roll)
+        z = H + height + across*sin(roll) + depth*cos(roll)
+        # Allow extra width around the curved sides of the case.
+        return (x, y, z), (v-.023*b*(1-b*b), u-.009*a*(1-a**4))
+
+    grid('PrintedPillow', illustration, cols, rows, shell)
+    grid('PrintedPillowBack', cotton, cols, rows, lambda u, v: shell(u, v, -1), flip=True)
+    seam = []
+    for a, b, du, dv, n in [(0, 0, 1, 0, cols), (1, 0, 0, 1, rows),
+                           (1, 1, -1, 0, cols), (0, 1, 0, -1, rows)]:
+        seam.extend(Vector(shell(a+du*i/n, b+dv*i/n)[0]) for i in range(n))
+    cord('PrintedPillowPiping', seam, .0024, (.82, .815, .81))
+
+
+def bake():
+    # Cosine-weighted visibility, stored with the stain as linear vertex
+    # colour. Only the bed occludes itself, so no room lightmaps change.
+    tree = bed_surface()
+    printed_pillow()
     rays = []
     for i in range(32):
         r, a = sqrt((i+.5)/32), i*2.39996323
@@ -393,7 +433,7 @@ def bake():
             p = vert.co + n*.001
             basis = n.to_track_quat('Z', 'Y').to_matrix()
             loss = 0
-            for ray in rays:
+            for ray in ([] if obj.name.startswith('PrintedPillow') else rays):
                 hit = tree.ray_cast(p, basis @ ray, .34)[3]
                 if hit is not None:
                     loss += exp(-hit*9)

@@ -15,6 +15,14 @@ export function furnish(scene, walnut, shelfLight, bed) {
     const root = group(scene)
     root.name = make.name // e.g. 'addChair', for hiding pieces in debug views
     make(root, finishes)
+    if (make === addBed) {
+      const pillow = group(scene)
+      pillow.name = 'movablePillow'
+      for (const part of [...bed.children]) {
+        if (part.name.startsWith('PrintedPillow')) pillow.attach(part)
+      }
+      batch(pillow)
+    }
     batch(root)
   }
   screenLight(scene)
