@@ -148,17 +148,18 @@ export const hands = {
   size: 0.42, // longest side of a held item
   // Lower right, as fractions of the half screen from the centre, and the distance in front.
   offset: [0.6, -0.68, 0.6],
-  level: 0.03, // how uneven a surface can be under a set-down item
+  tilt: 0.45, // radians: the steepest a dropped item leans to follow what it lands on
+  nestle: 0.025, // how far a dropped item settles into bumps under it, like soft bedding
   messageTime: 1.6,
 }
 
 // The printed body pillow, at 75% of its exported size, lying flat along the
-// wall side of the bed on top of the bolster. Fitted against the bedding by
-// test/items.test.js.
+// wall side of the bed. Its home is where it settles when dropped on its spot,
+// nestled into the bolster, checked by test/items.test.js.
 export const bodyPillow = {
   scale: 0.75,
   roll: -33 * Math.PI / 180, // about X, from its exported lean to flat, print up
-  position: [-1.103, 1.055, -1.245],
+  spot: { x: -1.103, z: -1.25, yaw: 0 }, // pushed out from the wall as far as it fits
   // In the hands: print towards the player, top tipped up and to the left.
   turn: [Math.PI / 2 - 0.25, 0.3, -1.25, 'ZYX'],
 }

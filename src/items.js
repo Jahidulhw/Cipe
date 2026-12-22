@@ -1,12 +1,12 @@
 import {
   Box3, DirectionalLight, Euler, Group, HemisphereLight, PerspectiveCamera, Quaternion, Raycaster,
-  Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderTarget,
+  Scene, SRGBColorSpace, Vector3, WebGLRenderTarget,
 } from 'three'
-import { hands, lighting } from './config.js'
+import { hands, lighting, room } from './config.js'
 
 const up = new Vector3(0, 1, 0)
 const down = new Vector3(0, -1, 0)
-const center = new Vector2()
+const walls = { x: room.width / 2 - room.baseDepth, z: room.depth / 2 - room.baseDepth }
 
 // Movable props share one system: look at one within reach and press E to
 // pick it up into the hotbar, choose a slot with 1 to 5 or the wheel to hold
@@ -44,9 +44,11 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     })
     return solids
   }
-  function placedMeshes() {
+  function placedMeshes(except) {
     const list = []
-    for (const item of items) if (item.state === 'placed') item.object.traverse(m => m.isMesh && list.push(m))
+    for (const item of items) {
+      if (item.state === 'placed' && item !== except && item.object.parent) item.object.traverse(m => m.isMesh && list.push(m))
+    }
     return list
   }
   function cast(origin, direction, far, list) {
@@ -57,7 +59,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
   }
   const owner = mesh => items.find(item => item.object.getObjectById(mesh.id))
 
-  function add({ id, name, object, home, scale = 1, rest = new Quaternion(), homeSurface, hold = {} }) {
+  function add({ id, name, object, spot, scale = 1, rest = new Quaternion(), hold = {} }) {
     // Pivot the item about its own centre so it can be posed anywhere.
     object.updateMatrixWorld(true)
     const middle = new Box3().setFromObject(object, true).getCenter(new Vector3())
@@ -74,8 +76,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     const restBox = new Box3().setFromObject(pivot, true)
     const size = restBox.getSize(new Vector3())
     const item = {
-      id, name, object: pivot, scale, rest: rest.clone(), homeSurface, restBox, state: 'placed',
-      home: { position: new Vector3(...home.position), quaternion: home.quaternion?.clone() ?? rest.clone() },
+      id, name, object: pivot, scale, rest: rest.clone(), restBox, state: 'placed', fall: null,
       hold: {
         size: (hold.size ?? hands.size) / Math.max(size.x, size.y, size.z),
         turn: new Quaternion().setFromEuler(new Euler(...(hold.turn ?? [-1.1, 0.35, 0.5]))),
@@ -84,7 +85,10 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     }
     item.icon = (icon ?? renderIcon)(item)
     items.push(item)
+    pivot.removeFromParent()
     solids = null
+    // Its home is where it settles when dropped onto its spot.
+    item.home = land(item, spot.x, spot.z, spot.yaw ?? 0, spot.from ?? 2)
     goHome(item)
     refresh()
     return item
@@ -100,6 +104,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
   }
   function goHome(item) {
     item.state = 'placed'
+    item.fall = null
     pose(item, item.home.position, item.home.quaternion)
   }
   function stow(item) {
@@ -135,6 +140,13 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
         item.object.removeFromParent()
       }
     }
+  }
+
+  // The hands follow the camera.
+  function follow() {
+    camera.updateMatrixWorld()
+    camera.matrixWorld.decompose(rig.position, rig.quaternion, new Vector3())
+    rig.updateMatrixWorld(true)
   }
 
   // Keep the held item at the same spot on screen whatever the window shape.
@@ -174,51 +186,117 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     return true
   }
 
-  // Q sets the held item down on the surface in view, square to the player.
+  // Q lets go of the held item. It drops from the hand towards the spot in
+  // view, or the foot of the wall in view, and settles on whatever is there.
   function drop() {
     const item = held()
     if (!item) return false
     camera.getWorldPosition(eye)
     camera.getWorldDirection(look)
-    const hit = cast(eye, look, hands.reach + 0.5, [...surfaces(), ...placedMeshes()])
-    const normal = hit?.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null
-    if (hit && item.homeSurface?.(hit.object)) return putDown(item, item.home.position, item.home.quaternion)
-    if (!hit || normal.dot(up) < 0.7) return say('No room here')
+    const hit = cast(eye, look, hands.reach, [...surfaces(), ...placedMeshes()])
+    const point = hit ? hit.point.clone() : eye.clone().addScaledVector(look, hands.reach)
     const yaw = new Euler().setFromQuaternion(camera.quaternion, 'YXZ').y
-    const turn = new Quaternion().setFromAxisAngle(up, yaw)
-    const spot = fit(item, hit.point, turn)
-    if (!spot) return say('No room here')
-    return putDown(item, spot, turn.multiply(item.rest))
-  }
-
-  // Check the item's footprint with a grid of rays from just above its top.
-  // Every ray must land on the same level surface, with nothing in the way.
-  function fit(item, point, turn) {
-    const { min, max } = item.restBox
-    const s = item.scale
-    const height = (max.y - min.y) * s
-    const top = point.y + height + 0.01
-    const list = [...surfaces(), ...placedMeshes()]
-    let base = -Infinity
-    for (let i = 0; i <= 4; i++) {
-      for (let j = 0; j <= 2; j++) {
-        const local = new Vector3(min.x + (max.x - min.x) * (0.04 + 0.92 * i / 4), 0,
-          min.z + (max.z - min.z) * (0.04 + 0.92 * j / 2)).multiplyScalar(s).applyQuaternion(turn)
-        const hit = cast(new Vector3(point.x + local.x, top, point.z + local.z), down, height + 0.06, list)
-        if (!hit || Math.abs(hit.point.y - point.y) > hands.level) return null
-        base = Math.max(base, hit.point.y)
-      }
+    if (hit && hit.face) {
+      const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
+      // Against a wall or the side of furniture, fall just in front of it.
+      if (normal.y < 0.5) point.addScaledVector(normal.setY(0).normalize(), footprint(item, yaw).reach + 0.03)
     }
-    return new Vector3(point.x, base - min.y * s, point.z)
-  }
-
-  function putDown(item, position, quaternion) {
+    // Let go from the hand, so it shows the whole way down.
+    place(item)
+    follow()
+    const from = {
+      position: item.object.getWorldPosition(new Vector3()),
+      quaternion: item.object.getWorldQuaternion(new Quaternion()),
+      scale: item.hold.size,
+    }
     slots[slots.indexOf(item)] = null
-    item.state = 'placed'
-    pose(item, position, quaternion)
+    const to = land(item, point.x, point.z, yaw, Math.max(from.position.y, point.y + 0.05))
+    item.state = 'falling'
+    item.fall = { from, to, time: 0, length: Math.sqrt(2 * Math.max(0.05, from.position.y - to.position.y) / 9.8) }
+    pose(item, from.position, from.quaternion)
+    item.object.scale.setScalar(from.scale)
     solids = null
     refresh()
     return true
+  }
+
+  // The item's footprint for a heading: its half sizes along the room axes
+  // and its reach from the centre to the farthest edge.
+  function footprint(item, yaw) {
+    const { min, max } = item.restBox
+    const turn = new Quaternion().setFromAxisAngle(up, yaw)
+    let x = 0, z = 0
+    for (const [a, b] of [[min.x, min.z], [max.x, min.z], [min.x, max.z], [max.x, max.z]]) {
+      const corner = new Vector3(a, 0, b).multiplyScalar(item.scale).applyQuaternion(turn)
+      x = Math.max(x, Math.abs(corner.x))
+      z = Math.max(z, Math.abs(corner.z))
+    }
+    return { x, z, reach: Math.max(x, z), turn }
+  }
+
+  // Where the item comes to rest when dropped from height top over (x, z):
+  // it falls onto whatever is below its footprint and tilts to follow it,
+  // up to hands.tilt, without passing through anything it lands on.
+  function land(item, x, z, yaw, top) {
+    const { min, max } = item.restBox
+    const s = item.scale
+    const { x: ex, z: ez, turn } = footprint(item, yaw)
+    const margin = 0.03
+    x = Math.min(Math.max(x, -walls.x + margin + ex), walls.x - margin - ex)
+    z = Math.min(Math.max(z, -walls.z + margin + ez), walls.z - margin - ez)
+    const list = [...surfaces(), ...placedMeshes(item)]
+    const points = []
+    for (let i = 0; i <= 6; i++) {
+      for (let j = 0; j <= 3; j++) {
+        const u = (min.x + (max.x - min.x) * (0.03 + 0.94 * i / 6)) * s
+        const v = (min.z + (max.z - min.z) * (0.05 + 0.9 * j / 3)) * s
+        const offset = new Vector3(u, 0, v).applyQuaternion(turn)
+        const hit = cast(new Vector3(x + offset.x, top, z + offset.z), down, top + 0.01, list)
+        points.push([u, v, hit ? hit.point.y : 0])
+      }
+    }
+    // Fit a plane h = a + b u + c v to the support, then raise it to clear every sample.
+    let su = 0, sv = 0, sh = 0, suu = 0, svv = 0, suh = 0, svh = 0
+    for (const [u, v, h] of points) {
+      su += u; sv += v; sh += h; suu += u * u; svv += v * v; suh += u * h; svh += v * h
+    }
+    const n = points.length
+    const limit = Math.tan(hands.tilt)
+    const slope = (sxy, sx, sy, sxx) => {
+      const k = (sxy - sx * sy / n) / Math.max(1e-9, sxx - sx * sx / n)
+      return Math.min(Math.max(k, -limit), limit)
+    }
+    const b = slope(suh, su, sh, suu)
+    const c = slope(svh, sv, sh, svv)
+    // Rest on the support, nestling into soft bumps by up to hands.nestle.
+    // On a flat surface every sample agrees, so nothing sinks in.
+    const heights = points.map(([u, v, h]) => h - b * u - c * v).sort((p, q) => p - q)
+    const highest = heights.at(-1)
+    const a = Math.max(highest - hands.nestle, heights[Math.floor(heights.length * 0.8)])
+    const tilt = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.atan(b))
+      .multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.atan(c)))
+    const quaternion = turn.clone().multiply(tilt).multiply(item.rest)
+    const normal = new Vector3(0, 1, 0).applyQuaternion(turn.clone().multiply(tilt))
+    const position = new Vector3(x, a, z).addScaledVector(normal, -min.y * s / Math.max(0.5, normal.y))
+    return { position, quaternion }
+  }
+
+  // Animate a dropped item falling into place.
+  function fall(item, dt) {
+    const f = item.fall
+    f.time = Math.min(f.length, f.time + dt)
+    const t = f.time / f.length
+    const ease = 1 - (1 - t) ** 2
+    item.object.position.lerpVectors(f.from.position, f.to.position, ease)
+    item.object.position.y = f.from.position.y + (f.to.position.y - f.from.position.y) * t * t
+    item.object.quaternion.slerpQuaternions(f.from.quaternion, f.to.quaternion, ease)
+    item.object.scale.setScalar(f.from.scale + (item.scale - f.from.scale) * Math.min(1, t * 3))
+    renderer.shadowMap.needsUpdate = true
+    if (t < 1) return
+    item.fall = null
+    pose(item, f.to.position, f.to.quaternion)
+    item.state = 'placed'
+    solids = null
   }
 
   function say(text) {
@@ -282,6 +360,8 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     get holding() { return held()?.id ?? null },
     isHolding: () => Boolean(held()),
     item: id => items.find(item => item.id === id),
+    // Where an item would settle if dropped from height top over (x, z).
+    restingPose: (id, x, z, yaw = 0, top = 2) => land(items.find(item => item.id === id), x, z, yaw, top),
     slots: () => slots.map(item => item?.id ?? null),
     get selected() { return selected },
     // Every item back to its home spot and empty hands, for a restarted round.
@@ -294,6 +374,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     },
     update(dt, { lightOn = true, active = true } = {}) {
       if (message > 0 && (message -= dt) <= 0) ui.say('')
+      for (const item of items) if (item.fall) fall(item, dt)
       target = active ? aim() : null
       ui.prompt(target && slots.includes(null) ? 'Pick up' : '')
       const level = lightOn ? 1 : lighting.dark * 1.6
@@ -304,8 +385,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     render() {
       if (!held()) return
       place(held())
-      rig.position.copy(camera.position)
-      rig.quaternion.copy(camera.quaternion)
+      follow()
       handScene.environment = scene.environment
       handScene.environmentIntensity = scene.environmentIntensity
       const auto = renderer.autoClear

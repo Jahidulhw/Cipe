@@ -50,9 +50,31 @@ function aim(camera, from, to) {
 }
 
 const bounds = object => new Box3().setFromObject(object, true)
-const home = new Vector3(...bodyPillow.position)
+const settle = items => { for (let i = 0; i < 200; i++) items.update(0.02) }
 
-test('the body pillow is 25% smaller and rests along the wall side of the bed without clipping', () => {
+// Height of each sampled point of the item above whatever lies below it.
+function clearance(scene, item) {
+  const solids = []
+  scene.traverse(mesh => {
+    if (mesh.isMesh && !mesh.material.transparent && !item.object.getObjectById(mesh.id)) solids.push(mesh)
+  })
+  const ray = new Raycaster()
+  const gaps = []
+  item.object.traverse(mesh => {
+    if (!mesh.isMesh) return
+    const p = mesh.geometry.attributes.position
+    for (let i = 0; i < p.count; i += 5) {
+      const v = new Vector3().fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld)
+      ray.set(new Vector3(v.x, v.y + 0.3, v.z), new Vector3(0, -1, 0))
+      const hit = ray.intersectObjects(solids, false).find(h => h.point.y < v.y + 0.05)
+      gaps.push(hit ? v.y - hit.point.y : v.y)
+    }
+  })
+  return gaps.sort((a, b) => a - b)
+}
+const home = new Vector3(bodyPillow.spot.x, 1.05, -1.245)
+
+test('the body pillow is 25% smaller and nestles low along the wall side of the bed', () => {
   const { scene, item } = setup()
   const box = bounds(item.object)
   const length = box.max.x - box.min.x
@@ -63,25 +85,11 @@ test('the body pillow is 25% smaller and rests along the wall side of the bed wi
   assert.ok(box.min.z > -room.depth / 2 && box.max.z < bed.z, 'on the wall half of the bed')
   assert.ok(box.max.y - box.min.y < 0.2, 'lying down, not propped up')
   assert.ok(box.max.y < furniture.shelves.bottom)
-
-  // Every point of the case sits on or above the bedding below it, and part of it touches.
-  const bedding = []
-  scene.getObjectByName('addBed').traverse(mesh => mesh.isMesh && !mesh.material.transparent && bedding.push(mesh))
-  const ray = new Raycaster()
-  const gaps = []
-  item.object.traverse(mesh => {
-    if (!mesh.isMesh) return
-    const p = mesh.geometry.attributes.position
-    for (let i = 0; i < p.count; i += 5) {
-      const v = new Vector3().fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld)
-      ray.set(new Vector3(v.x, 2, v.z), new Vector3(0, -1, 0))
-      const hit = ray.intersectObjects(bedding, false)[0]
-      if (hit) gaps.push(v.y - hit.point.y)
-    }
-  })
-  assert.ok(Math.min(...gaps) > -0.002, `clips the bedding by ${-Math.min(...gaps)}`)
-  gaps.sort((a, b) => a - b)
-  assert.ok(gaps[20] < 0.02, 'rests on the bedding rather than floating')
+  // Lower than perched on top of the bolster, at most a soft nestle into it.
+  assert.ok(box.min.y < 0.97, `bottom at ${box.min.y}`)
+  const gaps = clearance(scene, item)
+  assert.ok(gaps[0] > -hands.nestle, `sinks ${-gaps[0]} into the bedding`)
+  assert.ok(gaps[20] < 0.01, 'rests on the bedding rather than floating')
 })
 
 test('looking at the pillow within reach offers it, and E puts it in hand and the hotbar', () => {
@@ -135,13 +143,18 @@ test('number keys and the wheel choose a slot, and the same number again puts th
   assert.equal(items.holding, 'pillow')
 })
 
-test('Q sets the pillow on the floor in view, square to the player', () => {
+test('Q drops the pillow, which falls onto the floor in view, square to the player', () => {
   const { scene, camera, items, item } = setup()
   aim(camera, [home.x + 0.3, 1.5, 0.2], home.toArray())
   items.interact()
   aim(camera, [0.3, 1.5, 0.5], [0.3, 0, -0.3])
   assert.equal(items.drop(), true)
   assert.equal(items.holding, null)
+  assert.equal(item.state, 'falling')
+  const start = item.object.position.y
+  items.update(0.05)
+  assert.ok(item.object.position.y < start, 'falls')
+  settle(items)
   assert.equal(item.state, 'placed')
   assert.equal(item.object.parent, scene)
   const box = bounds(item.object)
@@ -153,31 +166,56 @@ test('Q sets the pillow on the floor in view, square to the player', () => {
   assert.equal(items.interact(), true)
 })
 
-test('with no room, Q says so and the pillow stays in hand', () => {
-  const { camera, items, log } = setup()
+test('dropped facing a wall, the pillow lands at its foot inside the room', () => {
+  const { scene, camera, items, item } = setup()
   aim(camera, [home.x + 0.3, 1.5, 0.2], home.toArray())
   items.interact()
-  // A wall.
-  aim(camera, [1, 1.5, 0], [2.1, 1.4, 0])
-  assert.equal(items.drop(), false)
-  assert.equal(log.said, 'No room here')
-  assert.equal(items.holding, 'pillow')
-  // Floor too close to the wall for the whole pillow.
-  aim(camera, [0.5, 1.5, 1.0], [0.5, 0, room.depth / 2 - 0.04])
-  assert.equal(items.drop(), false)
-  assert.equal(items.holding, 'pillow')
-  // The message clears after a moment.
-  items.update(hands.messageTime + 0.1)
-  assert.equal(log.said, '')
+  aim(camera, [-0.2, 1.5, 0.4], [-0.2, 1.4, room.depth / 2])
+  assert.equal(items.drop(), true)
+  settle(items)
+  const box = bounds(item.object)
+  assert.ok(box.max.z < room.depth / 2 && box.max.z > room.depth / 2 - 0.4, `against the wall at ${box.max.z}`)
+  assert.ok(Math.abs(box.min.y) < 0.01, 'on the floor')
+  assert.ok(clearance(scene, item)[0] > -0.004)
 })
 
-test('Q while looking anywhere on the bed returns the pillow to its spot', () => {
+test('dropped anywhere, even into thin air, it lands on whatever is below without passing through', () => {
+  const { scene, camera, items, item } = setup()
+  const spots = [
+    [[0.85, 1.5, -0.2], [0.85, 1.2, 1.2]], // over the chair, towards the desk
+    [[-0.6, 1.5, 0.4], [-0.6, 0.6, -0.6]], // onto the middle of the bed
+    [[0.4, 1.5, -0.4], [0.4, 3, -3]], // up at the ceiling, out of reach
+    [[1.2, 1.5, -0.3], [1.2, 0.8, -1.4]], // onto the dresser
+  ]
+  for (const [from, to] of spots) {
+    aim(camera, [home.x + 0.3, 1.5, 0.2], home.toArray())
+    items.update(0.02)
+    if (!items.interact()) {
+      // It is somewhere else from the last drop: fetch it.
+      items.reset()
+      items.interact()
+    }
+    aim(camera, from, to)
+    assert.equal(items.drop(), true)
+    settle(items)
+    assert.equal(item.state, 'placed')
+    const box = bounds(item.object)
+    assert.ok(box.min.x > -room.width / 2 && box.max.x < room.width / 2 && box.min.z > -room.depth / 2 && box.max.z < room.depth / 2)
+    const gaps = clearance(scene, item)
+    assert.ok(gaps[0] > -hands.nestle - 0.005, `${to}: sinks ${-gaps[0]}`)
+    assert.ok(gaps[10] < 0.03, `${to}: floats ${gaps[10]}`)
+    items.reset()
+  }
+})
+
+test('dropped back on its spot, the pillow settles exactly where it started', () => {
   const { camera, items, item } = setup()
   const start = bounds(item.object)
+  const pose = items.restingPose('pillow', bodyPillow.spot.x, bodyPillow.spot.z)
+  assert.ok(pose.position.distanceTo(item.object.position) < 1e-9)
   aim(camera, [home.x + 0.3, 1.5, 0.2], home.toArray())
   items.interact()
-  aim(camera, [-0.6, 1.5, 0.3], [-0.6, 0.6, -0.6])
-  assert.equal(items.drop(), true)
+  items.reset()
   const back = bounds(item.object)
   assert.ok(back.min.distanceTo(start.min) < 1e-6 && back.max.distanceTo(start.max) < 1e-6)
 })
@@ -189,7 +227,10 @@ test('reset returns every item to its spot and empties the hands', () => {
   items.interact()
   aim(camera, [0.3, 1.5, 0.5], [0.3, 0, -0.3])
   items.drop()
-  aim(camera, [0.3, 1.5, 0.6], [0.3, 0.05, -0.3])
+  items.update(0.05)
+  items.reset() // mid-fall
+  assert.equal(item.state, 'placed')
+  aim(camera, [home.x + 0.3, 1.5, 0.2], home.toArray())
   items.interact()
   items.reset()
   assert.equal(items.holding, null)
