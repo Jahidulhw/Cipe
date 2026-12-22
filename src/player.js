@@ -1,5 +1,5 @@
-import { MathUtils } from 'three'
-import { door, furniture, player, room, windowCover } from './config.js'
+import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
+import { door, furniture, player, room, sleep, windowCover } from './config.js'
 
 const halfWidth = room.width / 2
 const halfDepth = room.depth / 2
@@ -93,6 +93,33 @@ export function constrain(position, solids = []) {
   }
 }
 
+// Lying on the back, head towards the headboard (-X): turn rolls the head
+// towards the open side (+Z) or the wall, chin lifts it towards the feet.
+// At rest the eyes face straight up with the headboard at the top of the view.
+const along = new Vector3(1, 0, 0)
+export function lyingQuaternion(turn = 0, chin = 0) {
+  const forward = new Vector3(Math.sin(chin), Math.cos(chin), 0).applyAxisAngle(along, turn)
+  const top = new Vector3(-Math.cos(chin), Math.sin(chin), 0).applyAxisAngle(along, turn)
+  return new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(new Vector3(), forward, top))
+}
+
+// Where the head goes on the bed, before lifting it clear of the bedding.
+export function headSpot() {
+  return { x: bed.x - bed.w / 2 + sleep.along, z: bed.z + sleep.out }
+}
+
+// Whether the view falls on the bed within reach.
+export function bedInView(position, direction) {
+  if (direction.y > -0.05) return false
+  const height = furniture.bed.h + 0.1
+  const t = (height - position.y) / direction.y
+  if (t <= 0) return false
+  const x = position.x + direction.x * t, z = position.z + direction.z * t
+  const inset = 0.05
+  return Math.abs(x - bed.x) < bed.w / 2 - inset && Math.abs(z - bed.z) < bed.d / 2 - inset &&
+    Math.hypot(x - position.x, height - position.y, z - position.z) < sleep.reach
+}
+
 export function walk(position, yaw, right, forward, distance, solids) {
   const length = Math.hypot(right, forward)
   if (!length) return
@@ -105,7 +132,9 @@ export function walk(position, yaw, right, forward, distance, solids) {
   }
 }
 
-export function createPlayer(camera, canvas) {
+// surfaceAt(x, z) gives the top of whatever lies on the bed there, so the
+// eyes never end up inside the bedding or a pillow.
+export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h } = {}) {
   camera.position.set(-halfWidth + player.startInset, player.eyeHeight, door.z)
   camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
 
@@ -154,7 +183,65 @@ export function createPlayer(camera, canvas) {
     if (playing) pause()
   })
 
+  // Lying down: where the eyes are, how the head is turned, and the
+  // standing pose to return to. move eases between the two.
+  let lying = null
+  let move = null
+
+  function ease(toPosition, toQuaternion, done) {
+    move = {
+      fromPosition: camera.position.clone(), fromQuaternion: camera.quaternion.clone(),
+      toPosition, toQuaternion, time: 0, done,
+    }
+  }
+
+  // The eyes just above whatever is under and around the head right now.
+  function eyeInBed() {
+    const { x, z } = headSpot()
+    let top = 0
+    for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      top = Math.max(top, surfaceAt(x + dx * sleep.around, z + dz * sleep.around))
+    }
+    return new Vector3(x, top + sleep.headroom, z)
+  }
+
+  function lieDown() {
+    if (lying || move) return false
+    lying = {
+      eye: eyeInBed(), turn: 0, chin: 0,
+      stand: { position: camera.position.clone(), yaw: camera.rotation.y, pitch: camera.rotation.x },
+    }
+    keys.clear()
+    ease(lying.eye.clone(), lyingQuaternion(), null)
+    return true
+  }
+
+  // Something landed by the head or was taken from under it: rest on what is there now.
+  function settleHead() {
+    if (!lying || move) return
+    lying.eye = eyeInBed()
+    if (lying.eye.distanceTo(camera.position) > 1e-3) ease(lying.eye.clone(), camera.quaternion.clone(), null)
+  }
+
+  function getUp() {
+    if (!lying || move) return false
+    const { stand } = lying
+    const quaternion = new Quaternion().setFromEuler(new Euler(stand.pitch, stand.yaw, 0, 'YXZ'))
+    ease(stand.position.clone(), quaternion, () => {
+      lying = null
+      camera.rotation.set(stand.pitch, stand.yaw, 0, 'YXZ')
+    })
+    return true
+  }
+
   function look(dx, dy) {
+    if (move) return
+    if (lying) {
+      lying.turn = MathUtils.clamp(lying.turn + dx * player.sensitivity, -sleep.turn, sleep.turn)
+      lying.chin = MathUtils.clamp(lying.chin + dy * player.sensitivity, 0, sleep.chin)
+      camera.quaternion.copy(lyingQuaternion(lying.turn, lying.chin))
+      return
+    }
     camera.rotation.y -= dx * player.sensitivity
     camera.rotation.x = MathUtils.clamp(
       camera.rotation.x - dy * player.sensitivity,
@@ -187,9 +274,19 @@ export function createPlayer(camera, canvas) {
 
   function update(dt) {
     if (!active()) return
+    if (move) {
+      move.time = Math.min(1, move.time + dt / sleep.ease)
+      const k = MathUtils.smootherstep(move.time, 0, 1)
+      camera.position.lerpVectors(move.fromPosition, move.toPosition, k)
+      camera.quaternion.slerpQuaternions(move.fromQuaternion, move.toQuaternion, k)
+      if (move.time === 1) { const { done } = move; move = null; done?.() }
+      return
+    }
     const turn = player.keyboardLookSpeed * dt / player.sensitivity
     look((keys.has('ArrowRight') - keys.has('ArrowLeft')) * turn,
       (keys.has('ArrowDown') - keys.has('ArrowUp')) * turn)
+    // In bed the body stays put: no walking or crouching until getting up.
+    if (lying) return
     const crouch = keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
     // Stay low until the player has cleared the overhanging end of the shelves.
     const dx = Math.max(0, Math.abs(camera.position.x - shelves.x) - shelves.w / 2)
@@ -207,5 +304,10 @@ export function createPlayer(camera, canvas) {
     )
   }
 
-  return { update, active }
+  return {
+    update, active, lieDown, getUp, settleHead,
+    lying: () => Boolean(lying || move),
+    // Whether E on the bed would lie down now.
+    canLieDown: () => !lying && !move && bedInView(camera.position, camera.getWorldDirection(new Vector3())),
+  }
 }

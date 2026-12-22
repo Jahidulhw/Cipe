@@ -211,3 +211,16 @@ export const game = {
   blackout: 10,
   snitchCooldown: 30,
 }
+
+// Lying on the bed with E. The head goes towards the headboard on the open
+// side, clear of the body pillow along the wall, looking straight up.
+export const sleep = {
+  reach: 2, // m from the eye to the bedding in view
+  along: 0.4, // head from the headboard end of the bed
+  out: 0.22, // and from the middle of the bed towards the open side
+  headroom: 0.14, // eye above the highest bedding or pillow around the head
+  around: 0.14, // how far around the head that is measured
+  turn: Math.PI / 2, // radians the head turns to either side, down to the pillow beside it
+  chin: 1.2, // radians the head lifts to look towards the feet
+  ease: 0.55, // seconds to lie down or get up
+}

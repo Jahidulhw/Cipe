@@ -723,6 +723,8 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     flight: (start, velocity) => fly(new Vector3(...start), new Vector3(...velocity)),
     slots: () => slots.map(item => item?.id ?? null),
     get selected() { return selected },
+    // Whether a thrown item is still in the air.
+    get moving() { return items.some(item => item.fall) },
     // Every item back to its home spot and empty hands, for a restarted round.
     reset() {
       slots.fill(null)
@@ -731,11 +733,12 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
       solids = null
       refresh()
     },
-    update(dt, { lightOn = true, active = true } = {}) {
+    // prompt is what E does otherwise, shown when no item is in view.
+    update(dt, { lightOn = true, active = true, prompt = '' } = {}) {
       if (message > 0 && (message -= dt) <= 0) ui.say('')
       for (const item of items) if (item.fall) fall(item, dt)
       target = active ? aim() : null
-      ui.prompt(target && slots.includes(null) ? 'Pick up' : '')
+      ui.prompt(target && slots.includes(null) ? 'Pick up' : active ? prompt : '')
       const level = lightOn ? 1 : lighting.dark * 1.6
       sky.intensity = 1.7 * level
       key.intensity = 1.3 * level
