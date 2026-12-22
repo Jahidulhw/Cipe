@@ -81,28 +81,45 @@ function pillow(root, m, x, y, z, w, h, d, angle) {
   return p
 }
 
-function footboard(bed, wood) {
-  const { w, d, footHeight } = furniture.bed
+// A shaped end panel in walnut with a projecting cherry cap. t runs across
+// the bed from the open side (0) to the wall side (1). At the foot (end -1)
+// the panel faces the room; at the head (end 1) it stands against the wall.
+function endboard(bed, wood, end, crest) {
+  const { w, d } = furniture.bed
   const bevel = 0.006
   const span = d - 0.04 - 2*bevel
-  // The walnut panel and its projecting cap follow the same shallow arc,
-  // highest in the middle and easing down to each post.
-  const crest = t => footHeight - bevel - 0.07*(2*t-1)**2
-  function piece(material, thickness, top, bottom) {
+  const top = t => crest(t) - bevel
+  function piece(material, thickness, upper, lower) {
     const outline = new Shape()
-    outline.moveTo(-span/2, top(0))
-    for (let i=1; i<=40; i++) outline.lineTo(span*(i/40-0.5), top(i/40))
-    for (let i=40; i>=0; i--) outline.lineTo(span*(i/40-0.5), bottom(i/40))
+    outline.moveTo(-span/2, upper(0))
+    for (let i=1; i<=40; i++) outline.lineTo(span*(i/40-0.5), upper(i/40))
+    for (let i=40; i>=0; i--) outline.lineTo(span*(i/40-0.5), lower(i/40))
     outline.closePath()
     const geometry = new ExtrudeGeometry(outline, {
       depth: thickness, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3,
     })
     const panel = new Mesh(geometry, material)
-    place(bed, panel, -w/2+0.033+thickness/2, 0, 0)
+    place(bed, panel, end*(w/2-0.033)+thickness/2, 0, 0)
     panel.rotation.y = -Math.PI/2
   }
-  piece(wood.espresso, 0.042, t => crest(t)-0.039, () => 0.046)
-  piece(wood.cherry, 0.054, crest, t => crest(t)-0.034)
+  piece(wood.espresso, 0.042, t => top(t)-0.039, () => 0.046)
+  piece(wood.cherry, 0.054, top, t => top(t)-0.034)
+}
+
+function drawers(bed, wood, lift) {
+  // Two drawers under the side rail on the open side of the bed.
+  const { w, d } = furniture.bed
+  const face = -(d/2 - 0.03)
+  const low = 0.045, high = 0.128 + lift - 0.01
+  const height = high - low
+  const width = (w - 0.2) / 2
+  block(bed,'#24150f',0,(low+high)/2,face+0.03,w-0.16,height,0.02)
+  for (const s of [-1,1]) {
+    const x = s*(width/2 + 0.005)
+    board(bed,wood.espresso,x,(low+high)/2,face,width-0.01,height,0.024,0.006)
+    board(bed,wood.cherry,x,(low+high)/2,face-0.013,width-0.07,height-0.05,0.006,0.003)
+    for (const k of [-1,1]) oval(bed,'#3b2419',x+k*width/4,(low+high)/2,face-0.024,0.03,0.03,0.022,12)
+  }
 }
 
 const mattressInset = 0.067
@@ -130,7 +147,8 @@ function cover(bed, material, throwRug) {
     const puff = 0.054 + 0.026*Math.sin(t*Math.PI) + 0.021*wave + crease
     const layer = throwRug ? 0.014+0.012*Math.sin(Math.PI*u)**2*(1+Math.cos(16*t+3*u)) : 0
     const hang = 1-edge
-    const drop = (throwRug ? 0.46 : 0.39) + 0.032*Math.sin(a*9)
+    // Tucked short enough to show the drawers under the open side.
+    const drop = (throwRug ? 0.27 : 0.2) + 0.02*Math.sin(a*9)
     const y = h + 0.004 - roll + loft*puff + layer - drop*hang**1.5
     const z = -d/2 + 0.09 + t*(d-0.19) - (0.112+layer)*(1-edge**6) + 0.015*wave*hang
     return [a,y,z]
@@ -176,9 +194,10 @@ export function addBed(root, wood) {
     for (const end of [-1,1]) board(bed,frame,end*(w/2-0.057),(0.22+lift)/2,side*(d/2-0.086),0.064,0.22+lift,0.064)
   }
   board(bed,wood.cherry,0,0.334+lift,0,w-0.05,0.06,d-0.04)
-  footboard(bed, wood)
-  board(bed,frame,w/2-0.032,(0.83+lift)/2,0,0.055,0.82+lift,d-0.04,0.018)
-  board(bed,wood.cherry,w/2-0.032,0.825+lift,0,0.064,0.045,d-0.042,0.014)
+  const { footLow, footHigh, headHeight } = furniture.bed
+  endboard(bed, wood, -1, t => footLow + (footHigh-footLow)*t**1.7)
+  endboard(bed, wood, 1, t => headHeight - 0.1*(2*t-1)**2)
+  drawers(bed, wood, lift)
   block(bed,'#e3d4c8',0,h-0.106,0,w-2*mattressInset,0.212,d-0.076,mattressRadius)
   const pattern = printed(768,768,duvetPrint)
   pattern?.repeat.set(2.45*w/2,1.7*d)

@@ -1,4 +1,4 @@
-import { Mesh, Path, Shape, ShapeGeometry } from 'three'
+import { CatmullRomCurve3, Mesh, Path, Shape, ShapeGeometry, TubeGeometry, Vector3 } from 'three'
 import { door, room } from './config.js'
 import { box, frame, group, paint, place, plane, turned } from './forms.js'
 
@@ -89,4 +89,23 @@ export function createDoor(wall) {
   for (const y of [-0.039, 0.039]) {
     box(plate, recess, 0.006, 0.006, 0.002, 0, y, 0.011, 0.001)
   }
+
+  // Outlet below the switch. A plug in the upper socket feeds a cable that
+  // drops to the floor and runs off under the bed.
+  const outlet = group(wall, -door.switchZ, door.outletHeight, 0)
+  box(outlet, trim, 0.072, 0.116, 0.009, 0, 0, 0.0045, 0.004)
+  for (const y of [-0.025, 0.025]) {
+    box(outlet, white, 0.036, 0.04, 0.006, 0, y, 0.011, 0.006)
+    for (const x of [-0.006, 0.006]) box(outlet, dark, 0.0025, 0.01, 0.002, x, y + 0.004, 0.014)
+  }
+  const rubber = paint('#202024', { roughness: 0.6 })
+  const plug = group(outlet, 0, 0.025, 0.014)
+  plug.name = 'hardware'
+  box(plug, rubber, 0.026, 0.034, 0.024, 0, 0, 0.012, 0.005)
+  const cable = new Mesh(new TubeGeometry(new CatmullRomCurve3([
+    [0, -0.017, 0.016], [0.004, -0.09, 0.03], [0.012, -0.37, 0.05], [0.03, -0.436, 0.08],
+    [0.09, -0.4415, 0.16], [0.2, -0.4415, 0.2], [0.32, -0.4415, 0.21],
+  ].map(p => new Vector3(...p))), 48, 0.0035, 6), rubber)
+  cable.name = 'hardware'
+  place(plug, cable)
 }

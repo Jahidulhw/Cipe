@@ -16,6 +16,8 @@ function panelLayout(width, side) {
   const margin = room.panelMargin
   const panels = []
   function span(from, to, count) {
+    // A strip of wall too narrow for a panel stays plain.
+    if (to - from < 0.3) return
     const w = (to - from - margin * (count + 1)) / count
     const h = railY - room.baseHeight - margin * 2
     for (let i = 0; i < count; i++) {
@@ -38,6 +40,7 @@ function panelLayout(width, side) {
 }
 
 function addBase(wall, material, from, to) {
+  if (to - from < 0.005) return
   const x = (from + to) / 2
   const w = to - from
   const d = room.baseDepth

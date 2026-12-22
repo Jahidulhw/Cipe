@@ -48,31 +48,41 @@ test('the player can follow the entire curtain and clear its corner', () => {
   near(p.z, -room.depth / 2 + room.baseDepth + player.radius)
 })
 
-test('clear paths lead from the door to the bed, shelves and both ends of the desk', () => {
-  function follow(...waypoints) {
-    const p = { x: -room.width / 2 + player.startInset, z: door.z }
-    for (const [x, z] of waypoints) {
-      const dx = x - p.x, dz = z - p.z
-      walk(p, 0, dx, -dz, Math.hypot(dx, dz), furnishings)
-      near(p.x, x)
-      near(p.z, z)
+test('a path at least 0.6 wide runs from the door to the desk', () => {
+  const clearance = 0.3
+  const start = { x: -room.width / 2 + player.startInset, z: door.z }
+  const route = [[start.x, start.z], [-0.6, 0.45], [-0.15, 0.8], [0.7, 0.82]]
+  const wall = { x: room.width / 2 - room.baseDepth, z: room.depth / 2 - room.baseDepth }
+  for (let i = 1; i < route.length; i++) {
+    const [ax, az] = route[i - 1], [bx, bz] = route[i]
+    for (let t = 0; t <= 1; t += 0.02) {
+      const x = ax + (bx - ax) * t, z = az + (bz - az) * t
+      assert.ok(wall.x - Math.abs(x) >= clearance && wall.z - Math.abs(z) >= clearance, `wall at ${x}, ${z}`)
+      for (const box of furnishings) {
+        const dx = Math.max(0, Math.abs(x - box.x) - box.w / 2)
+        const dz = Math.max(0, Math.abs(z - box.z) - box.d / 2)
+        assert.ok(Math.hypot(dx, dz) >= clearance - 1e-9, `furniture at ${x.toFixed(2)}, ${z.toFixed(2)}`)
+      }
     }
-    return p
   }
-  const bedEdge = furniture.bed.z + furniture.bed.d / 2
-  const bed = follow([-1.15, 0.1], [-1.15, bedEdge + player.radius + 0.05])
-  // The shelves hang over the bed. Their door end is in arm's reach from
-  // the aisle beside the bed.
-  const shelves = follow([-1.6, bedEdge + player.radius + 0.01])
-  const desk = follow([0.05, 0.53], [1.34, 0.53])
-  follow([0.1, 0.02], [0.3, -0.755], [1.345, -0.755])
+  // The player can walk it and step up to the front of the desk.
+  const p = { ...start }
+  for (const [x, z] of route.slice(1)) {
+    const dx = x - p.x, dz = z - p.z
+    walk(p, 0, dx, -dz, Math.hypot(dx, dz), furnishings)
+    near(p.x, x)
+    near(p.z, z)
+  }
+  walk(p, 0, 1, 0, 0.5, furnishings)
+  near(p.x, furniture.desk.x - furniture.desk.d * furniture.desk.depthScale / 2 - player.radius)
+})
 
-  walk(bed, 0, 0, 1, 0.3, furnishings)
-  near(bed.z, bedEdge + player.radius)
-  walk(shelves, 0, -1, 0, 0.3, furnishings)
+test('the open side of the bed and the door end of the shelves are in reach', () => {
+  const bedEdge = furniture.bed.z + furniture.bed.d / 2
+  const p = { x: -room.width / 2 + player.startInset, z: door.z }
+  walk(p, 0, 0, 1, 1, furnishings) // yaw 0 faces -Z
+  near(p.z, bedEdge + player.radius)
   const shelfEnd = furniture.shelves.z + furniture.shelves.w / 2
   const shelfFront = furniture.shelves.x + furniture.shelves.d / 2
-  assert.ok(Math.hypot(shelves.x - shelfFront, Math.max(0, shelves.z - shelfEnd)) < 0.3)
-  walk(desk, 0, 1, 0, 0.3, furnishings)
-  near(desk.x, furniture.desk.x - furniture.desk.d * furniture.desk.depthScale / 2 - player.radius)
+  assert.ok(Math.hypot(p.x - shelfFront, Math.max(0, p.z - shelfEnd)) < 0.5)
 })

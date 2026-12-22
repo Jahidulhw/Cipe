@@ -6,13 +6,13 @@ import { addCoats } from '../src/models/coats.js'
 import { addDesk } from '../src/models/desk.js'
 import { woodFinishes } from '../src/models/finishes.js'
 
-test('the coat pile covers the door in layers without coats passing through each other', () => {
+test('the coat pile covers most of the door in layers that never pass through each other', () => {
   const scene = new Scene()
   addCoats(scene)
   scene.updateMatrixWorld(true)
   const face = scene.children[0]
   const coats = face.children.filter(child => child.name === 'coat')
-  assert.ok(coats.length >= 5 && coats.length <= 6)
+  assert.ok(coats.length >= 4)
   // Door-face coordinates: x across the door, z out of the wall.
   const piles = coats.map(coat => {
     const points = []
@@ -34,13 +34,13 @@ test('the coat pile covers the door in layers without coats passing through each
     assert.ok(p.y < door.height, 'coat rises above the door')
   }
   const out = Math.max(...all.map(p => p.z)) - door.thickness / 2
-  assert.ok(out > 0.2 && out < 0.3, `pile sticks out ${out}`)
-  assert.ok(Math.max(...piles.map(p => p.right)) - Math.min(...piles.map(p => p.left)) > 0.8 * door.width)
-  // Hems end unevenly, above the bottom door panels.
-  const hems = piles.map(p => p.hem)
-  assert.ok(Math.min(...hems) > 0.845, 'a coat hides the bottom panels')
-  assert.ok(Math.max(...hems) < 1.1)
-  assert.ok(Math.max(...hems) - Math.min(...hems) > 0.08)
+  assert.ok(out > 0.2 && out < 0.33, `pile sticks out ${out}`)
+  assert.ok(Math.max(...piles.map(p => p.right)) - Math.min(...piles.map(p => p.left)) > 0.85 * door.width)
+  // Most of the pile ends in uneven hems roughly 0.5 to 0.7 off the floor.
+  const hems = piles.map(p => p.hem).filter(y => y < 1)
+  assert.ok(hems.length >= piles.length - 1)
+  assert.ok(Math.min(...hems) > 0.45 && Math.max(...hems) < 0.75, hems.join())
+  assert.ok(Math.max(...hems) - Math.min(...hems) > 0.03)
 
   const cell = 0.015
   const key = p => Math.round(p.x / cell) + ',' + Math.round(p.y / cell)

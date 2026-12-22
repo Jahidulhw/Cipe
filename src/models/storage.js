@@ -137,6 +137,7 @@ export function addStorage(scene,wood) {
   const big = furniture.dresser
   const main = group(scene,big.x,0,big.z)
   main.rotation.y=big.yaw
+  main.scale.setScalar(big.scale ?? 1)
   cabinet(main,wood.honey,big,5)
   const top=big.h
   plush(main,-0.365,top,-0.066,0.28,3,0.32)
@@ -150,6 +151,7 @@ export function addStorage(scene,wood) {
   const small=furniture.vanity
   const side=group(scene,small.x,0,small.z)
   side.rotation.y=small.yaw
+  side.scale.setScalar(small.scale ?? 1)
   cabinet(side,wood.cherry,small,4)
   const y=small.h
   plant(side,-0.274,y,-0.039)

@@ -5,16 +5,18 @@ const halfWidth = room.width / 2
 const halfDepth = room.depth / 2
 const knobZ = door.z + door.width / 2 - door.knobInset
 // Convert each model's local dimensions to a world footprint after rotation.
-function footprint({ x, z, w, d, yaw = 0, depthScale = 1 }) {
+function footprint({ x, z, w, d, yaw = 0, depthScale = 1, scale = 1 }) {
   const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw))
-  return { x, z, w: w*c + d*depthScale*s, d: w*s + d*depthScale*c }
+  w *= scale
+  d *= depthScale * scale
+  return { x, z, w: w*c + d*s, d: w*s + d*c }
 }
 
 const shelves = footprint(furniture.shelves)
 const floorSolids = [
   ...[furniture.bed, furniture.desk, furniture.chair, furniture.basket,
-    furniture.dresser, furniture.vanity].map(footprint),
-  { x: -halfWidth + 0.155, z: door.z, w: 0.31, d: door.width }, // hanging coats
+    furniture.dresser, furniture.vanity, furniture.hardCase, furniture.lockbox].map(footprint),
+  { x: -halfWidth + 0.165, z: door.z, w: 0.33, d: door.width }, // hanging coats
 ]
 export const furnishings = [...floorSolids, shelves]
 
