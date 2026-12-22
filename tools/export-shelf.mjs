@@ -1,11 +1,14 @@
-// Write shelf-local positions, normals and indices to the Blender baker.
+// Write furniture-local positions, normals and indices to the Blender baker.
 import { Scene } from 'three'
 import { addShelf } from '../src/models/shelf.js'
-import { shelfParts } from '../src/models/shelfLight.js'
+import { addDesk } from '../src/models/desk.js'
+import { woodFinishes } from '../src/models/finishes.js'
+import { staticParts } from '../src/models/staticLight.js'
 
 const scene = new Scene()
-addShelf(scene)
-const { parts, count, stamp } = shelfParts(scene.children[0])
+if (process.argv[2] === 'desk') addDesk(scene, woodFinishes(null))
+else addShelf(scene)
+const { parts, count, stamp } = staticParts(scene.children[0])
 const points = new Float32Array(3 * count)
 const normals = new Float32Array(3 * count)
 const triangles = []

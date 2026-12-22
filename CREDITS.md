@@ -29,3 +29,13 @@ The game loads the precomputed ambient visibility in `public/light/shelf.bin`. A
 ```sh
 blender -b --factory-startup --python-exit-code 1 --python tools/bake-shelf.py
 ```
+
+### Desk lighting
+
+The desk, electronics, food, toys, screen artwork and labels are original Three.js geometry and procedural artwork. The wood uses the walnut map credited above. Room photographs are used only as visual references.
+
+After changing the desk geometry or arranging its contents, regenerate the contact shadows in `public/light/desk.bin` from the project root. The desk test checks the geometry against this file.
+
+```powershell
+& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' -b --factory-startup --python-exit-code 1 --python tools/bake-shelf.py -- desk
+```

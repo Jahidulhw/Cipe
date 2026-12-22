@@ -1,111 +1,77 @@
 import { furniture } from '../config.js'
-import { black, block, brass, cylinder, group, mat, metal, oval, rubber, wire } from './kit.js'
+import { block, cylinder, group, paint, place, sheet, wire } from './kit.js'
 import { board, contact } from './finishes.js'
-import { books, figure, plush } from './collectibles.js'
+import { createMirror, mirrorSurround } from './dresserMirror.js'
+import { dresserClutter } from './dresserClutter.js'
 
-function cabinet(root, finish, size, rows) {
-  const { w,h,d } = size
-  const bodyHeight = h - 0.151
-  const row = bodyHeight/rows
-  const front = d/2 - 0.025
-  contact(root,0,0.002,0,w,d,0.65)
-  block(root,'#3d2420',0,(h+0.05)/2,0,w-0.05,h-0.121,d-0.061,0.006)
-  for (const side of [-1,1]) {
-    for (const z of [-1,1]) board(root,finish,side*(w/2-0.084),0.042,z*(d/2-0.084),0.094,0.084,0.094)
-    board(root,finish,side*(w/2-0.035),h/2+0.018,-0.008,0.036,h-0.096,d-0.055)
-    board(root,finish,side*(w/2-0.035),h/2+0.018,front,0.046,h-0.09,0.035)
+const dresser = furniture.dresser
+const pewter = paint('#c7b297', { roughness: 0.26, metalness: 0.78 })
+
+function pull(parent, x, y, z) {
+  const base = group(parent, x, y, z)
+  for (const sign of [-1, 1]) {
+    const end = group(base, sign * 0.064, 0, 0)
+    end.rotation.x = Math.PI / 2
+    cylinder(end, pewter, 0, 0.002, 0, 0.014, 0.004, 0.012)
+    cylinder(end, pewter, 0, 0.008, 0, 0.009, 0.01, 0.006)
   }
-  board(root,finish,0,0.089,0,w-0.015,0.051,d-0.015,0.009)
-  board(root,finish,0,h-0.018,0,w,0.036,d,0.009)
-  board(root,finish,0,h-0.042,0,w-0.026,0.014,d-0.026)
-  for (let i=0; i<rows; i++) {
-    const split = i===rows-1
-    const width = (w-0.124)/(split?2:1)
-    const y = 0.111+(i+0.5)*row
-    for (const x of (split?[-width/2,width/2]:[0])) {
-      board(root,finish,x,y,front,width-0.006,row-0.008,0.033,0.006)
-      board(root,finish,x,y,front+0.016,width-0.04,row-0.04,0.009,0.004)
-      for (const dx of (split?[0]:[-width/4,width/4])) {
-        const handle = group(root,x+dx,y+0.006,front+0.018)
-        for (const s of [-1,1]) {
-          cylinder(handle,brass,s*0.05,0,0.004,0.013,0.01).rotation.x = Math.PI/2
-        }
-        wire(handle,brass,0.005,[[-0.05,0,0.006],[-0.045,-0.008,0.026],[0,-0.015,0.031],[0.045,-0.008,0.026],[0.05,0,0.006]],12)
-      }
+  wire(base, pewter, 0.005, [
+    [-0.064,0,0.01], [-0.061,-0.004,0.022], [-0.047,-0.012,0.03], [0,-0.016,0.033],
+    [0.047,-0.012,0.03], [0.061,-0.004,0.022], [0.064,0,0.01],
+  ], 26, 10)
+}
+
+function drawers(parent, finish) {
+  const { w, d, h } = dresser
+  const z = d / 2 - 0.044
+  const width = w - 0.119
+  const pitch = (h - 0.143) / 4
+  block(parent, '#462517', 0, (h + 0.05) / 2, -0.022, w - 0.078, h - 0.13, d - 0.094)
+  for (const sign of [-1, 1]) {
+    for (const end of [-1, 1]) {
+      const x = sign * (w / 2 - 0.089)
+      board(parent, finish, x, 0.024, end * (d / 2 - 0.082), 0.103, 0.048, 0.09, 0.008)
+      contact(parent, x, 0.002, end * (d / 2 - 0.082), 0.146, 0.126)
     }
+    board(parent, finish, sign * (w / 2 - 0.034), h / 2, -0.015, 0.036, h - 0.094, d - 0.073)
+    board(parent, finish, sign * (w / 2 - 0.036), h / 2 + 0.022, z, 0.042, h - 0.135, 0.038)
   }
-}
-
-function racer(parent, x,y,z, yaw) {
-  const toy = group(parent,x,y,z)
-  toy.rotation.y=yaw
-  const red = mat('#d4352c')
-  const gold = mat('#f0aa32')
-  block(toy,black,0,0.035,0,0.282,0.026,0.116,0.007)
-  block(toy,red,0.023,0.061,0,0.188,0.054,0.098,0.012)
-  block(toy,black,0.026,0.094,0,0.104,0.034,0.084,0.015)
-  block(toy,red,-0.082,0.065,0,0.107,0.028,0.055,0.005).rotation.z=0.21
-  for (const s of [-1,1]) {
-    block(toy,red,0.119,0.101,s*0.028,0.009,0.053,0.008)
-    block(toy,gold,0.014,0.067,s*0.05,0.085,0.009,0.002).rotation.z=0.16
-    block(toy,'#ffffd6',-0.132,0.042,s*0.034,0.013,0.01,0.02)
-    for (const dx of [-0.09,0.09]) {
-      cylinder(toy,rubber,dx,0.041,s*0.069,0.041,0.037).rotation.x = Math.PI/2
-      cylinder(toy,gold,dx,0.041,s*0.088,0.022,0.005).rotation.x = Math.PI/2
-      cylinder(toy,black,dx,0.041,s*0.092,0.011,0.005,0.011,6).rotation.x = Math.PI/2
+  board(parent, finish, 0, 0.064, -0.01, w - 0.022, 0.046, d - 0.023, 0.008)
+  board(parent, finish, 0, 0.09, -0.01, w - 0.039, 0.012, d - 0.046, 0.003)
+  for (let i = 0; i < 4; i++) {
+    const y = 0.095 + (i + 0.5) * pitch
+    const split = i === 3
+    const span = split ? width / 2 : width
+    for (const x of split ? [-span / 2, span / 2] : [0]) {
+      board(parent, finish, x, y, z, span - 0.004, pitch - 0.004, 0.028, 0.004)
+      board(parent, finish, x, y, z + 0.013, span - 0.028, pitch - 0.029, 0.011, 0.005)
     }
+    for (const sign of [-1, 1]) pull(parent, sign * width / 4, y + 0.009, z + 0.018)
   }
-  block(toy,red,0.122,0.129,0,0.046,0.008,0.16).rotation.z=0.18
-  contact(toy,0,0.001,0,0.28,0.155)
+  board(parent, finish, 0, h - 0.041, 0, w - 0.021, 0.016, d - 0.019)
+  board(parent, finish, 0, h - 0.0185, 0, w, 0.035, d, 0.008)
+  // A finely subdivided surface picks up contact shadows between the papers.
+  const surface = sheet(parent, finish, 178, 62,
+    (u, v) => [(u - 0.5) * (w - 0.014), h, (0.5 - v) * (d - 0.014)])
+  const { position, uv } = surface.geometry.attributes
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i) * 0.8, position.getZ(i) * 0.9)
+  contact(parent, 0, 0.0018, 0, w * 0.93, d, 0.64)
 }
 
-function plant(root,x,y,z) {
-  const pot = group(root,x,y,z)
-  cylinder(pot,'#d68d68',0,0.062,0,0.057,0.124,0.084)
-  cylinder(pot,'#f5c69c',0,0.115,0,0.088,0.026)
-  cylinder(pot,'#3d2f29',0,0.129,0,0.078,0.007)
-  for(let i=0;i<19;i++) {
-    const s=group(pot)
-    s.rotation.y=i*2.4
-    const len=0.11+(i%5)*0.027
-    const span=0.052+(i%4)*0.03
-    wire(s,'#344f2f',0.002,[[0,0.124,0],[span*0.5,0.12+len*0.84,0],[span,0.12+len,0]],5)
-    const leaf=oval(s,['#486441','#769252','#356245'][i%3],span,0.12+len,0,0.129,0.015,0.06,12)
-    leaf.rotation.z=0.35*Math.sin(i)
-    leaf.rotation.x=0.53*Math.cos(i*2)
-  }
-}
-
-export function addStorage(scene,wood) {
-  const big = furniture.dresser
-  const main = group(scene,big.x,0,big.z)
-  main.rotation.y=big.yaw
-  main.scale.setScalar(big.scale ?? 1)
-  cabinet(main,wood.honey,big,5)
-  const top=big.h
-  plush(main,-0.365,top,-0.066,0.28,3,0.32)
-  plush(main,-0.086,top,-0.101,0.251,4,0.15)
-  racer(main,-0.213,top,0.115,0.20)
-  for (let i=0;i<4;i++) {
-    figure(main,0.087+i*0.123,top,-0.076+i%2*0.131,0.193+0.026*(i%2),3+i,0.37)
-  }
-  books(main,0.252,top,-0.16,9,0.158)
-  const small=furniture.vanity
-  const side=group(scene,small.x,0,small.z)
-  side.rotation.y=small.yaw
-  side.scale.setScalar(small.scale ?? 1)
-  cabinet(side,wood.cherry,small,4)
-  const y=small.h
-  plant(side,-0.274,y,-0.039)
-  block(side,wood.espresso,0.088,y+0.013,0.035,0.328,0.026,0.222,0.012)
-  for (const [i,color] of ['#958cbe','#f5e2cb','#f79567','#81aab1','#f6cabc'].entries()) {
-    const a = (i%3)*0.086+0.003
-    const b = i<3?-0.009:0.084
-    const height = [0.17,0.216,0.106,0.087,0.068][i]
-    cylinder(side,color,a,y+0.026+height/2,b,0.035,height,0.029)
-    cylinder(side,metal,a,y+0.045+height,b,0.021,0.038)
-    cylinder(side,'#f6f1ea',a,y+0.026+height/2,b,0.034,0.044)
-  }
-  plush(side,0.339,y,0.096,0.164,5,-0.3)
-  books(side,0.28,y,-0.1,5,0.17)
+export function addStorage(scene, wood) {
+  const { x, z, yaw, h, mirror } = dresser
+  const unit = group(scene, x, 0, z)
+  unit.name = 'addStorage'
+  unit.rotation.y = yaw
+  const cabinet = group(unit)
+  const finish = wood.honey.clone()
+  finish.color.setRGB(3.08, 1.17, 0.39)
+  finish.roughness = 0.4
+  drawers(cabinet, finish)
+  const top = group(cabinet, 0, h, 0)
+  top.name = 'dressing table'
+  mirrorSurround(top, finish)
+  dresserClutter(top)
+  const glass = place(unit, createMirror(), 0, h, mirror.z + 0.008)
+  return { cabinet, glass }
 }

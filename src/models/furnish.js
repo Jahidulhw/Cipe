@@ -9,9 +9,9 @@ import { addCoats } from './coats.js'
 import { addCases } from './cases.js'
 
 // Static assemblies have their own roots so objects outside the view can be culled.
-export function furnish(scene, walnut, shelfLight, bed) {
-  const finishes = { ...woodFinishes(walnut), shelfLight, bed }
-  for (const make of [addRug, addBed, addStorage, addShelf, addDesk, addChair, addCoats, addCases]) {
+export function furnish(scene, walnut, shelfLight, bed, deskLight) {
+  const finishes = { ...woodFinishes(walnut), shelfLight, bed, deskLight }
+  for (const make of [addRug, addBed, addShelf, addDesk, addChair, addCoats, addCases]) {
     const root = group(scene)
     root.name = make.name // e.g. 'addChair', for hiding pieces in debug views
     make(root, finishes)
@@ -25,5 +25,8 @@ export function furnish(scene, walnut, shelfLight, bed) {
     }
     batch(root)
   }
+  // The live mirror must retain its own camera and onBeforeRender callback.
+  const { cabinet } = addStorage(scene, finishes)
+  batch(cabinet)
   screenLight(scene)
 }

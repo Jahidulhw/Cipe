@@ -99,7 +99,7 @@ export const player = {
 }
 
 // World centres, with width and depth in the model's local axes.
-// Scale the desk in depth with its contents to clear the curtain and wall.
+// The desktop depth clears the curtain. Its contents use real metres.
 // A scale shrinks a whole piece, contents included.
 const wallX = room.width / 2, wallZ = room.depth / 2
 export const furniture = {
@@ -118,13 +118,26 @@ export const furniture = {
     bottom: 1.2, top: 2.165, yaw: Math.PI / 2,
     board: 0.019, cap: 0.059, middleWidth: 0.766,
   },
-  desk: { x: wallX - 0.35, z: 0.15, w: 1.5, d: 0.7, h: 0.75, yaw: -Math.PI / 2, depthScale: 0.82 },
+  desk: {
+    x: wallX - 0.35, z: 0.15, w: 1.5, d: 0.7, h: 0.75, yaw: -Math.PI / 2, depthScale: 0.82,
+    // Local X runs left to right when seated. Positive Z points towards the chair.
+    tray: { x: 0.012, w: 0.858, d: 0.312, drop: 0.113, extension: 0.214 },
+    shelf: { x: -0.024, z: -0.103, w: 0.986, d: 0.201, height: 0.555 },
+    side: { x: -0.616, z: -0.073, w: 0.246, d: 0.242, height: 0.303 },
+    tea: { x: -0.122, z: 0.218 },
+    controller: { x: 0.218, z: 0.19 },
+    screenGlow: 0.105, keyGlow: 0.013,
+  },
   chair: { x: wallX - 1.25, z: 0.15, w: 0.7, d: 0.7, h: 1.3, yaw: Math.PI / 2 },
   basket: { x: wallX - 0.2, z: wallZ - 0.17, w: 0.284, d: 0.284 },
-  // Both dressers stand on the -Z wall at the +X end, out of the stream
-  // camera's view, leaving open floor between the bed and the desk.
-  dresser: { x: wallX - 0.9065, z: -wallZ + 0.18, w: 1.1, d: 0.5, h: 1.1, yaw: 0, scale: 0.68 },
-  vanity: { x: wallX - 0.2775, z: -wallZ + 0.148, w: 0.9, d: 0.5, h: 0.9, yaw: 0, scale: 0.55 },
+  // One dressing table on the -Z wall. The mirror rises from the back of the top.
+  dresser: {
+    x: wallX - 0.9, z: -wallZ + 0.248, w: 1.28, d: 0.43, h: 0.84, yaw: 0,
+    mirror: {
+      w: 1.134, h: 1.11, d: 0.034, rise: 0.115, rim: 0.021, z: -0.174,
+      resolution: 1440, bodyLayer: 1,
+    },
+  },
   // From the door towards the desk, beside the bed.
   rug: { x: -wallX + 0.95, z: door.trim - door.gap + 0.015 + 0.425, w: 1.7, d: 0.85 },
   // On the floor by the +Z wall near the door.
@@ -171,7 +184,7 @@ export const throwing = {
   bedSide: 0.45, // and from the side above the frame
   margin: 0.05, // kept clear of walls, furniture and the bed's edges
   // Tops of the furniture it bounces off, above their floor footprints.
-  tops: { desk: 1.15, chair: 1.3, basket: 0.32, dresser: 1.0, vanity: 0.7, hardCase: 0.4, lockbox: 0.15 },
+  tops: { desk: 1.15, chair: 1.3, basket: 0.32, dresser: furniture.dresser.h + 0.23, hardCase: 0.4, lockbox: 0.15 },
 }
 
 // The printed body pillow, at 75% of its exported size, lying flat along the

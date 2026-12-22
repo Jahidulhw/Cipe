@@ -13,8 +13,14 @@ const walls = { x: room.width / 2 - room.baseDepth, z: room.depth / 2 - room.bas
 
 // What a thrown item bounces off: each piece of furniture as a box over its
 // floor footprint. The bed's box catches it instead, at the bedding.
+const { dresser } = furniture
+const { mirror } = dresser
 const obstacles = [
   ...Object.entries(throwing.tops).map(([name, top]) => ({ name, ...plan(furniture[name]), bottom: 0, top })),
+  { name: 'mirror', ...plan({
+    x: dresser.x + Math.sin(dresser.yaw) * mirror.z, z: dresser.z + Math.cos(dresser.yaw) * mirror.z,
+    w: mirror.w, d: mirror.d, yaw: dresser.yaw,
+  }), bottom: dresser.h, top: dresser.h + mirror.h },
   { name: 'bed', ...plan(furniture.bed), bottom: 0, top: throwing.bedTop, bed: true },
   { name: 'shelves', ...plan(furniture.shelves), bottom: furniture.shelves.bottom, top: furniture.shelves.top },
   { name: 'coats', x: -room.width / 2 + 0.165, z: door.z, w: 0.33, d: door.width, bottom: 0.5, top: door.height },

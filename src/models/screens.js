@@ -1,157 +1,252 @@
 import { MeshBasicMaterial } from 'three'
-import { black, block, cylinder, group, noise, plane, printed } from './kit.js'
+import { furniture } from '../config.js'
+import { black, block, cylinder, group, metal, noise, paint, printed, rubber, sheet, wire } from './kit.js'
+import { board } from './finishes.js'
+import { lacquer, rim } from './deskFinish.js'
 
-function landscape(ctx, x,y,w,h) {
-  const rand=noise(78)
+// An original misty alpine valley, repeated in the capture preview.
+function valley(ctx, x, y, w, h, dusk) {
+  const rand = noise(dusk ? 748 : 898)
   ctx.save()
-  ctx.translate(x,y)
-  ctx.scale(w/800,h/420)
+  ctx.translate(x, y)
+  ctx.scale(w / 800, h / 445)
   ctx.beginPath()
-  ctx.rect(0,0,800,420)
+  ctx.rect(0, 0, 800, 445)
   ctx.clip()
-  const sky=ctx.createLinearGradient(0,0,0,420)
-  for (const [t,color] of [[0,'#181553'],[0.38,'#7643b1'],[0.65,'#ff7896'],[0.72,'#ffb46b'],[1,'#36277a']]) {
-    sky.addColorStop(t,color)
-  }
-  ctx.fillStyle=sky
-  ctx.fillRect(0,0,800,420)
-  ctx.fillStyle='#feeada'
-  for (let i=0;i<110;i++) ctx.fillRect(rand()*800,rand()*175,2,2)
+  const sky = ctx.createLinearGradient(0, 0, 0, 445)
+  const colors = dusk ? ['#746c98','#e3adac','#ffd2a7','#ac8eaf'] : ['#8fa3c1','#d1e1e5','#fff1e2','#83a3b4']
+  colors.forEach((color, i) => sky.addColorStop(i / 3, color))
+  ctx.fillStyle = sky
+  ctx.fillRect(0, 0, 800, 445)
+  ctx.fillStyle = '#fff8dc'
   ctx.beginPath()
-  ctx.arc(506,208,82,0,Math.PI*2)
+  ctx.arc(533, 121, 35, 0, Math.PI*2)
   ctx.fill()
-  for(let i=0;i<6;i++){
-    ctx.fillStyle='#ff9988'
-    ctx.fillRect(421,215+i*12,170,2+i)
+  for (let i = 0; i < 135; i++) {
+    ctx.fillStyle = '#fffcf22b'
+    ctx.beginPath()
+    ctx.ellipse(rand()*800,rand()*156,10+rand()*130,rand()*9,-0.08,0,6.29)
+    ctx.fill()
   }
-  for(let i=0;i<3;i++) {
-    ctx.fillStyle=['#9550aa','#573995','#25205c'][i]
-    for(let j=0;j<60;j++) {
-      const x=rand()*800
-      const height=12+rand()*(52+Math.abs(507-x)*0.37)-i*16
-      ctx.fillRect(x,293-height,rand()*65,height)
+  const ridges = dusk ? ['#ad8392','#8b6988','#73557a','#463856','#281e39'] :
+    ['#94a5b7','#71859b','#495e73','#2e4953','#162c34']
+  for (let k = 0; k < 5; k++) {
+    ctx.fillStyle = ridges[k]
+    let walk = 0
+    for (let i = 0; i < 810; i += 2) {
+      walk = walk * 0.969 + (rand() - 0.5) * 10
+      const b = 224 + 53*k - 0.28*Math.abs(i - 417) + 48*Math.sin(i/89 + 1.8*k) + walk
+      ctx.fillRect(i, b, 3, 455-b)
+      if (k < 2 || rand() < 0.35) continue
+      const t = rand() * (k-1)**2 * 10
+      for (let j = 1; j <= 6; j++) {
+        ctx.beginPath()
+        ctx.moveTo(i,b-t+j*t*0.13)
+        ctx.lineTo(i-t*0.018*j,b-t+(j+2)*t*0.14)
+        ctx.lineTo(i+t*0.018*j,b-t+(j+2)*t*0.14)
+        ctx.fill()
+      }
+    }
+    if (k < 4) {
+      const mist = ctx.createLinearGradient(0, 149 + k * 51, 0, 270 + k * 51)
+      mist.addColorStop(0, '#f6f3fe00')
+      mist.addColorStop(1, '#e7edf687')
+      ctx.fillStyle = mist
+      ctx.fillRect(0, 0, 800, 445)
     }
   }
-  for(let i=0;i<210;i++) {
-    ctx.fillStyle=i%3?'#efa8b66b':'#a591ed66'
-    ctx.fillRect(rand()*800,297+rand()*122,3+rand()*67,1+rand()*2)
-  }
-  ctx.fillStyle='#151633'
-  for(let i=0;i<24;i++) {
-    const x=i*36
-    const a=42+Math.cos(i*0.54)*23+rand()*33
-    ctx.fillRect(x,420-a,38,a)
-    for(let j=0;j<4;j++) {
-      ctx.fillStyle=j%2?'#f7a666':'#937ddb'
-      ctx.fillRect(x+rand()*27,428-a+rand()*22,4,5)
-    }
-    ctx.fillStyle='#151633'
+  // Cable car and pylons in silhouette.
+  ctx.fillStyle = ctx.strokeStyle = '#17212c'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.moveTo(0, 104)
+  ctx.quadraticCurveTo(285, 245, 800, 0)
+  ctx.stroke()
+  ctx.fillRect(298, 135, 4, 40)
+  ctx.fillRect(272, 169, 55, 37)
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = i === 2 ? '#ffac5b' : '#b6c5cb'
+    ctx.fillRect(277+16*i,173,13,17)
   }
   ctx.restore()
 }
 
-function studio(second) {
-  const map=printed(1024,540,(ctx,w,h)=>{
-    const rand=noise(501)
-    const pink='#ea76ad', blue='#6ec5ff', mint='#70dac5', gray='#abaac0'
-    function rect(color,x,y,a,b) {
-      ctx.fillStyle=color
+function screen(mixer) {
+  const map = printed(mixer ? 1440 : 1728, 810, (ctx, w, h) => {
+    const rand = noise(391)
+    const grey = '#aeafba', white = '#eceefa', pink = '#fc577a', blue = '#658dfc'
+    const rect = (color,x,y,a,b) => {
+      ctx.fillStyle = color
       ctx.fillRect(x,y,a,b)
     }
-    function text(str,x,y,color=gray,size=12) {
-      ctx.fillStyle=color
-      ctx.font='600 '+size+'px Segoe UI, sans-serif'
-      ctx.fillText(str,x,y)
+    function text(label,x,y,color=grey,size=15) {
+      ctx.fillStyle = color
+      ctx.font = '500 ' + size + 'px Segoe UI, sans-serif'
+      ctx.fillText(label,x,y)
     }
-    rect('#11121f',0,0,w,h)
-    rect('#222433',0,0,w,32)
-    text('◈   NIGHT DRIVE   /   '+(second?'MIXER':'EDITOR'),12,21,'#f8efef',14)
-    text('File       Edit       View       Playback       Window',244,21)
-    rect(second?pink:mint,922,6,85,20)
-    text(second?'●   LIVE':'EXPORT',941,21,'#14151c')
-    if (!second) {
-      landscape(ctx,185,44,525,275)
-      rect('#1a1d2f',0,32,172,309)
-      text('MEDIA POOL',12,58)
-      for(let i=0;i<4;i++) {
-        landscape(ctx,12,74+i*61,77,42)
-        rect(['#f09b8844','#193ca873','#ffadd477','#21334766'][i],12,74+i*61,77,42)
-        text('Shot 0'+(i+1),98,92+i*61)
-        text('00 : 12',98,108+i*61,'#777991',10)
+    function dot(x,y,r,color) {
+      ctx.fillStyle = color
+      ctx.beginPath()
+      ctx.arc(x,y,r,0,Math.PI*2)
+      ctx.fill()
+    }
+    rect('#15161c',0,0,w,h)
+    if (!mixer) {
+      rect('#2a2a34',0,0,w,34)
+      rect('#1d1d26',0,34,w,43)
+      for (const [i, tab] of ['Live channels','Creator dashboard','Music queue','Stream settings'].entries()) {
+        rect(i ? '#2f2f39' : '#1d1d26',6+i*236,5,230,30)
+        dot(24+i*236,20,6,i%2 ? blue : pink)
+        text(tab,38+i*236,25)
+        text('×',209+i*236,25)
       }
-      rect('#1d2031',724,32,300,309)
-      text('COLOR AND LIGHT',742,57)
-      for(let i=0;i<3;i++) {
-        const x=776+i*92
-        const wheel=ctx.createConicGradient(0,x,114)
-        for(let j=0;j<=6;j++) wheel.addColorStop(j/6,'hsl('+j*60+',66%,62%)')
-        ctx.fillStyle=wheel
-        ctx.beginPath()
-        ctx.arc(x,114,36,0,Math.PI*2)
-        ctx.fill()
-        ctx.fillStyle='#1d2031'
-        ctx.beginPath()
-        ctx.arc(x,114,26,0,Math.PI*2)
-        ctx.fill()
-        rect(gray,x-2,112,4,4)
+      text('←      →      ↻',17,61)
+      rect('#343441',134,40,w-300,30)
+      text('  ▣    /    channels    /    following',145,61)
+      text('☰',26,120,grey,23)
+      text('On air',83,121,white,25)
+      rect('#32333b',576,91,636,44)
+      text('Search streams',598,119,grey,19)
+      dot(w-46,112,20,'#be8497')
+      const channels = ['Following','Browse','Library','Saved','Recently watched','Music','Games','Travel','Art and design','Just chatting','Science','Photography','Outdoors','Settings']
+      channels.forEach((name,i) => {
+        const y = 192 + i * 41
+        if (!i) rect('#353641',15,y-26,226,39)
+        dot(41,y-6,9,i < 5 ? '#c3c3cb' : ['#cc8762','#73a5ab','#8973bb'][i%3])
+        dot(41,y-6,5,'#21212b')
+        text(name,74,y,white,17)
+      })
+      text('Live now',287,197,white,31)
+      for (const [i,label] of ['All','Recommended','Recently live','Music','Adventure','Cooperative'].entries()) {
+        const x = 295 + i * 161
+        rect(i ? '#303039' : '#f0eff3',x,222,149,34)
+        text(label,x+14,245,i ? white : '#191923',16)
       }
-      for(let i=0;i<5;i++) {
-        const y=182+i*31
-        text(['Balance','Highlights','Shadows','Gain','Saturation'][i],743,y)
-        rect('#58596e',840,y-6,147,4)
-        rect(i%2?blue:pink,852+rand()*108,y-10,8,12)
+      for (let i = 0; i < 2; i++) {
+        const x = 294 + i * 694
+        valley(ctx,x,281,665,365,i)
+        rect('#161621',x,640,665,7)
+        rect(pink,x,640,431-i*284,7)
+        rect('#d93857',x+12,294,60,27)
+        text('●  LIVE',x+19,313,white,14)
+        dot(x+26,686,24,i ? '#ab758c' : '#628189')
+        text(i ? 'Last light at the summit   •   Co-op' : 'Crossing the valley   /   Chapter 04',x+71,683,white,21)
+        text(i ? 'Aster   •   742 watching' : 'Northbound   •   2,531 watching',x+71,713,grey,17)
+        text('•••',x+618,683)
       }
-      text('◀         ▶         ▶▶          00 : 01 : 42 : 08',337,336,'#d9d9e7')
     } else {
-      text('AUDIO LEVELS',22,66,mint,14)
-      text('MONITOR',610,66,blue,14)
-      landscape(ctx,610,79,388,205)
-      for(let i=0;i<11;i++) {
-        const level=52+rand()*110
-        const x=27+i*50
-        rect('#333447',x,91,34,187)
-        for(let j=0;j<level;j+=7) rect(j>141?pink:j>108?'#ffd796':mint,x,271-j,34,4)
-        text('CH '+(i+1),x,298)
-        rect(gray,x,306+rand()*10,32,7)
+      rect('#262a38',0,0,w,h)
+      rect('#161923',0,0,w,27)
+      text('Studio     File     Edit     View     Profile     Sources     Tools     Help',12,19,white)
+      for (const [x,width,title] of [[6,258,'Activity'],[272,835,'Program'],[1115,318,'Stream chat']]) {
+        rect('#191d28',x,37,width,449)
+        text(title,x+13,61,white,17)
       }
-      text('●   REC    00 : 01 : 42',610,312,pink)
-    }
-    rect('#27293b',0,345,w,195)
-    for(let i=0;i<34;i++) rect('#737386',104+i*27,350,1,i%4===0?14:6)
-    for(let j=0;j<4;j++) {
-      const y=370+j*39
-      text(['VIDEO 2','VIDEO 1','VOICE','MUSIC'][j],13,y+21,gray,12)
-      let x=103
-      while(x<1012) {
-        const width=Math.min(35+rand()*168,1013-x)
-        const color=[pink,blue,mint,'#9589f1'][j]
-        rect(color+'aa',x,y,width,34)
-        for(let k=0;k<width;k+=3) {
-          const s=2+rand()*26
-          rect(color,x+k,y+17-s/2,2,s)
+      valley(ctx,325,74,731,401,false)
+      for (let i=0;i<16;i++) {
+        const y=91+24*i
+        const color=['#84ddaf','#a891ea','#ecbe6e','#e88b9e'][i%4]
+        dot(30,y-4,7,color)
+        text(['Follow','Subscription','Message','New viewer'][i%4],49,y,color)
+        rect('#999ead',151,y-9,42+rand()*48,6)
+        text(['misty','rainy','skyline','bluejay'][i%4],1131,y,color)
+        rect('#b8c1d3',1200,y-9,43+rand()*169,7)
+      }
+      const panels = [['Scenes',165],['Sources',236],['Audio mixer',364],['Transitions',267],['Controls',366]]
+      let x=8
+      for (const [j,[title,width]] of panels.entries()) {
+        rect('#383f54',x,496,width,264)
+        rect('#222837',x,496,width,35)
+        text(title,x+12,519,white,17)
+        if (j === 2) {
+          for (let i=0;i<3;i++) {
+            const y=550+i*71
+            text(['Desktop','Microphone','Alerts'][i],x+12,y)
+            for(let k=0;k<48;k++) rect(k>43 ? '#dc5f73' : k>35 ? '#ead35e' : k>29-i*6 ? '#39865e' : '#60ef96',x+13+k*7,y+9,6,11)
+            rect('#222935',x+16,y+31,width-47,4)
+            rect('#bec3d8',x+273-i*34,y+26,10,14)
+          }
+        } else {
+          const rows = [['Live','Starting','Break','Ending'],['Display capture','Camera','Alerts','Chat','Sound'],
+            [],['Fade','Duration     300 ms'],['Stop streaming','Start recording','Preview','Settings','Exit']]
+          rows[j].forEach((name,i) => {
+            const y=541+i*42
+            rect(i === 0 ? blue : '#474e66',x+10,y,width-20,34)
+            text(name,x+23,y+22,white)
+          })
         }
-        x+=width+3
+        x += width+7
       }
+      text('●    LIVE      01:42:08          60 fps         6,000 kb/s',1090,786,'#68eea4')
     }
-    rect('#ffdb9d',459,347,2,190)
+    rect('#12141d',0,793,w,17)
+    for (let i=0;i<15;i++) rect([blue,white,pink,grey][i%4],16+i*29,796,11,11)
   })
   return new MeshBasicMaterial({ map, toneMapped:false })
 }
 
-export function monitors(desk,connect) {
-  for(const [i,x] of [-0.258,0.258].entries()) {
-    const display=group(desk,x,0, -0.146)
-    display.rotation.y=i?-0.26:0.13
-    block(display,black,0,0.012,0.002,0.231,0.02,0.151,0.012)
-    block(display,'#393942',0,0.104,-0.022,0.038,0.19,0.031,0.005)
-    block(display,black,0,0.198,0,0.51,0.289,0.034,0.009)
-    block(display,black,0,0.198,-0.021,0.284,0.164,0.038,0.017)
-    plane(display,studio(i),0.493,0.264,0,0.201,0.0172)
-    block(display,'#938e9e',0,0.061,0.0173,0.035,0.002,0.001)
-    cylinder(display,'#9edaf3',0.218,0.061,0.018,0.002,0.002).rotation.x=Math.PI/2
-    connect(display,[0.065,0.15,-0.035],i?4:1,0.0036,[
-      [x+0.069,0.11,-0.228],[x+0.079,0.022,-0.251],[x+0.094,0.005,-0.283],
-      [x+0.096,0.0038,-0.302],
-    ])
+function monitor(top, connect, second) {
+  const display = group(top, second ? 0.468 : -0.11, 0, second ? 0.047 : -0.136)
+  display.name = second ? 'angled display' : 'curved display'
+  display.rotation.y = second ? -0.59 : 0
+  const w = second ? 0.505 : 0.714, h = second ? 0.29 : 0.342
+  const y = second ? 0.305 : 0.313
+  // A shallow cylindrical panel with a matching curved chassis and chin.
+  const bow = x => second ? 0 : 0.052 * (2*x/w)**2
+  if (second) block(display, black, 0, y, -0.015, w, h, 0.03, 0.005)
+  else {
+    // Split across the width so front and rear do not cut through the glass.
+    const shell = paint('#15161b', { roughness:0.49 })
+    for (const s of [-1,1]) {
+      sheet(display,shell,56,2,(u,v) => {
+        const x = (u - 0.5)*w*s
+        return [x,y+(v-0.5)*h,bow(x)-0.015+s*0.014]
+      })
+      sheet(display,shell,56,2,(u,v) => {
+        const x = (u-0.5)*w
+        return [x,y+s*h/2,bow(x)-0.015-s*(v-0.5)*0.028]
+      })
+      block(display,black,s*(w/2-0.003),y,0.036,0.007,h,0.029,0.002)
+    }
   }
+  sheet(display,screen(second),56,1,(u,v) => {
+    const x = (u-0.5)*(w-0.013)
+    return [x,y+0.004+(v-0.5)*(h-0.02),bow(x)+0.0005]
+  })
+  block(display,black,0,0.0095,-0.022,0.217,0.019,0.112,0.009)
+  block(display,'#35353d',0,0.143,-0.049,0.044,0.257,0.031,0.006)
+  block(display,black,0,y,-0.039,0.229,0.167,0.041,0.016)
+  block(display,'#646169',0,y-h/2+0.007,0.001,0.032,0.002,0.002)
+  cylinder(display,new MeshBasicMaterial({color:'#8de2ff'}),w/2-0.031,y-h/2+0.006,bow(w/2-0.031),0.0014,0.003).rotation.x=Math.PI/2
+  connect(display,[0.065,y-0.081,-0.043],second ? 4 : 1,second ?
+    [[0.505,0.17,-0.03],[0.501,0.053,-0.117],[0.484,0.006,-0.196]] :
+    [[-0.043,0.178,-0.193],[-0.038,0.067,-0.201],[-0.032,0.008,-0.214]])
+  if (second) return
+  const cam = group(display,0.026,y+h/2,0)
+  block(cam,rubber,0,0.003,-0.014,0.047,0.012,0.044,0.004)
+  block(cam,black,0,0.022,-0.01,0.085,0.032,0.029,0.009)
+  cylinder(cam,lacquer,0,0.022,0.007,0.014,0.015).rotation.x=Math.PI/2
+  rim(cam,metal,0,0.022,0.015,0.011,0.0008).rotation.x=0
+  cylinder(cam,'#12263c',0,0.022,0.015,0.009,0.002).rotation.x=Math.PI/2
+  block(cam,new MeshBasicMaterial({color:'#8dd5ff'}),0.031,0.023,0.005,0.002,0.002,0.001)
+  wire(cam,black,0.002,[[0,0.025,-0.018],[0,0.02,-0.066],[0,-0.08,-0.076],[-0.03,-0.23,-0.076]])
+}
+
+export function monitors(top, connect, oak) {
+  const { x,height:y,z,w,d } = furniture.desk.shelf
+  const shelf = group(top,x,y,z)
+  shelf.name = 'overhead shelf'
+  board(shelf,oak,0,-0.0155,0,w,0.021,d,0.004)
+  block(shelf,'#373335',0,-0.003,0,w+0.002,0.006,d+0.002,0.002)
+  const led = new MeshBasicMaterial({color:'#ffedc0'})
+  for (const s of [-1,1]) {
+    const end = s*(w/2-0.026)
+    block(shelf,black,end,-y/2,-0.067,0.025,y,0.035,0.004)
+    block(shelf,black,end,-0.032,0,0.027,0.016,0.188,0.003)
+    block(shelf,led,end,-y/2,-0.048,0.008,y-0.058,0.003)
+  }
+  block(shelf,black,0,-0.028,0.077,w-0.085,0.006,0.017)
+  block(shelf,led,0,-0.032,0.077,w-0.087,0.003,0.009)
+  monitor(top,connect,false)
+  monitor(top,connect,true)
 }

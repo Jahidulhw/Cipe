@@ -44,7 +44,7 @@ function bedsideSolids() {
 export const floorSolids = [
   bed, ...bedsideSolids(),
   ...[furniture.desk, furniture.chair, furniture.basket,
-    furniture.dresser, furniture.vanity, furniture.hardCase, furniture.lockbox].map(footprint),
+    furniture.dresser, furniture.hardCase, furniture.lockbox].map(footprint),
   coats,
 ]
 export const furnishings = [...floorSolids, shelves]

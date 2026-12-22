@@ -1,12 +1,14 @@
-"""Bake soft contact shadows for the static shelf. Run in Blender from the project root."""
+"""Bake the shelf by default or pass -- desk for the workstation."""
 import math
+import sys
 from pathlib import Path
 from struct import iter_unpack, unpack_from
 from subprocess import check_output
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-data = memoryview(check_output(['node', 'tools/export-shelf.mjs']))
+model = 'desk' if sys.argv[-1] == 'desk' else 'shelf'
+data = memoryview(check_output(['node', 'tools/export-shelf.mjs', model]))
 stamp, count = unpack_from('<II', data)
 vertices = list(iter_unpack('<fff', data[8:8+count*12]))
 normals = iter_unpack('<fff', data[8+count*12:8+count*24])
@@ -34,7 +36,18 @@ def visibility(point, normal):
         distance = tree.ray_cast(origin, ray, 0.4)[3]
         if distance is not None:
             total += math.exp(-distance*7.4)
-    return round(255*(1-total/samples))
+    light = 1-total/samples
+    if model == 'desk' and normal[1] > 0.99:
+        # Soft light from the front of the desk. Weight the upper half
+        # of the hemisphere more heavily on horizontal surfaces.
+        shadow = 0
+        for direction in directions[::4]:
+            ray = Vector((0.45*direction.x-0.12, 1, 0.54+0.45*direction.y))
+            distance = tree.ray_cast(origin, ray, 0.45)[3]
+            if distance is not None:
+                shadow += math.exp(-distance*5)
+        light *= 1-0.47*shadow/(samples/4)
+    return round(255*light)
 
 cache = {}
 result = bytearray(data[:4])
@@ -43,5 +56,5 @@ for point, normal in zip(vertices, normals):
     if key not in cache:
         cache[key] = visibility(point, normal)
     result.append(cache[key])
-Path('public/light/shelf.bin').write_bytes(result)
-print(f'Baked {count} vertices for shelf {stamp}.')
+Path(f'public/light/{model}.bin').write_bytes(result)
+print(f'Baked {count} vertices for {model} {stamp}.')
