@@ -1,0 +1,31 @@
+#ammo {
+  display: none;
+  position: fixed;
+  right: 2.3vw;
+  bottom: 3vh;
+  pointer-events: none;
+  padding: .8em 1.2em;
+  background: #151821e6;
+  border-left: 3px solid #ffad59;
+  border-radius: 4px 12px 12px 4px;
+  font-size: clamp(11px,1vw,17px);
+  white-space: pre;
+}
+.playing:not(.at-pc) #ammo:not([hidden]) { display: grid; gap: .2em; }
+#ammo span { font-weight: 600; color: #ffc177; }
+#ammo b { font: bold 1.65em ui-monospace, monospace; }
+#ammo small { color: #e2e0ed; }
+.playing.scoped:not(.at-pc)::before {
+  content: '';
+  position: fixed;
+  pointer-events: none;
+  inset: 0;
+  background: radial-gradient(circle closest-side,transparent 75%,#05070a7a 88%,#040608 89%),
+    linear-gradient(transparent calc(50% - .7px),#151515 50%,transparent calc(50% + .7px)),
+    linear-gradient(90deg,transparent calc(50% - .7px),#151515 50%,transparent calc(50% + .7px));
+}
+.playing.scoped #look-hint { display: none; }
+.playing.scoped #reticle { background: #fd7441; }
+@media (max-width: 820px) {
+  #ammo { top: 2vh; bottom: auto; }
+}

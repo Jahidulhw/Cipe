@@ -1,0 +1,89 @@
+.pc-window:has(.armory) { --width: 91%; --height: 98%; }
+.pc-window:has(.armory) header { background: #191c20; height: 2.1em; }
+.pc-window:has(.armory) header strong::before { content: '◉'; color: #ffac59; padding-right: .6em; }
+#pc .armory {
+  display: grid;
+  grid-template-columns: 25% minmax(0, 1fr);
+  grid-template-rows: 100%;
+  background: #1b1e21;
+  font-size: clamp(10px,1.21cqw,24px);
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+  --gold: #ffab52;
+}
+.armory aside, .armory-main { display: flex; flex-direction: column; min-height: 0; }
+.armory aside { background: #24282c; }
+.armory .locker-cap, .armory small {
+  text-transform: uppercase;
+  font: bold .78em ui-monospace, monospace;
+  letter-spacing: .105em;
+  color: #afb5bc;
+}
+.armory .locker-cap { padding: .85em 1.45em; display: flex; justify-content: space-between; }
+.armory .locker-cap b { color: var(--gold); }
+.armory nav { display: grid; grid-template-rows: repeat(8, minmax(2.25em, 1fr)); flex: 1; overflow: auto; }
+#pc .armory nav button {
+  display: grid;
+  grid-template-columns: 34% 1fr 1.2em;
+  border-radius: 0;
+  text-align: left;
+  font-weight: 550;
+  border-top: 1px solid #ffffff0f;
+  padding: 0 .85em 0 .55em;
+  gap: .7em;
+  white-space: nowrap;
+}
+.armory nav img { width: 100%; filter: grayscale(1) brightness(2.6); }
+.armory nav i { font: bold .8em monospace; color: var(--gold); }
+#pc .armory nav [aria-pressed=true] { background: #40352c; color: var(--gold); box-shadow: inset 3px 0 var(--gold); }
+.armory .studio {
+  flex: 1;
+  min-height: 7.4em;
+  overflow: hidden;
+  position: relative;
+  color: #22272c;
+  background: radial-gradient(ellipse at 50% 42%, #f7f6ef, #cbc9be);
+}
+.armory .studio::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(#26231d28 .7px,transparent .9px) 0 0/1em 1em;
+}
+#pc .armory canvas {
+  position: absolute;
+  inset: 12% 0 5%;
+  width: 100%;
+  height: 83%;
+  filter: drop-shadow(.15em 1em .62em #30281c42);
+  cursor: grab;
+  touch-action: none;
+}
+#pc .armory canvas:active { cursor: grabbing; }
+.armory .stamp { position: absolute; top: 1em; left: 1.45em; pointer-events: none; }
+.armory .stamp small, .armory .caption { color: #50524f; }
+.armory h2 { font-size: 2em; letter-spacing: -.05em; margin: .08em 0; }
+#pc .armory .restore {
+  position: absolute; z-index: 1; right: .8em; top: .7em;
+  font-size: 1.45em; padding: .1em .32em; background: #ffffff50;
+}
+#pc .armory .restore:hover { background: #ffffffb0; }
+.armory .caption {
+  position: absolute; inset: auto 1.75em 1em; display: flex;
+  justify-content: space-between; font-size: .84em; pointer-events: none;
+}
+.armory .caption span:first-child { font-weight: bold; }
+.armory .readout { display: grid; grid-template-columns: repeat(4, 1fr); padding: .9em 0; border-bottom: 1px solid #ffffff19; }
+.armory .readout div { padding-left: 1.4em; border-left: 1px solid #ffffff16; }
+.armory strong { display: block; margin-top: .28em; }
+.armory .loadout { display: flex; align-items: center; gap: .65em; padding: .75em 1.4em; }
+.armory .loadout span { margin-right: auto; color: #d0d3d6; font-size: .93em; }
+#pc .armory .loadout button { height: 2.5em; font-weight: 600; background: #343a40; }
+#pc .armory button:disabled { opacity: .57; cursor: default; }
+#pc .armory button.equip { background: var(--gold); color: #231808; min-width: 7.5em; }
+#pc .armory .loadout button:enabled:hover { filter: brightness(1.2); }
+.armory-main { overflow: auto; }
+@container (width < 800px) {
+  #pc .armory { font-size: 1.35cqw; grid-template-columns: 26% 74%; }
+  .armory .readout { padding: .45em 0; }
+  .armory .loadout { padding: .55em; }
+}

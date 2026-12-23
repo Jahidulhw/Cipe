@@ -67,7 +67,7 @@ function draggable(bar, frame, area) {
   bar.onlostpointercapture = () => { drag = null }
 }
 
-export async function createDesktop(refresh, leave) {
+export async function createDesktop(refresh, leave, services) {
   const texture = await createDisplay(refresh)
   const root = document.createElement('div')
   root.id = 'pc'
@@ -137,7 +137,7 @@ export async function createDesktop(refresh, leave) {
       windows.delete(app)
     }
     draggable(bar, frame, area)
-    win.app = app.mount(frame.querySelector('.pc-content'), bar.querySelector('.pc-tools'))
+    win.app = app.mount(frame.querySelector('.pc-content'), bar.querySelector('.pc-tools'), services)
     win.restore()
   }
 

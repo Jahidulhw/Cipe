@@ -11,6 +11,7 @@ import { addDecoy } from './models/decoy.js'
 import { createComputerView } from './computer.js'
 import { createDesktop } from './desktop.js'
 import { loadCipe } from './cipe.js'
+import { createFirearms } from './firearms/game.js'
 import { createViews } from './views.js'
 
 const canvas = document.querySelector('canvas')
@@ -38,7 +39,8 @@ function resize() {
 resize()
 window.addEventListener('resize', resize)
 createRoom(scene)
-const desktop = await createDesktop(() => { needsRender = true }, leavePC)
+const services = {}
+const desktop = await createDesktop(() => { needsRender = true }, leavePC, services)
 const [screen, cipe] = await Promise.all([applySurfaces(scene, renderer, desktop.texture), loadCipe()])
 const computer = createComputerView(camera, screen)
 // Sitting in the chair faces the middle of the curved monitor.
@@ -57,7 +59,12 @@ const items = createItems({ scene, camera, renderer, grip: cipe.grip, heightMap:
 addPillow(items, scene)
 addDecoy(items)
 scene.add(cipe.model)
-const controls = createPlayer(camera, canvas, { surfaceAt, computer, onPause: desktop.pause })
+const controls = createPlayer(camera, canvas, { surfaceAt, computer, onPause(paused) {
+  desktop.pause(paused)
+  if (paused) firearms.cancel()
+} })
+const firearms = createFirearms({ scene, canvas, camera, items, controls, grip: cipe.grip })
+services.armory = firearms.locker
 
 function leavePC() {
   if (!computer.using) return
@@ -95,7 +102,7 @@ document.addEventListener('wheel', event => {
 let previousTime = performance.now()
 let landing = false
 // Lets automated checks place the camera without pointer lock.
-if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, render: () => { needsRender = true } }
+if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, armory: firearms.locker, render: () => { needsRender = true } }
 
 renderer.setAnimationLoop(time => {
   const dt = Math.min((time - previousTime) / 1000, player.maxStepSeconds)
@@ -123,7 +130,8 @@ renderer.setAnimationLoop(time => {
   // Zooming the lens onto the PC leaves the body where it was.
   if (!computer.active) cipe.update(camera, controls, dt, items.holding)
   const view = views.cameraFor(controls, computer.active, dt, views.thirdPerson ? items.aimDistance() : undefined)
-  renderer.render(scene, view)
-  if (!computer.active && view === camera) items.render()
+  const frame = firearms.update(dt, view)
+  renderer.render(scene, frame.view)
+  if (!computer.active && view === camera && !frame.scoped) items.render()
   needsRender = false
 })
