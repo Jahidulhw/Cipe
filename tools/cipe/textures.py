@@ -37,6 +37,11 @@ def complexion():
         return np.exp(-((a-u)/w)**2 - ((xx-v)/h)**2)
     face = skinmap[780:1340,1440:2048]
     face += spot(70,294,39,20)[:,:,None]*[13,9,10]
+    # Follow the lower lid margin in the rotated UV island. This narrow
+    # contact shadow keeps the rim from catching a bright stripe of light.
+    rim = 287-.012*(a-68)**2
+    lid = np.exp(-((a-68)/21)**4 - ((xx-rim)/3.7)**2)
+    face -= lid[:,:,None]*[51,49,42]
     face -= spot(70,255,44,16)[:,:,None]*[10,13,10]
     face -= spot(56,237,33,8)[:,:,None]*[43,38,31]
     face -= spot(99,326,45,32)[:,:,None]*[2,8,6]
@@ -53,7 +58,7 @@ def complexion():
     write('skin.jpg', skinmap, quality=96, subsampling=0)
     write('rough.png', np.asarray(Image.fromarray(rough.astype('float32')).resize((1024,1024))))
     eye = np.array(Image.open(WORK/'system/eyes/materials/brown_eye.png').convert('RGB'),dtype='float32')
-    eye *= [.88,.855,.87]
+    eye *= [.98,.94,.92]
     write('brown.png', eye)
 
 def locks():

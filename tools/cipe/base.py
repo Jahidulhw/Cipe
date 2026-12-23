@@ -52,8 +52,10 @@ def base():
         morph(key.split('-')[0]+'/'+key, value)
     for side in ('l-', 'r-'):
         for key, value in {
-            'eye-height2-decr': .33 if side == 'l-' else .38,
-            'eye-height3-decr': .20, 'eye-bag-incr': .045,
+            # Open the middle of each lid and keep the outer corners relaxed.
+            'eye-scale-incr': .44,
+            'eye-height2-incr': .11 if side == 'l-' else .085,
+            'eye-height3-decr': .105, 'eye-bag-incr': .045,
             'eye-eyefold-down': .25, 'eye-trans-out': .065, 'cheek-volume-incr': .38,
         }.items():
             morph(('eyes/' if key.startswith('eye') else 'cheek/') + side + key, value)
@@ -75,6 +77,10 @@ def base():
     for sign in [-1,1]:
         points[:, 2] -= .0009*falloff(sign*.044, 1.657, .013, .011)
         points[:, 1] -= .0016*falloff(sign*.033, 1.643, .021, .009)
+        # Flatten the upper arch and bow the lower lid just under the iris.
+        # Keep the eyeball helpers and corneas at their original centres.
+        lid = falloff(sign*.032, 1.652, .0092, .011)
+        points[body, 2] -= .00112*lid[body]
     points[:, 0] += .006*x/.06*falloff(0, 1.586, .095, .04)
     points[:, 1] -= .002*falloff(0, 1.581, .065, .04)
     points[:, 2] += .0012*falloff(0, 1.616, .018, .014)
