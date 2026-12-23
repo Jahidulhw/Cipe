@@ -56,6 +56,8 @@ function makeLeg(model, side) {
 // comes from actual displacement (including wall slides), never keyboard time.
 export function createGait(model, scale) {
   const legs = ['L', 'R'].map(side => makeLeg(model, side))
+  // Place the ankles under the hips at rest, including on shorter rigs.
+  const stance = (legs[0].start.x - legs[1].start.x) * scale / 2
   const last = new Vector3(), velocity = new Vector3(), home = new Vector3()
   const from = new Vector3(), landing = new Vector3(), toe = new Vector3()
   let initialized = false, swing = 0, phase = 1, startYaw = 0
@@ -77,7 +79,6 @@ export function createGait(model, scale) {
     const stride = lerp(avatar.stride, avatar.crouchStride, low)
     weight = MathUtils.damp(weight, moving ? 1 : 0, 14, dt)
     const c = Math.cos(facing), s = Math.sin(facing)
-    const stance = 0.12
     let error = 0, trailing = 0
     for (const [i, leg] of legs.entries()) {
       const side = i ? -stance : stance

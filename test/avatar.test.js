@@ -44,6 +44,27 @@ test('standing Cipe measures 5 ft 4 in to the crown and the camera stays at eye 
   }
 })
 
+test('standing sleeves round over the shoulders and the feet rest under the hips', () => {
+  const { model, bone, at } = setup()
+  const local = name => model.worldToLocal(at(name))
+  const sleeves = bone('Sleeves')
+  const point = new Vector3()
+  for (const side of ['L', 'R']) {
+    const shoulder = local('upperarm01' + side)
+    const wrist = local('wrist' + side)
+    // At shoulder height the outer sleeve should already cover the
+    // wrist line. A cap that slopes all the way to the elbow falls short.
+    let edge = 0
+    for (let i = 0; i < sleeves.geometry.attributes.position.count; i++) {
+      sleeves.getVertexPosition(i, point).applyMatrix4(sleeves.matrixWorld)
+      model.worldToLocal(point)
+      if (Math.abs(point.y - shoulder.y) < 0.01) edge = Math.max(edge, point.x * Math.sign(shoulder.x))
+    }
+    assert.ok(edge >= Math.abs(wrist.x), 'narrow sleeve cap on ' + side)
+    assert.ok(Math.abs(local('foot' + side).x - local('upperleg01' + side).x) < 0.005)
+  }
+})
+
 test('Cipe breathes, blinks and raises the correct hands without accumulating joint rotations', () => {
   const { model, eye, grip, tick, bone, at } = setup()
   model.traverse(node => {

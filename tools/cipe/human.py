@@ -43,15 +43,15 @@ def standing(xyz,bones):
             return bones['finger%d-3'%n+side]['tail']
         upper=elbow-shoulder
         lower=wrist-elbow
-        # Bring the shoulder in, down and forward in the bind pose. Leave
-        # the neck and the inner end of the clavicle where they were.
-        offset=np.array([-s*.025,-.012,-.016])
+        # Keep the shoulder pivot just under the sleeve cap. The upper
+        # arm hangs nearly vertical, with the elbow clear of the ribs.
+        offset=np.array([-s*.008,-.012,.005])
         bones['clavicle'+side]['tail']+=offset*.5
         bones['shoulder01'+side]['head']+=offset*.5
         joint=shoulder+offset
         bones['shoulder01'+side]['tail']=joint
-        e=joint+np.array([s*.069,.013,-.25])
-        p=e+np.array([-s*.005,-.074+s*.009,-.252])
+        e=joint+np.array([s*.052,.013,-.271])
+        p=e+np.array([s*.001,-.074+s*.009,-.252])
         R1=orient(e-joint,[0,1,0])@orient(upper,[0,1,0]).T*np.linalg.norm(e-joint)/np.linalg.norm(upper)
         R2=orient(p-e,[0,1,0])@orient(lower,[0,1,0]).T*np.linalg.norm(p-e)/np.linalg.norm(lower)
         R3=orient([-s*.043,-.12,-1],[s*.06,1,-.1])@orient(tip(3)-wrist,tip(5)-tip(2)).T

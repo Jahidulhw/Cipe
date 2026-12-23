@@ -46,13 +46,13 @@ function arm(model, suffix, sign) {
   return ({ swing, lean, seated, low, hold, pillow, close, gripPitch, inward }) => {
     const carry = sign < 0 ? hold : pillow
     const stride = sign * swing * (1 - low) * (1 - carry)
-    const arm = lerp(0.03 - seated * 0.42, -0.24 + close * 0.20, carry)
+    const arm = lerp(0.02 - seated * 0.41, -0.24 + close * 0.20, carry)
     // Fold the forearms over the knees, keeping the wrists above the armrests.
     rotation.setFromAxisAngle(side, lerp(arm, 0.26, low) + stride * 0.24 - lean)
     tuck.setFromAxisAngle(forward, sign * (0.055 * Math.max(0, stride) - 0.018 * seated + 0.042 * low))
     shoulder(rotation.multiply(tuck))
     forearm.copy(rotation)
-    const fold = lerp(seated * 0.8, 1.25 + close * 0.8, carry)
+    const fold = lerp(seated * 0.77, 1.25 + close * 0.8, carry)
     rotation.setFromAxisAngle(side, -lerp(fold, 2.2, low) - 0.08 * Math.abs(stride))
     tuck.setFromAxisAngle(up, -sign * (low * 0.23 + seated * 0.34 + close * carry * 0.46))
     rotation.premultiply(tuck)
@@ -67,11 +67,13 @@ function arm(model, suffix, sign) {
     tuck.setFromAxisAngle(up, sign * pillow * 1.23)
     rotation.multiply(tuck)
     rotation.premultiply(tuck.setFromAxisAngle(up, -sign * inward))
-    relaxed.setFromAxisAngle(forward, sign * (0.075 * (1 - low - seated) - 0.25 * low))
-    relaxed.multiply(tuck.setFromAxisAngle(up, -sign * 1.1 * seated))
+    const hanging = 1 - low - seated
+    relaxed.setFromAxisAngle(forward, sign * (0.075 * hanging - 0.25 * low))
+    relaxed.multiply(tuck.setFromAxisAngle(up, -sign * (0.19 * hanging + 1.1 * seated)))
     relaxed.multiply(tuck.setFromAxisAngle(side, -low * 0.16))
     wrist(forearm.invert().multiply(rotation).slerp(relaxed, 1 - carry * carry))
-    for (const curl of fingers) curl(-sign * (carry - pillow) * 0.55)
+    const curl = 0.55 * (carry - pillow) + 0.09 * hanging * (1 - carry)
+    for (const finger of fingers) finger(-sign * curl)
   }
 }
 
