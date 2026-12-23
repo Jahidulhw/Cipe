@@ -52,6 +52,7 @@ export function createSounds() {
   }
 
   return {
+    tone, hiss,
     swing: () => hiss({ from: 500, to: 2400, length: 0.18, peak: 0.25, q: 2 }),
     throw: () => hiss({ from: 1200, to: 400, length: 0.14, peak: 0.18, q: 3 }),
     hit() {

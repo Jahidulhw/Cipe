@@ -2,9 +2,8 @@ import {
   BoxGeometry, CapsuleGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry,
   DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, PointLight, Scene, SphereGeometry,
 } from 'three'
-import { bay as settings, combat, monsters, trophies, world } from '../config.js'
-import { buildBay } from './bay/index.js'
-import { elevation, surface, coast } from './bay/terrain.js'
+import { combat, monsters, trophies, world } from '../config.js'
+import { lowGraphics } from '../worlds/index.js'
 
 // One of Cipe's figures as plain shapes: a base, a body and a head.
 export function createFigure(color, height = trophies.height) {
@@ -38,22 +37,20 @@ export function blobShadow(radius) {
 export async function buildWorld(layout, renderer, pause) {
   const scene = new Scene()
   scene.name = 'world'
-  const bay = await buildBay(scene, layout, renderer, pause)
+  const { map, terrain } = layout
+  const { buildLook } = await map.loadLook()
+  const look = await buildLook(scene, layout, renderer, pause, lowGraphics)
   const door = createWorldDoor(layout.door)
   scene.add(door.root)
 
   const figure = createFigure(trophies.colors[0], 0.55)
-  const baseY = elevation(layout.figure.x, layout.figure.z)
+  const baseY = terrain.elevation(layout.figure.x, layout.figure.z)
   figure.position.set(layout.figure.x, baseY + 0.25, layout.figure.z)
   const figureShadow = blobShadow(0.3)
   figureShadow.position.set(layout.figure.x, baseY + 0.01, layout.figure.z)
   scene.add(figure, figureShadow)
 
-  // Keep short stacks visible in the meadow and above the waterline.
-  function coinHeight(x, z) {
-    const grass = surface(x, z) > 0 && z - coast(x) > 9
-    return Math.max(settings.sea, elevation(x, z) + (grass ? 0.18 : 0.045))
-  }
+  const { coinHeight } = map.loot
 
   // Coins lying about, and coins dropped by monsters.
   const loot = layout.loot.map(({ x, z, value }) => {
@@ -65,7 +62,8 @@ export async function buildWorld(layout, renderer, pause) {
 
   let time = 0
   return {
-    scene, door, figure, loot, coinHeight, animateBay: bay.update,
+    scene, door, figure, loot, coinHeight, animate: look.update,
+    turn(sounds) { map.turn({ look, sounds }) },
     drop(x, z, value) {
       const mesh = createCoins(value)
       mesh.position.set(x, coinHeight(x, z), z)
@@ -94,14 +92,14 @@ export async function buildWorld(layout, renderer, pause) {
     // near: the camera's distance to the door, to fade the beam up close.
     update(dt, urgent, near = Infinity, open = 1) {
       time += dt
-      bay.update(dt)
+      look.update(dt)
       figure.rotation.y += dt * 1.2
       figure.position.y = baseY + 0.25 + Math.sin(time * 2.4) * 0.08
       for (const pile of loot) pile.mesh.rotation.y += dt * 1.5
       door.update(time, urgent, near, open)
     },
     dispose() {
-      bay.dispose()
+      look.dispose()
       scene.traverse(node => {
         if (node.isInstancedMesh) node.dispose()
         if (node.geometry && !shared.has(node.geometry)) node.geometry.dispose()
@@ -203,15 +201,15 @@ const eyeMaterial = new MeshBasicMaterial({ color: '#fff7c2' })
 for (const geometry of [runnerBody, bruteBody, eyeGeometry, hornGeometry, coinGeometry]) shared.add(geometry)
 sharedMaterials.add(eyeMaterial).add(coinMaterial)
 
-// A monster as plain shapes: a red capsule for the fast one, a broad green
-// block for the tough one, with glowing eyes on the side that faces you.
-export function createMonsterBody(scene) {
+// All skins use the same silhouettes, facing and hit response.
+export function createMonsterBody(scene, skins) {
   return type => {
     const spec = monsters.types[type]
     const { radius: r, height: h } = spec
     const root = new Group()
     root.name = 'monster'
-    const material = new MeshLambertMaterial({ color: spec.color, emissive: '#ffffff', emissiveIntensity: 0 })
+    const skin = skins[type]
+    const material = new MeshLambertMaterial({ color: skin.color, emissive: '#ffffff', emissiveIntensity: 0 })
     let body
     if (type === 'runner') {
       body = new Mesh(runnerBody, material)
@@ -236,6 +234,7 @@ export function createMonsterBody(scene) {
       }
     }
     root.add(body)
+    const trim = skin.decorate?.(root, r, h)
     const eyeHeight = type === 'runner' ? h * 0.78 : h * 0.88
     const eyeForward = type === 'runner' ? r * 0.85 : r * 0.6
     for (const side of [-1, 1]) {
@@ -260,6 +259,7 @@ export function createMonsterBody(scene) {
       },
       remove() {
         root.removeFromParent()
+        trim?.dispose()
         material.dispose()
       },
     }

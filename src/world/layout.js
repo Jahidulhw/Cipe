@@ -1,8 +1,7 @@
-import { bay, coins, journey, portal, world } from '../config.js'
+import { coins, journey, portal, world } from '../config.js'
+import { worlds } from '../worlds/index.js'
 import { createRandom } from './random.js'
 import { createGrid, flowField, segmentClear } from './space.js'
-
-import { coast, edge, elevation, limit, scenery } from './bay/terrain.js'
 
 // Cover at least this tall hides things from a standing player.
 export const sightHeight = 1.6
@@ -15,37 +14,39 @@ function rectDistance(box, x, z) {
   return Math.hypot(dx, dz)
 }
 
-// The four landmarks and the view from the threshold stay put across visits.
-export function createLayout(seed, level = 0) {
+// The map provides its collision footprint and surface rules. All pickups
+// use the same reachability field as the horde.
+export function createLayout(seed, level = 0, map = worlds[0]) {
   const rng = createRandom(seed)
-  const half = world.size / 2
-  const { boxes, trees, palms } = scenery(seed)
-  const door = { ...bay.entrance }
+  const site = map.layout(seed)
+  const { size, cell, boxes, door, terrain, opaque } = site
+  const half = size / 2
   const { yaw } = door
   // The door faces -Z at yaw 0, like Cipe's camera. Arrive just in front.
   const facing = { x: -Math.sin(yaw), z: -Math.cos(yaw) }
   const spawn = { x: door.x + facing.x * world.arrive, z: door.z + facing.z * world.arrive, yaw }
 
-  const grid = createGrid(boxes, world.size, world.cell, navPad)
+  const grid = createGrid(boxes, size, cell, navPad)
   for (let i = 0; i < grid.blocked.length; i++) {
     const { x, z } = grid.centre(i)
-    if (edge(x,z) < navPad) grid.blocked[i] = 1
+    if (terrain.edge(x, z) < navPad) grid.blocked[i] = 1
   }
   const fromDoor = flowField(grid, spawn.x, spawn.z)
   // Hide the figure far away, right behind tall cover, out of sight of the door.
-  const tall = boxes.filter(box => box.h >= sightHeight && box.kind !== 'pane')
+  const tall = boxes.filter(box => box.h >= sightHeight && opaque(box))
   const candidates = []
   let farthest = -1
   for (let i = 0; i < fromDoor.length; i++) {
     if (!Number.isFinite(fromDoor[i])) continue
     const { x, z } = grid.centre(i)
-    if (z < coast(x) + 1) continue
+    if (!map.loot.allowed(x, z)) continue
     if (farthest < 0 || fromDoor[i] > fromDoor[farthest]) farthest = i
     if (Math.hypot(x - door.x, z - door.z) < world.figureDistance) continue
     if (!tall.some(box => rectDistance(box, x, z) < 1.3)) continue
     if (segmentClear(tall, spawn.x, spawn.z, x, z, 0, sightHeight)) continue
     candidates.push(i)
   }
+  if (farthest < 0) throw new Error(`No reachable loot sites in ${map.id}`)
   const figure = grid.centre(candidates.length ? rng.pick(candidates) : farthest)
   // Coins lying about, on open ground away from the door.
   const loot = []
@@ -53,7 +54,7 @@ export function createLayout(seed, level = 0) {
     const i = Math.floor(rng() * fromDoor.length)
     if (!Number.isFinite(fromDoor[i])) continue
     const { x, z } = grid.centre(i)
-    if (z < coast(x) + 1) continue
+    if (!map.loot.allowed(x, z)) continue
     if (Math.hypot(x - door.x, z - door.z) < coins.lootDistance) continue
     if (loot.some(pile => Math.hypot(pile.x - x, pile.z - z) < 4)) continue
     loot.push({ x, z, value: Math.round(rng.range(...coins.pile)) })
@@ -71,7 +72,7 @@ export function createLayout(seed, level = 0) {
   const reachOut = 2 * portal.keepOut
   const keepOut = { x: door.x, z: door.z,
     w: flat ? width + 2 * frame : reachOut, d: flat ? reachOut : width + 2 * frame, h: height }
-  return { seed, level, half, trees, palms, terrain: { edge, elevation, limit }, boxes, door, spawn, figure, loot, keepOut, grid, reach: fromDoor }
+  return { ...site, map, seed, level, half, spawn, figure, loot, keepOut, grid, reach: fromDoor }
 }
 
 // The settings for the nth door, counting from 0: each is a little harder.

@@ -1,9 +1,9 @@
-import { BoxGeometry, CylinderGeometry, Frustum, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Plane, Quaternion, Vector3 } from 'three'
-import { aiming, bay, coins as coinSpec, combat, door as roomDoor, journey, player, portal, room, stamina as staminaSpec, trophies, world } from '../config.js'
+import { BoxGeometry, CylinderGeometry, Frustum, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Plane, Quaternion, Vector3, Vector4 } from 'three'
+import { aiming, coins as coinSpec, combat, door as roomDoor, journey, player, portal, room, stamina as staminaSpec, trophies, world } from '../config.js'
 import { setGround } from '../gait.js'
 import { setDoorway } from '../player.js'
-import { lowGraphics } from './bay/index.js'
-import { elevation, groundRay, limit, speedAt } from './bay/terrain.js'
+import { lowGraphics, worlds } from '../worlds/index.js'
+import { createRotation } from './rotation.js'
 import { createLayout, sightHeight } from './layout.js'
 import { createRun } from './run.js'
 import { createHorde, hiddenFrom } from './monsters.js'
@@ -49,6 +49,7 @@ const gunMount = { rotation: [0, Math.PI, 0], position: [0, 0.02, 0] }
 export function createJourney({ renderer, roomScene, camera, cipe, controls, items, doorway, canvas, views }) {
   const hud = createHud()
   const sounds = createSounds()
+  const rotation = createRotation(worlds)
   const shelf = createShelfRecord()
   const trophyShelf = createTrophies(roomScene, shelf.count)
   const stamina = createStamina()
@@ -63,7 +64,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function worldResolution(away) {
     if (!lowGraphics) return
     if (away) homePixelRatio = renderer.getPixelRatio()
-    const ratio = away ? Math.min(homePixelRatio, bay.low.pixelRatio) : homePixelRatio
+    const ratio = away ? Math.min(homePixelRatio, w.layout.map.lowPixelRatio) : homePixelRatio
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
   }
 
@@ -103,6 +104,50 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   }
   const busy = () => afterFade !== null
 
+  // The body is still in the room during loading. Compile its shoulder-view
+  // materials against the destination lights without moving it across the door.
+  function compileViews(scene, cut) {
+    const pending = []
+    const previous = renderer.clippingPlanes
+    try {
+      for (const planes of [[cut], []]) {
+        renderer.clippingPlanes = planes
+        pending.push(renderer.compileAsync(scene, follow))
+        if (scene !== roomScene) pending.push(renderer.compileAsync(cipe.model, follow, scene))
+        pending.push(renderer.compileAsync(keyboard, follow, scene))
+      }
+    } finally {
+      renderer.clippingPlanes = previous
+    }
+    return Promise.all(pending)
+  }
+
+  // Some drivers finish linking only on the first draw. While still on
+  // the start screen, submit both shoulder views with an empty scissor.
+  // No pixels from these passes should reach the player.
+  function warmPortal(scene, cut, toWorld) {
+    const rect = renderer.getScissor(new Vector4())
+    const scissor = renderer.getScissorTest()
+    const previous = renderer.clippingPlanes
+    renderer.setScissorTest(true)
+    renderer.setScissor(0, 0, 0, 0)
+    try {
+      for (const [target, plane] of [[roomScene, roomCut], [scene, cut]]) {
+        if (target === scene) placeBody(scene, toWorld)
+        for (const planes of [[], [plane]]) {
+          renderer.clippingPlanes = planes
+          renderer.render(target, follow)
+        }
+      }
+    } finally {
+      restoreBody()
+      renderer.setScissor(rect)
+      renderer.setScissorTest(scissor)
+      renderer.clippingPlanes = previous
+      renderer.render(roomScene, camera)
+    }
+  }
+
   // Make the next world: its layout, scene and shaders, a piece per frame
   // so the room keeps its frame rate. The door opens only once it's ready.
   async function prepare() {
@@ -111,8 +156,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const pause = () => new Promise(resolve => setTimeout(resolve, 0))
     await pause()
     const level = doorsOpened
+    const map = rotation.next()
     const seed = (Math.random() * 2 ** 31) >>> 0
-    const layout = createLayout(seed, level)
+    const layout = createLayout(seed, level, map)
     await pause()
     const built = await buildWorld(layout, renderer, pause)
     const link = createLink({ x: layout.door.x, z: layout.door.z, yaw: layout.door.yaw })
@@ -125,13 +171,19 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const effects = createShotEffects(built.scene)
     // Compile the world's shaders, plain and cut at the doorway, before it shows.
     await pause()
-    renderer.clippingPlanes = [cut]
-    const clipped = renderer.compileAsync(built.scene, camera)
-    renderer.clippingPlanes = []
-    await Promise.all([clipped, renderer.compileAsync(built.scene, camera)]).catch(() => {})
+    await compileViews(built.scene, cut)
+    // A dev selection may change while shaders compile. Keep builds serial
+    // and never show a stale preview, even with several quick key presses.
+    if (map !== rotation.next()) {
+      built.dispose()
+      preparing = false
+      return prepare()
+    }
+    if (level === 0 && !controls.playing()) warmPortal(built.scene, cut, toWorld)
     const rng = createRandom(seed ^ 0x9e3779b9)
     w = {
       level, layout, built, link, toWorld, toRoom, cut, rng, effects,
+      sounds: map.createSounds(sounds),
       entered: false, run: null, horde: null,
       health: combat.health, hurtSafe: 0, carrying: false,
       push: { x: 0, z: 0 }, dodge: null, dodgeWait: 0,
@@ -169,7 +221,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function updateHome(dt) {
     stepFade(dt)
     hud.update(dt)
-    if (doorway.angle > 0) w?.built.animateBay(dt)
+    if (doorway.angle > 0) w?.built.animate(dt)
     shakeHandle(dt)
     const aimed = controls.active() && !controls.resting() && doorway.inView(camera) && !busy()
     if (holding && aimed && keys.has('KeyE') && !doorway.open) {
@@ -214,9 +266,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function enterWorld() {
     if (!w.entered) {
       w.entered = true
+      rotation.entered(w.layout.map)
       doorsOpened++
       w.run = createRun(w.level)
-      w.horde = createHorde({ layout: w.layout, rng: w.rng, health: w.run.settings.health, makeBody: createMonsterBody(w.built.scene) })
+      w.horde = createHorde({ layout: w.layout, rng: w.rng, health: w.run.settings.health,
+        makeBody: createMonsterBody(w.built.scene, w.layout.map.skins) })
       w.health = combat.health
       stamina.reset()
       hud.say(w.level ? 'A new world. A little harder this time.' : 'Find the figure. Get back before the door shuts.', 4)
@@ -362,6 +416,13 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // Input while beyond the door. The room's own handlers ignore these keys out here.
   document.addEventListener('keydown', event => {
     keys.add(event.code)
+    if (import.meta.env.DEV && event.code === 'KeyM' && space === 'room' && controls.active() && !event.repeat && !busy()) {
+      if (doorway.open || doorway.angle || w?.entered || holding) return hud.say('Close the door first.')
+      const next = rotation.cycle()
+      hud.say(`Next door · ${next.name}`)
+      if (w && w.layout.map !== next) unload()
+      return
+    }
     if (space !== 'world' || !controls.active() || event.repeat || busy()) return
     if (event.code === 'Space') {
       event.preventDefault()
@@ -452,10 +513,10 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const view = viewNow()
     view.getWorldDirection(toward)
     let distance = rayBoxes(w.layout.boxes, view.position, toward, 60)
-    distance = groundRay(view.position, toward, distance)
+    distance = w.layout.terrain.groundRay(view.position, toward, distance)
     aimPoint.copy(view.position).addScaledVector(toward, distance)
     keyboard.getWorldPosition(from)
-    from.y = Math.max(from.y, elevation(from.x, from.z) + 1.1)
+    from.y = Math.max(from.y, w.layout.terrain.elevation(from.x, from.z) + 1.1)
     // A straight line at the can's speed, lifted to cancel the drop.
     const { speed, gravity } = combat.can
     const time = Math.max(0.05, aimPoint.distanceTo(from) / speed)
@@ -497,7 +558,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       shotDirection.copy(toward).addScaledVector(right, Math.tan(pellet.yaw)).addScaledVector(up, Math.tan(pellet.pitch)).normalize()
       start.copy(view.position).addScaledVector(shotDirection, skip)
       let distance = Math.min(gun.spec.range, rayBoxes(w.layout.boxes, start, shotDirection, gun.spec.range))
-      distance = groundRay(start, shotDirection, distance)
+      distance = w.layout.terrain.groundRay(start, shotDirection, distance)
       const hit = rayMonsters(w.horde.list, start, shotDirection, distance)
       if (hit) {
         distance = hit.distance
@@ -598,7 +659,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     boomDirection.divideScalar(length)
     const hit = boomBlock(boomDirection, length + spec.margin)
     if (hit < length + spec.margin) desired.copy(pivot).addScaledVector(boomDirection, Math.max(0.3, hit - spec.margin))
-    desired.y = Math.max(desired.y, elevation(desired.x, desired.z) + 0.35)
+    desired.y = Math.max(desired.y, w.layout.terrain.elevation(desired.x, desired.z) + 0.35)
     if (w.boomReady) w.boom.lerp(desired, 1 - Math.exp(-spec.ease * dt))
     else w.boom.copy(desired)
     // Never let the smoothing drag the lens behind cover.
@@ -618,8 +679,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     view.updateMatrixWorld()
     projection.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse)
     frustum.setFromProjectionMatrix(projection)
-    const inView = (x, y, z) => frustum.containsPoint(probe.set(x, elevation(x, z) + y, z))
-    const opaque = w.layout.boxes.filter(box => box.kind !== 'pane')
+    const inView = (x, y, z) => frustum.containsPoint(probe.set(x, w.layout.terrain.elevation(x, z) + y, z))
+    const opaque = w.layout.boxes.filter(w.layout.opaque)
     const hidden = hiddenFrom(camera.position, opaque, inView, sightHeight)
     return (x, z, height) => !hidden(x, z, height)
   }
@@ -701,11 +762,12 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
   function update(dt) {
     stepFade(dt)
-    // Blackout can finish here and unload the bay during this frame.
+    // Blackout can finish here and unload the world during this frame.
     if (space === 'room') return drawHome()
     hud.update(dt)
     doorway.update(dt)
     const { layout, built, run, horde } = w
+    const { elevation, limit, speedAt } = layout.terrain
     if (!busy() && dt > 0) {
       w.hurtSafe -= dt
       w.swingWait -= dt
@@ -771,7 +833,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       // The clock, the monsters and the door.
       for (const event of run.update(dt, horde.list.length)) {
         if (event === 'hunt') {
-          sounds.warn()
+          built.turn(w.sounds)
           hud.say('Monsters! Run back to the door!', 3.5)
         }
         if (event === 'spawn') horde.spawn(camera.position, visibleFrom(viewNow()))
@@ -898,10 +960,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     drawDoorway(camera)
   }
 
-  // Shaders for the room seen from outside it, cut at the doorway.
-  renderer.clippingPlanes = [roomCut]
-  renderer.compileAsync(roomScene, camera).catch(() => {})
-  renderer.clippingPlanes = []
+  // Both sides of the portal can be the active third-person view.
+  compileViews(roomScene, roomCut)
   prepare()
 
   return {
@@ -910,7 +970,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     useDoor, updateHome, update, drawDoorway,
     // For automated checks.
     get state() {
-      const base = { space, doorsOpened, shelf: shelf.count, ready: Boolean(w), coins: save.coins, carried: purse.carried }
+      const base = { space, map: w?.layout.map.id, doorsOpened, shelf: shelf.count, ready: Boolean(w), coins: save.coins, carried: purse.carried }
       if (!w?.run) return base
       return {
         ...base, phase: w.run.phase, time: w.run.time, doorLeft: w.run.doorLeft, monsters: w.horde.list.length,

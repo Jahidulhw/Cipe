@@ -313,6 +313,25 @@ export const bay = {
   skyline: { x: -8, z: -145, height: 82, radius: 10, towers: 52 },
 }
 
+// The street gate opens onto the courts. The running lanes and infield
+// share one footprint, reserved for walking all the way across.
+export const yard = {
+  name: 'Schoolyard', size: 80, cell: 0.8,
+  entrance: { x: -1.5, z: 35, yaw: 0 },
+  west: -29, east: 23, north: -34, south: 37,
+  fence: 32, gateWidth: 4.6,
+  track: { x: -14.5, z: 8, w: 20, d: 36, radius: 4.8, lane: 0.86, lanes: 3 },
+  court: { x: 4, z: 14, w: 14, d: 26, half: 11, gap: 3 },
+  wall: { x: -17, z: -26.5, w: 16, d: 0.46, h: 5.2 },
+  plaza: { x: 12, z: -22, radius: 7.7 },
+  lamps: [[-26,28], [-26,-12], [-4,-15], [14,26], [14,0], [2,-27]],
+  trees: [[18,20,1.02], [18,11,0.93], [18,2,1.08], [18,-7,0.88], [-26,-23,1.1], [-22,30,0.97], [15,30,1.06]],
+  benches: [[17,16], [17,6], [17,-3], [17,-11]],
+  sun: [-0.91, 0.94, 0.46], artSeed: 7629,
+  paintSize: 4096, shadowSize: 4096, duskSeconds: 3.4,
+  low: { pixelRatio: 1, paintSize: 2048, shadowSize: 2048 },
+}
+
 export const stamina = {
   max: 100,
   regen: 28, // per second, after the delay

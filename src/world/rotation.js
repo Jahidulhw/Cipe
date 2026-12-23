@@ -5,11 +5,22 @@ export function createRotation(maps, random = Math.random) {
   if (!ready.length) throw new Error('At least one playable world is required')
   if (new Set(maps.map(map => map.id)).size !== maps.length) throw new Error('Duplicate world ID')
   let last = null
+  let pending = null
   return {
     next() {
+      if (pending) return pending
       const choices = ready.length === 1 ? ready : ready.filter(map => map.id !== last)
-      return choices.length === 1 ? choices[0] : choices[Math.floor(random() * choices.length)]
+      pending = choices.length === 1 ? choices[0] : choices[Math.floor(random() * choices.length)]
+      return pending
     },
-    entered(map) { last = map.id },
+    entered(map) {
+      last = map.id
+      pending = null
+    },
+    // A deliberate developer selection can repeat the previous destination.
+    cycle() {
+      pending = ready[(ready.indexOf(this.next()) + 1) % ready.length]
+      return pending
+    },
   }
 }
