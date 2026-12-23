@@ -170,7 +170,7 @@ export function silverHelmet(tower) {
 }
 
 export function heartBot(row) {
-  const bot = stand(row, 0.014, 0, 0.084, 0.096, -0.163)
+  const bot = stand(row, 0.036, 0, 0.084, 0.087, -0.163)
   bead(bot, '#cb1d32', 0, 0.481, 0, 0.79, 0.94, 0.725, 24)
   for (const s of sides) {
     bead(bot, porcelain, s * 0.123, 0.733, 0.276, 0.258, 0.245, 0.113, 16)
@@ -187,7 +187,8 @@ export function heartBot(row) {
 // Studded model of two little stone islands, with a timber footbridge and tree.
 export function diorama(row) {
   const toy = group(row, 0.231, 0, 0.1)
-  toy.scale.y = 0.774
+  toy.scale.y = 0.703
+  toy.rotation.y = -0.074
   const stone = ['#706e67', '#a6a59e', '#c3bfb1', '#585954']
   const green = '#486237'
   function brick(x, y, z, w, h, d, color) {
@@ -218,8 +219,13 @@ export function diorama(row) {
   }
   for (let i = -2; i <= 2; i++) brick(i * 0.012, 0.057, 0.016, 0.012, 0.006, 0.026, '#956039')
   brick(0.048, 0.077, 0, 0.015, 0.032, 0.014, '#644831')
-  brick(0.048, 0.094, 0, 0.046, 0.013, 0.037, '#376138')
+  brick(0.048, 0.092, 0, 0.026, 0.016, 0.032, '#583a29')
   brick(0.043, 0.104, 0, 0.029, 0.008, 0.032, '#547c42')
+  for (let i = -1; i <= 1; i++) {
+    brick(0.048 + i * 0.014, 0.075, 0.016, 0.013, 0.019, 0.012, '#775139')
+    stud(0.048 + i * 0.014, 0.086, 0.016, '#96744b')
+    brick(-0.012 + i * 0.013, 0.073, 0, 0.012, 0.018, 0.019, '#4b6538')
+  }
   brick(-0.049, 0.077, 0.008, 0.016, 0.026, 0.017, '#3491aa')
   brick(-0.049, 0.1, 0.008, 0.022, 0.02, 0.02, '#966446')
   brick(-0.05, 0.104, 0.008, 0.023, 0.012, 0.022, '#4f382c')

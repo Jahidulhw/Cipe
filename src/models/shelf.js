@@ -95,14 +95,15 @@ function casework(unit, layout) {
 }
 
 function truck(row) {
-  const toy = group(row, -0.201, 0, 0.061)
-  toy.scale.set(0.986, 0.794, 0.95)
+  const toy = group(row, -0.181, 0, 0.061)
+  toy.scale.set(0.946, 0.833, 0.95)
   const window = paint('#14202c', { metalness: 0.23, roughness: 0.154 })
   const trim = paint('#26232a', { metalness: 0.26, roughness: 0.27 })
   block(toy, coal, 0, 0.034, 0, 0.337, 0.027, 0.103, 0.004)
   block(toy, red, -0.09, 0.064, 0, 0.16, 0.045, 0.102, 0.006)
   block(toy, red, 0.079, 0.079, 0, 0.168, 0.074, 0.103, 0.004)
-  block(toy, chrome, -0.164, 0.029, 0, 0.02, 0.015, 0.114, 0.002)
+  block(toy, brass, -0.186, 0.012, 0, 0.046, 0.013, 0.124, 0.002).rotation.z = 0.128
+  block(toy, black, -0.164, 0.026, 0, 0.021, 0.019, 0.114, 0.002)
   block(toy, window, -0.071, 0.104, 0, 0.105, 0.052, 0.099, 0.005)
   block(toy, red, -0.069, 0.132, 0, 0.122, 0.012, 0.11, 0.003)
   for (const s of [-1, 1]) {
@@ -111,11 +112,11 @@ function truck(row) {
       wheel.rotation.x = (s * Math.PI) / 2
       for (const [m, r, y, h] of [
         [black, 0.036, 0, 0.031],
-        [brass, 0.023, 0.016, 0.005],
-        [gold, 0.014, 0.02, 0.006],
-        [chrome, 0.006, 0.024, 0.003],
+        [trim, 0.026, 0.016, 0.005],
+        [brass, 0.0155, 0.02, 0.008],
+        [gold, 0.012, 0.024, 0.002],
       ]) {
-        cylinder(wheel, m, 0, y, 0, r, h, r, 16)
+        cylinder(wheel, m, 0, y, 0, r, h, r, 32)
       }
       for (let i = 0; i < 12; i++) {
         const a = (i * Math.PI) / 6
@@ -130,28 +131,32 @@ function truck(row) {
     block(toy, chrome, -0.047, 0.043, s * 0.06, 0.042, 0.009, 0.016, 0.002)
     for (const x of [-0.114, 0.024, 0.121]) {
       block(toy, red, x, 0.076, s * 0.055, 0.074, 0.009, 0.021, 0.002)
-      for (let j = 0; j < 5; j++) {
-        const a = j * Math.PI * 0.4
-        cylinder(
-          toy,
-          chrome,
-          x + 0.018 * Math.cos(a),
-          0.036 + 0.018 * Math.sin(a),
-          s * 0.069,
-          0.0025,
-          0.004,
-          0.0025,
-          7,
-        ).rotation.x = Math.PI / 2
-      }
     }
+    // The gold exhaust bends back over the front wheel.
+    wire(
+      toy,
+      brass,
+      0.005,
+      [
+        [-0.143, 0.076, 0.061 * s],
+        [-0.045, 0.076, 0.061 * s],
+        [-0.031, 0.081, 0.061 * s],
+        [-0.031, 0.154, 0.061 * s],
+        [-0.035, 0.171, 0.061 * s],
+      ],
+      22,
+      8,
+    )
+    block(toy, trim, -0.041, 0.037, s * 0.061, 0.046, 0.023, 0.01, 0.002)
+    for (let i = 0; i < 4; i++) block(toy, brass, -0.041, 0.029 + i * 0.005, s * 0.067, 0.021, 0.002, 0.002)
     block(toy, chrome, -0.038, 0.076, s * 0.055, 0.018, 0.005, 0.006)
-    cylinder(toy, gold, -0.019, 0.113, s * 0.059, 0.006, 0.099, 0.006, 10)
+
     cylinder(toy, red, -0.083, 0.144, s * 0.037, 0.012, 0.015, 0.01, 12)
     for (let j = 0; j < 2; j++) {
       const x = 0.029 + j * 0.084
       block(toy, window, x, 0.092, s * 0.052, 0.073, 0.043, 0.003)
-      for (let k = 0; k < 3; k++) block(toy, trim, x, 0.081 + k * 0.014, s * 0.055, 0.067, 0.013, 0.003, 0.001)
+      for (let k = 0; k < 3; k++)
+        block(toy, j === 0 && k === 0 ? red : window, x, 0.081 + k * 0.014, s * 0.055, 0.067, 0.013, 0.003, 0.001)
       for (const side of [-1, 1]) {
         block(toy, gold, x + side * 0.03, 0.069, s * 0.06, 0.009, 0.006, 0.005)
         block(toy, black, x + side * 0.039, 0.093, s * 0.055, 0.005, 0.051, 0.005)
@@ -167,32 +172,36 @@ function truck(row) {
     for (const x of [-0.114, 0.024, 0.121])
       for (let i = 0; i < 4; i++) {
         const a = (i * Math.PI) / 2
-        block(
+        cylinder(
           toy,
-          gold,
-          x + 0.029 * Math.cos(a),
-          0.036 + 0.029 * Math.sin(a),
+          brass,
+          x + 0.026 * Math.cos(a),
+          0.036 + 0.026 * Math.sin(a),
           0.066 * s,
-          0.003,
-          0.016,
-          0.003,
-        ).rotation.z = a
+          0.009,
+          0.004,
+          0.009,
+          3,
+        ).rotation.set(Math.PI / 2, a, 0)
       }
+    for (let i = 0; i < 5; i++)
+      block(toy, brass, 0.013 + i * 0.009, 0.072, s * 0.06, 0.004, 0.009, 0.002).rotation.z = -0.63
   }
-  for (let i = 0; i < 10; i++) block(toy, black, -0.06 + i * 0.024, 0.142, 0, 0.005, 0.007, 0.038)
+  for (let j = 0; j < 2; j++)
+    for (let i = 0; i < 10; i++) block(toy, black, -0.061 + i * 0.024, 0.143 + j * 0.008, 0, 0.005, 0.007, 0.038)
   contact(toy, 0, 0.001, 0, 0.26, 0.093)
 }
 
 function middleRow(row) {
   // Two tiers, with the truck parked across the feet of the rear dolls.
-  block(row, coal, -0.116, 0.037, -0.061, 0.502, 0.074, 0.115, 0.003)
-  const riser = group(row, 0, 0.074, -0.057)
-  plushDoll(riser, -0.317, 0.003, 0.151, 'mint', 0.143, 0.017)
-  plushDoll(riser, -0.21, 0, 0.188, 'midnight', 0.043, -0.06)
-  plushDoll(riser, -0.087, 0, 0.19, 'violet', -0.158, -0.126)
-  plushDoll(riser, 0.031, 0.01, 0.165, 'plum', 0.18, -0.305)
-  plushDoll(row, 0.139, 0.015, 0.209, 'moss', 0.16, 0.054)
-  plushDoll(row, 0.286, -0.007, 0.211, 'sky', -0.11, -0.033)
+  block(row, coal, -0.139, 0.0425, -0.061, 0.445, 0.085, 0.115, 0.003)
+  const riser = group(row, 0, 0.085, -0.054)
+  plushDoll(riser, -0.299, 0.011, 0.167, 'mint', 0.143, 0.017)
+  plushDoll(riser, -0.205, 0, 0.192, 'midnight', 0.043, -0.06)
+  plushDoll(riser, -0.088, 0, 0.187, 'violet', -0.158, -0.126)
+  plushDoll(riser, 0.023, 0.026, 0.161, 'plum', 0.18, -0.305)
+  plushDoll(row, 0.134, 0.015, 0.18, 'moss', 0.16, 0.054)
+  plushDoll(row, 0.271, -0.007, 0.194, 'sky', -0.11, -0.033)
   truck(row)
   heartBot(row)
   diorama(row)

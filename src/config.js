@@ -106,6 +106,7 @@ export const furniture = {
   // The footboard is low on the open side and curves up towards the wall.
   bed: {
     x: -wallX + 1, z: -wallZ + bedWidth / 2, w: 2, d: bedWidth, h: 0.68,
+    bodyPillow: { x: 0.034, z: 0.209, length: 1.51, width: 0.487, roll: 0.39 },
     headHeight: 1.0, footLow: 0.98, footHigh: 1.15, yaw: Math.PI,
   },
   // From the door trim to the -Z corner.

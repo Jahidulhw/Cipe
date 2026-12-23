@@ -14,8 +14,8 @@ const styles = {
   midnight: ['#1b1b22', '#1b1922', '#191621', '#ffe7db'],
   violet: ['#8c71b2', '#bedae8', '#76659a', '#ffe6d9'],
   plum: ['#604882', '#eab1b4', '#7967a7', '#ffead7'],
-  moss: ['#163358', '#38896d', '#7ca64f', '#ffddb4'],
-  sky: ['#9cd6ef', '#333137', '#9c5279', '#ffe2d3'],
+  moss: ['#15274b', '#2c6e56', '#7ca64f', '#ffddb4'],
+  sky: ['#a9d7ef', '#232026', '#b65260', '#ffe2d3'],
 }
 const names = Object.keys(styles)
 
@@ -66,13 +66,19 @@ const portraits = paint('#fff', {
           ellipse(milk, 53, 4, 18, 9)
           arc('#603e38', 5, 30, -3, 51, 0, 77, -8)
           arc('#8b5e42', 3, 29, -17, 55, -15, 68, -29)
-        } else if (['midnight', 'mint', 'violet', 'plum'].includes(id)) {
-          ellipse(id === 'midnight' ? black : hair, 51, 13, 23, 26)
+        } else if (id === 'mint' || id === 'violet' || id === 'plum') {
+          ellipse(hair, 52, 12, 24, 26)
+          ellipse(iris, 52, 14, 22, 24)
+          ellipse('#f9f3ff9e', 48, 7, 5, 6)
+          ellipse('#fff4e19e', 56, 27, 3, 4)
+          arc(hair, 3, 25, 2, 48, -23, 75, -1)
+          arc(hair, 3, 32, -19, 54, -32, 72, -20)
+          if (id === 'plum')
+            for (let i = 0; i < 3; i++) arc('#b37379', 2, 47 + i * 8, 42, 43 + i * 8, 46, 42 + i * 8, 51)
+        } else if (id === 'midnight') {
+          ellipse(black, 51, 13, 23, 26)
           ellipse(iris, 51, 15, 20, 22)
-          if (id !== 'midnight') {
-            ellipse('#fff6', 44, 2, 6, 8)
-            ellipse(milk, 52, 26, 3, 4)
-          } else arc(black, 4, 27, -3, 53, -12, 77, -2)
+          arc(black, 4, 27, -3, 53, -12, 77, -2)
         } else {
           ellipse(milk, 51, 12, 25, 28)
           ellipse(black, 48, 13, 20, 26)
@@ -87,10 +93,13 @@ const portraits = paint('#fff', {
         }
         ctx.restore()
       }
-      if (['moss', 'plum', 'mint'].includes(id)) {
+      if (id === 'plum' || id === 'mint') {
+        ellipse('#594154', 0, 40, 22, 12)
+        ellipse('#fff4e1', 0, 40, 18, 9)
+        if (id === 'plum') for (const x of [-7, 6]) arc('#766278', 2, x, 32, x + 2, 41, x, 48)
+      } else if (id === 'moss') {
         ellipse('#783e44', 0, 40, 18, 13)
         ellipse('#f69a93', 0, 45, 13, 6)
-        if (id !== 'moss') ellipse('#fff4e1', 0, 36, 14, 5)
       } else if (id === 'midnight') ellipse('#55313d', 0, 39, 4, 5)
       else if (id === 'flax') {
         for (const s of sides) arc('#753f36', 2, 0, 41, 7 * s, 48, 14 * s, 39)
@@ -151,9 +160,13 @@ function plushHead(root, id) {
   const fringe = (t, v) => {
     const wave = Math.abs(Math.sin((t - part) * Math.PI * (id === 'maple' ? 1.24 : 2.34)))
     const y =
-      id === 'maple'
-        ? 0.319 - 0.296 * Math.exp(-((t - 0.185) ** 2) / 0.061) - 0.296 * t * t
-        : 0.247 - 0.162 * wave ** 3 - 0.16 * t * t + 0.056 * Math.sin(t * 6 + index)
+      id === 'sky'
+        ? 0.204 - 0.102 * Math.cos(5 * t - 1) - 0.12 * t * t - 0.065 * Math.sin(10 * t + 2)
+        : ['midnight', 'mint', 'violet', 'plum'].includes(id)
+          ? 0.254 - 0.13 * t * t - 0.164 * Math.abs(Math.sin(t * 6.62 + index * 0.713)) ** 5
+          : id === 'maple'
+            ? 0.319 - 0.296 * Math.exp(-((t - 0.185) ** 2) / 0.061) - 0.296 * t * t
+            : 0.247 - 0.162 * wave ** 3 - 0.16 * t * t + 0.056 * Math.sin(t * 6 + index)
     const angle = Math.asin(y / 0.549) * (1 - v) + (v * Math.PI) / 2
     const a = t * 1.48 + (1 - t * t) * (0.3 * part - 0.24 * Math.sin(4 * v + index))
     const r = (0.523 + 0.01 * Math.sin(13 * t) * (1 - v)) * Math.cos(angle)
@@ -161,7 +174,25 @@ function plushHead(root, id) {
   }
   sheet(root, mat(hair), 48, 9, (u, v) => fringe(2 * u - 1, v))
   const hem = Array.from({ length: 49 }, (_, i) => fringe(i / 24 - 1, 0))
-  wire(root, hair, 0.018, hem, 52, 6)
+  wire(root, hair, ['sky', 'midnight', 'mint', 'plum', 'violet', 'moss'].includes(id) ? 0.009 : 0.018, hem, 52, 6)
+  if (id === 'sky' || id === 'moss') {
+    for (const s of sides)
+      for (let j = 0; j < 2; j++) {
+        const tuft = group(root, 0, -0.163 * j, 0.032)
+        sculpt(
+          tuft,
+          hair,
+          [
+            [-0.297, 0, 0, s * 0.201, 0.334],
+            [-0.228, 0.098, 0.066, s * 0.327, 0.256],
+            [-0.103, 0.13, 0.118, s * 0.401, 0.179],
+            [0.055, 0.106, 0.132, s * 0.432, 0.095],
+            [0.204, 0, 0, s * 0.39, 0.086],
+          ],
+          14,
+        )
+      }
+  }
   for (const s of sides) {
     const path = Array.from({ length: 11 }, (_, j) => fringe(s * 0.63, j / 10))
     wire(root, hair, 0.007, path, 11, 4)
@@ -375,6 +406,26 @@ export function plushDoll(parent, x, z, h, id, yaw = 0, tilt = 0) {
     bead(toy, ruby, 0, 0.315, 0.206, 0.05, 0.069, 0.035)
   }
   if (id === 'violet') bow(head, 0.337, 0.407, 0.167, 0.199, '#e5a7bb').rotation.z = -0.48
+  if (id === 'sky') {
+    for (const s of sides) bead(toy, milk, s * 0.047, 0.347, 0.154, 0.102, 0.099, 0.029, 14).rotation.z = s * 0.68
+    bead(toy, '#a6694e', 0, 0.313, 0.176, 0.04, 0.035, 0.02)
+  }
+  if (id === 'plum') {
+    const flag = group(toy, -0.209, 0.236, 0.253)
+    flag.rotation.z = -0.047
+    cylinder(flag, '#846546', 0, 0.002, 0, 0.011, 0.402, 0.011, 8)
+    for (let j = 0; j < 3; j++)
+      for (let i = 0; i < 3; i++) {
+        const color = ['#e59a89', '#ead89d', '#a6d2a0', '#73bcc7', '#c39ec9', '#f2d4d2'][(j * 3 + i) % 6]
+        sheet(flag, mat(color), 4, 2, (u, v) => [
+          0.074 * (i + u),
+          0.18 - 0.064 * (j + 1 - v),
+          0.017 * Math.sin(1.76 * (i + u)),
+        ])
+      }
+    bead(flag, milk, 0.045, 0.205, 0, 0.103, 0.081, 0.057)
+    for (const x of [0.026, 0.067]) bead(flag, black, x, 0.21, 0.026, 0.011, 0.02, 0.012, 8)
+  }
   if (id === 'plum') {
     for (const [i, color] of ['#81b0bc', '#d2b5d3', '#ecd693'].entries()) {
       cylinder(toy, color, 0, 0.176 + i * 0.058, 0, 0.217 - i * 0.007, 0.058, 0.212 - i * 0.01, 20)
@@ -398,6 +449,9 @@ export function plushDoll(parent, x, z, h, id, yaw = 0, tilt = 0) {
   }
   if (id === 'flax') bow(toy, 0, 0.3, 0.18, 0.2, '#92d6be')
   if (id === 'mint') {
+    for (const [j, c] of ['#ffe356', '#e791a1', '#86a1d4'].entries()) {
+      bead(head, c, -0.287 + j * 0.233, 0.52, 0.134, 0.27, 0.128, 0.31, 12).rotation.z = 0.51 - j * 0.47
+    }
     cylinder(head, '#94b036', 0, 0.48, 0, 0.276, 0.116, 0.222, 18)
     bow(head, 0.161, 0.522, 0.121, 0.244, '#ecbe50')
   }

@@ -22,10 +22,10 @@ const wardrobe = {
   snow: ['#93aedd', '#b42135', '#b42135', 4],
   pine: ['#257371', '#a52236', '#ad263b', 1],
   pilot: ['#6788b2', '#507eb3', navy, 5],
-  dancer: ['#ccbfc7', '#b39ccb', '#b39ccb', 4],
+  dancer: ['#e8ded8', '#a59dd1', '#a59dd1', 4],
   fairy: ['#7588ab', '#8cc6d6', '#97cada', 3],
   dusk: ['#44303d', '#ead3cb', '#ead3cb', 0],
-  raven: ['#1a1821', ink, ink, 4],
+  raven: ['#5b84aa', '#17151c', '#16151a', 4],
 }
 
 // Tapered cast parts with several radii along the bone, including the calf
@@ -45,7 +45,7 @@ function tapered(parent, color, a, b, profile) {
 }
 
 function legs(root, id, s, coat) {
-  const raised = (id === 'pilot' && s < 0) || (id === 'snow' && s > 0) || (id === 'pine' && s < 0)
+  const raised = (id === 'pilot' && s < 0) || (id === 'snow' && s > 0) || (['pine', 'raven'].includes(id) && s < 0)
   const crossed = ['blossom', 'frost', 'courier'].includes(id)
   const stocking = ['courier', 'blossom', 'frost', 'snow', 'pine', 'fairy'].includes(id)
   const sock = id === 'raven' ? ink : stocking ? white : skin
@@ -55,17 +55,24 @@ function legs(root, id, s, coat) {
     knee[0] = id === 'pilot' ? -0.013 : -0.026
     knee[1] = 0.316
     knee[2] = 0.087
-    ankle.splice(0, 3, id === 'pilot' ? -0.178 : 0.167, 0.184, -0.077)
+    ankle.splice(0, 3, id === 'pilot' || id === 'raven' ? -0.178 : 0.167, 0.184, -0.077)
   } else if (id === 'snow') {
     knee[0] = -0.102
     ankle[0] = 0.012
+  } else if (id === 'dancer') {
+    knee[0] -= 0.033
+    ankle[0] -= s < 0 ? 0.097 : 0.052
+  } else if (crossed && id !== 'courier') {
+    knee[0] -= 0.017
+    ankle[0] = 0.016 + 0.023 * s
+    ankle[2] = 0.023 * s
   } else if (id === 'courier') {
     knee[0] -= 0.044
     ankle[0] += 0.019
   }
   const thigh = [s * 0.044, 0.514, 0]
   const top = thigh.map((v, i) => v * 0.41 + knee[i] * 0.59)
-  tapered(root, skin, thigh, top, [
+  tapered(root, id === 'raven' ? ink : skin, thigh, top, [
     [0, 0.046],
     [0.25, 0.051],
     [1, 0.039],
@@ -93,9 +100,25 @@ function legs(root, id, s, coat) {
     [1, 0.018],
   ])
   const shoe = group(root, ...ankle)
+  if (['blossom', 'frost'].includes(id)) {
+    bead(shoe, white, 0, 0.003, 0.03, 0.051, 0.028, 0.059, 12)
+    wire(
+      shoe,
+      ink,
+      0.005,
+      [
+        [-0.028, -0.01, 0.033],
+        [0, 0.017, 0.033],
+        [0.028, -0.01, 0.033],
+      ],
+      9,
+      5,
+    )
+  }
   shoe.rotation.y = s * 0.18
   shoe.rotation.x = raised ? 0.57 : 0.02
-  const color = id === 'sailor' ? wine : stocking && !['blossom', 'frost'].includes(id) ? coat : ink
+  const color =
+    id === 'dancer' ? skin : id === 'sailor' ? wine : stocking && !['blossom', 'frost'].includes(id) ? coat : ink
   bead(shoe, color, 0, -0.014, 0.02, 0.057, 0.054, 0.117, 12)
   bead(shoe, color, 0, -0.025, 0.055, 0.062, 0.031, 0.069, 10)
   if (id === 'snow' || id === 'pine' || id === 'pilot') {
@@ -193,16 +216,12 @@ function arms(body, id, s, coat, maid) {
   } else if (id === 'courier' && s < 0) {
     elbow = [-0.132, 0.089, 0.054]
     hand = [-0.173, 0.203, 0.101]
-  } else if (id === 'pilot') {
+  } else if (id === 'pilot' && s < 0) {
     elbow = [s * 0.164, 0.133, -0.036]
-    hand = s < 0 ? [-0.264, 0.05, 0.077] : [0.16, 0.294, 0.047]
-  } else if (id === 'fairy' || id === 'dusk') {
+    hand = [-0.264, 0.05, 0.077]
+  } else if ((id === 'fairy' && s < 0) || id === 'dusk') {
     elbow = [s * 0.137, 0.114, 0.034]
     hand = id === 'fairy' ? [s * 0.05, 0.234, 0.112] : [s * 0.239, 0.129, 0.114]
-  } else if (id === 'raven' || id === 'dancer') {
-    hand = [s * 0.154, -0.039, 0.052]
-  } else if (maid) {
-    hand = [s * 0.209, 0.014, 0.08]
   }
   if (id === 'snow' && s === -1) {
     elbow = [-0.118, 0.09, 0.055]
@@ -215,6 +234,30 @@ function arms(body, id, s, coat, maid) {
   if (id === 'pine' && s === -1) {
     elbow = [-0.132, 0.135, 0.08]
     hand = [-0.156, 0.228, 0.137]
+  }
+  if (id === 'pilot' && s > 0) {
+    elbow = [0.179, 0.274, 0.008]
+    hand = [0.071, 0.396, 0.096]
+  }
+  if (id === 'fairy' && s > 0) {
+    elbow = [0.116, 0.078, 0.025]
+    hand = [0.131, -0.069, 0.036]
+  }
+  if (id === 'dancer') {
+    elbow = [s * 0.12 - 0.016, 0.035, 0.022]
+    hand = [s * 0.113 - 0.051, -0.119, 0.054]
+  }
+  if (id === 'raven' && s < 0) {
+    elbow = [-0.169, 0.152, 0.061]
+    hand = [-0.23, 0.266, 0.108]
+  }
+  if (id === 'snow' && s > 0) {
+    elbow = [0.135, 0.096, 0.037]
+    hand = [0.082, 0.044, 0.106]
+  }
+  if (maid) {
+    elbow = [s * 0.136, 0.062, 0.026]
+    hand = [s * 0.169, -0.039, 0.141]
   }
   const sleeve = ['pilot', 'courier', 'raven'].includes(id) || maid
   bead(body, sleeve ? coat : skin, ...shoulder, 0.064, 0.067, 0.059)
@@ -241,7 +284,18 @@ function arms(body, id, s, coat, maid) {
     if (id === 'courier') bead(body, gilt, ...edge, 0.041, 0.038, 0.059)
   }
   const fingers = hand.map((v, i) => v + 0.14 * (v - elbow[i]))
-  bead(body, skin, ...fingers, 0.04, 0.06, 0.04)
+  bead(body, skin, ...fingers, 0.036, 0.045, 0.028)
+  if (!['sailor', 'courier'].includes(id))
+    for (let j = -1; j <= 1; j++) {
+      const tip = fingers.map((v, i) => v + 0.204 * (v - elbow[i]))
+      tip[0] += j * 0.012
+      tip[1] += Math.abs(j) * 0.004
+      limb(body, skin, fingers, tip, 0.008, 0.005)
+    }
+  if (id === 'dusk' && s > 0) {
+    bead(body, '#ffcc16', fingers[0], fingers[1] + 0.025, fingers[2], 0.064, 0.04, 0.045)
+    bead(body, '#ffdd21', fingers[0] + 0.016, fingers[1] + 0.046, fingers[2], 0.037, 0.037, 0.036)
+  }
   limb(body, skin, hand, fingers, 0.018, 0.018)
   bead(body, skin, hand[0] - s * 0.016, hand[1] + 0.009, hand[2] + 0.007, 0.018, 0.028, 0.015, 7)
 }
@@ -255,6 +309,26 @@ function outfit(body, head, id, hair, coat, maid, festive) {
     const side = id === 'frost' ? 1 : -1
     bow(head, side * 0.405, 0.196, 0.246, 0.264, '#60466d').rotation.z = -side * 0.73
     bead(head, hair, side * 0.188, 0.106, 0.351, 0.44, 0.684, 0.204, 14).rotation.z = -side * 0.407
+    for (let j = 0; j < 4; j++) {
+      const y = 0.053 + j * 0.024
+      for (const s of sides) limb(body, ink, [s * 0.025, y, 0.092], [-s * 0.025, y + 0.021, 0.092], 0.0028, 0.0028)
+    }
+    for (const s of sides) {
+      wire(
+        body,
+        gilt,
+        0.004,
+        [
+          [s * 0.169, -0.039, 0.143],
+          [s * 0.196, -0.01, 0.154],
+          [s * 0.172, -0.012, 0.166],
+          [s * 0.14, -0.051, 0.153],
+        ],
+        12,
+        5,
+      )
+      bead(head, '#a56998', side * 0.34, 0.152 + s * 0.072, 0.421, 0.063, 0.066, 0.043)
+    }
     bow(body, 0, 0.209, 0.073, 0.065, ink)
     return
   }
@@ -390,19 +464,48 @@ function outfit(body, head, id, hair, coat, maid, festive) {
     cylinder(body, navy, 0, 0.047, 0, 0.079, 0.031, 0.073)
   }
   if (id === 'fairy') {
+    bead(head, '#ffe78b', 0, 0.312, -0.087, 1.096, 0.144, 0.871, 20)
     for (const s of sides) {
-      bead(body, '#d7c5b5', s * 0.141, 0.176, -0.065, 0.158, 0.298, 0.031).rotation.z = -s * 0.51
+      wire(
+        head,
+        '#ffedb0',
+        0.025,
+        [
+          [s * 0.45, 0.31, 0],
+          [s * 0.693, -0.304, -0.328],
+          [s * 0.55, -1.21, -0.278],
+        ],
+        16,
+        6,
+      )
       bow(head, s * 0.314, 0.406, 0.193, 0.256, gilt)
     }
   }
-  if (id === 'dusk' || id === 'raven') {
+  if (id === 'raven') {
+    for (const s of sides)
+      wire(
+        body,
+        ink,
+        0.013,
+        [
+          [s * 0.053, 0.065, -0.026],
+          [s * 0.126, 0.024, -0.048],
+          [s * 0.174, -0.071, -0.079],
+          [s * 0.183, -0.129, -0.067],
+        ],
+        14,
+        5,
+      )
+    bow(body, 0, 0.18, 0.084, 0.109, ink)
+  }
+  if (id === 'dusk') {
     for (const s of sides)
       sculpt(head, ink, [
         [0.316, 0.118, 0.1, 0.261 * s],
         [0.551, 0.081, 0.065, 0.401 * s],
         [0.811, 0, 0, 0.339 * s],
       ])
-    bow(body, 0, 0.18, 0.084, 0.087, id === 'raven' ? wine : gilt)
+    bead(head, white, 0, 0.438, 0, 1.031, 0.185, 0.929, 18)
   }
 }
 
@@ -412,10 +515,30 @@ function model(row, id, x, z, h, yaw, tilt = 0) {
   const festive = id === 'snow' || id === 'pine'
   const toy = stand(row, x, 0, z, h, yaw)
   const base =
-    { sailor: ink, pilot: '#74839b', dancer: '#66adbb', dusk: '#d4aba0', raven: '#dfa132', courier: '#b7b5b5' }[id] ||
+    { sailor: ink, pilot: '#74839b', dancer: '#66adbb', dusk: '#d4aba0', raven: white, courier: '#b7b5b5' }[id] ||
     '#e4e1d9'
-  const radius = id === 'sailor' ? 0.17 : 0.194
-  cylinder(toy, base, 0, 0.012, 0, radius, 0.024, radius - 0.005, 32)
+  const radius = id === 'sailor' ? 0.17 : id === 'pilot' ? 0.236 : 0.194
+  if (maid) {
+    for (let i = 0; i < 6; i++) {
+      const petal = group(toy, 0, 0, 0)
+      petal.rotation.y = (i * Math.PI) / 3
+      block(petal, white, 0, 0.012, 0.101, 0.102, 0.024, 0.201, 0.009)
+    }
+  } else if (id === 'dancer') {
+    block(toy, '#e7ca60', -0.042, 0.012, 0.038, 0.302, 0.024, 0.201, 0.012).rotation.y = -0.13
+    block(toy, base, 0.063, 0.013, -0.069, 0.251, 0.026, 0.112, 0.009).rotation.y = -0.13
+  } else
+    cylinder(
+      toy,
+      id === 'snow' ? acrylic : base,
+      0,
+      0.012,
+      0,
+      radius,
+      0.024,
+      radius - 0.005,
+      40,
+    )
   const body = group(toy, 0, 0.523, 0)
   body.rotation.z = tilt
   sculpt(
@@ -432,10 +555,27 @@ function model(row, id, x, z, h, yaw, tilt = 0) {
     18,
   )
   cylinder(body, skin, 0, 0.246, 0, 0.031, 0.067, 0.029, 12)
-  const head = stand(body, 0, 0.318, 0.007, id === 'courier' ? 0.227 : 0.19, -yaw * 0.37)
+  const head = stand(body, 0, 0.318, 0.007, id === 'courier' ? 0.227 : id === 'sailor' ? 0.19 : 0.158, -yaw * 0.37)
   head.rotation.z = -tilt * 0.65
   head.rotation.x = 0.067
-  hairdo(head, hair, style, id === 'raven')
+  hairdo(head, hair, style, id === 'dancer')
+  if (id === 'dancer') {
+    bow(head, -0.475, 0.163, 0.051, 0.408, navy)
+    for (const s of sides)
+      wire(
+        head,
+        navy,
+        0.021,
+        [
+          [-0.487, 0.16, 0.079],
+          [-0.546, -0.236, 0.043],
+          [-0.54 + s * 0.081, -0.811, 0.023],
+        ],
+        12,
+        5,
+      )
+  }
+  if (id !== 'sailor' && id !== 'courier') head.scale.y *= 1.07
   if (id === 'courier' || id === 'snow') {
     bead(head, hair, -0.151, 0.197, 0.384, 0.386, 0.664, 0.179, 16).rotation.z = -0.44
   }
@@ -454,28 +594,141 @@ function model(row, id, x, z, h, yaw, tilt = 0) {
       ],
       8,
     )
-  skirt(body, id, cloth, maid, festive)
+  if (id === 'pilot') {
+    cylinder(body, navy, 0, 0.046, 0, 0.096, 0.036, 0.088, 20)
+    sculpt(
+      body,
+      ink,
+      [
+        [-0.068, 0.127, 0.112],
+        [-0.025, 0.129, 0.113],
+        [0.012, 0.113, 0.091],
+        [0.054, 0.091, 0.079],
+      ],
+      24,
+    )
+  } else if (id === 'dancer' || id === 'fairy') {
+    sculpt(
+      body,
+      cloth,
+      [
+        [-0.086, 0.128, 0.102],
+        [-0.017, 0.119, 0.094],
+        [0.032, 0.075, 0.067],
+        [0.084, 0.062, 0.052],
+      ],
+      24,
+    )
+    cylinder(body, id === 'fairy' ? gilt : white, 0, 0.135, 0, 0.087, 0.014, 0.089, 20)
+  } else skirt(body, id, cloth, maid, festive)
   for (const s of sides) {
     legs(toy, id, s, coat)
     arms(body, id, s, coat, maid)
   }
   outfit(body, head, id, hair, coat, maid, festive)
+  if (id !== 'sailor' && id !== 'courier') {
+    body.scale.x = 0.89
+    body.scale.z = 0.94
+    body.position.y = 0.533
+  }
   return toy
 }
 
+// The seated display is turned sideways, with one elbow resting on a knee.
+function seatedFigure(row) {
+  const toy = stand(row, -0.297, 0, 0.051, 0.197, -0.87)
+  const steel = paint('#c4beb3', { roughness: 0.27, metalness: 0.57 })
+  cylinder(toy, '#c48843', 0, 0.012, 0.064, 0.233, 0.024, 0.235, 36)
+  block(toy, '#ae6d33', 0, 0.302, 0, 0.238, 0.025, 0.233, 0.01)
+  for (const s of sides) {
+    for (const z of [-0.096, 0.096]) limb(toy, steel, [s * 0.106, 0.024, z], [s * 0.096, 0.301, z], 0.006, 0.007)
+    wire(
+      toy,
+      steel,
+      0.008,
+      [
+        [s * 0.095, 0.29, -0.091],
+        [s * 0.094, 0.479, -0.11],
+        [s * 0.071, 0.533, -0.115],
+        [0, 0.54, -0.115],
+      ],
+      12,
+      6,
+    )
+    const knee = [s * 0.054, 0.356, 0.201],
+      ankle = [s * 0.056, 0.066, 0.237]
+    limb(toy, ink, [s * 0.05, 0.362, 0.004], knee, 0.061, 0.037)
+    bead(toy, ink, ...knee, 0.075, 0.075, 0.075)
+    tapered(toy, ink, knee, ankle, [
+      [0, 0.036],
+      [0.24, 0.039],
+      [0.85, 0.021],
+      [1, 0.02],
+    ])
+    bead(toy, '#5d3725', s * 0.056, 0.056, 0.275, 0.074, 0.063, 0.139, 14)
+  }
+  const torso = group(toy, 0, 0.349, 0)
+  torso.rotation.x = 0.44
+  sculpt(
+    torso,
+    white,
+    [
+      [0, 0.112, 0.081],
+      [0.073, 0.082, 0.063],
+      [0.193, 0.111, 0.075],
+      [0.24, 0.061, 0.049],
+    ],
+    20,
+  )
+  for (let i = 0; i < 3; i++)
+    cylinder(torso, ink, 0, 0.025 + i * 0.033, 0, 0.107 - i * 0.007, 0.014, 0.103 - i * 0.007, 22)
+  const head = stand(torso, 0, 0.321, 0.029, 0.212, 0.167)
+  hairdo(head, '#19161c', 0, true)
+  for (const s of sides) {
+    const shoulder = [s * 0.09, 0.543, 0.088],
+      elbow = [s * 0.097, s === 1 ? 0.404 : 0.422, 0.202]
+    const hand = s === 1 ? [0.062, 0.548, 0.268] : [-0.091, 0.247, 0.329]
+    limb(toy, white, shoulder, elbow, 0.04, 0.026)
+    tapered(toy, skin, elbow, hand, [
+      [0, 0.026],
+      [0.32, 0.023],
+      [1, 0.014],
+    ])
+    bead(toy, skin, ...hand, 0.041, 0.071, 0.045)
+  }
+}
+
 export function lowerRow(row) {
-  // Rear poses are visible through the spaces between the front stands.
-  model(row, 'pine', -0.319, -0.045, 0.246, 0.31, -0.026)
-  model(row, 'dusk', -0.102, -0.053, 0.222, 0.172, 0.14)
-  model(row, 'pilot', 0.055, -0.058, 0.251, -0.29, 0.17)
-  model(row, 'fairy', 0.181, -0.058, 0.246, 0.031, -0.054)
-  model(row, 'raven', 0.282, -0.051, 0.248, -0.277, 0.074)
-  model(row, 'raven', -0.316, 0.063, 0.167, 0.21, -0.17)
-  doll(row, -0.243, 0.038, 0.088, '#bb7236', '#74948d', 3)
-  model(row, 'dancer', -0.171, 0.04, 0.218, 0.087, 0.062)
-  model(row, 'blossom', -0.035, 0.06, 0.217, 0.136, 0.048)
-  model(row, 'frost', 0.102, 0.055, 0.223, -0.153, -0.061)
-  model(row, 'snow', 0.312, 0.034, 0.218, -0.824, 0.087)
+  model(row, 'pine', -0.303, -0.05, 0.237, 0.52, 0.12)
+  model(row, 'dusk', -0.095, -0.059, 0.244, 0.172, 0.14)
+  model(row, 'pilot', 0.046, -0.057, 0.271, -0.29, 0.146)
+  model(row, 'fairy', 0.154, -0.06, 0.264, 0.031, -0.054)
+  model(row, 'raven', 0.267, -0.054, 0.262, -0.378, -0.058)
+  seatedFigure(row)
+  const small = stand(row, -0.234, 0, -0.035, 0.126, 0.26)
+  cylinder(small, navy, 0, 0.044, 0, 0.314, 0.088, 0.332, 28)
+  sculpt(
+    small,
+    '#759aa2',
+    [
+      [0.088, 0.229, 0.153],
+      [0.277, 0.137, 0.105],
+      [0.524, 0.151, 0.091],
+      [0.66, 0.107, 0.077],
+    ],
+    16,
+  )
+  for (let i = 0; i < 3; i++) cylinder(small, navy, 0, 0.307 + i * 0.054, 0, 0.142, 0.021, 0.143, 20)
+  const head = stand(small, 0, 0.756, 0, 0.386)
+  hairdo(head, '#bc7136', 3, false)
+  for (const s of sides) {
+    limb(small, '#579899', [s * 0.117, 0.556, 0], [s * 0.212, 0.385, 0.06], 0.048, 0.03)
+    limb(small, skin, [s * 0.212, 0.385, 0.06], [s * 0.263, 0.514, 0.131], 0.028, 0.019)
+  }
+  model(row, 'dancer', -0.161, 0.048, 0.245, 0.087, 0.082)
+  model(row, 'blossom', -0.033, 0.063, 0.238, 0.136, 0.048)
+  model(row, 'frost', 0.091, 0.058, 0.239, -0.153, -0.061)
+  model(row, 'snow', 0.28, 0.037, 0.239, -0.824, 0.087)
 }
 
 const packageArt = paint('#fff', {
