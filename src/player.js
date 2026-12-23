@@ -1,5 +1,5 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
-import { door, furniture, player, room, sleep, windowCover } from './config.js'
+import { door, furniture, player, room, seat, sleep, windowCover } from './config.js'
 
 const halfWidth = room.width / 2
 const halfDepth = room.depth / 2
@@ -128,6 +128,35 @@ export function bedInView(position, direction) {
     Math.hypot(x - position.x, height - position.y, z - position.z) < sleep.reach
 }
 
+// Whether the view falls on the desk chair within reach.
+const chair = footprint(furniture.chair)
+export function chairInView(position, direction) {
+  let near = 0, far = seat.reach
+  const low = [chair.x - chair.w / 2, 0, chair.z - chair.d / 2]
+  const high = [chair.x + chair.w / 2, furniture.chair.h, chair.z + chair.d / 2]
+  const from = [position.x, position.y, position.z], along = [direction.x, direction.y, direction.z]
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(along[i]) < 1e-9) {
+      if (from[i] < low[i] || from[i] > high[i]) return false
+      continue
+    }
+    const a = (low[i] - from[i]) / along[i], b = (high[i] - from[i]) / along[i]
+    near = Math.max(near, Math.min(a, b))
+    far = Math.min(far, Math.max(a, b))
+  }
+  return near <= far
+}
+
+// Seated in the chair: eyes over the hips at a seated height above the
+// cushion top, facing the point look (the middle of the main monitor).
+export function seatedPose(cushion, look = seat.look) {
+  const { x, z, yaw } = furniture.chair
+  const facing = new Vector3(Math.sin(yaw), 0, Math.cos(yaw))
+  const eye = new Vector3(x, cushion + seat.eye, z).addScaledVector(facing, -seat.back)
+  const to = new Vector3(...look).sub(eye)
+  return { eye, yaw: Math.atan2(-to.x, -to.z), pitch: Math.atan2(to.y, Math.hypot(to.x, to.z)) }
+}
+
 export function walk(position, yaw, right, forward, distance, solids) {
   const length = Math.hypot(right, forward)
   if (!length) return
@@ -212,8 +241,9 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     if (document.hidden && playing) pause()
   })
 
-  // Lying down: where the eyes are, how the head is turned, and the
-  // standing pose to return to. move eases between the two.
+  // Lying down or sitting: where the eyes are, how the head is turned in
+  // bed, and the standing pose to return to. move eases between them.
+  // kind is 'bed' or 'chair'.
   let lying = null
   let move = null
 
@@ -237,7 +267,7 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   function lieDown() {
     if (lying || move) return false
     lying = {
-      eye: eyeInBed(), turn: 0, chin: 0,
+      kind: 'bed', eye: eyeInBed(), turn: 0, chin: 0,
       stand: { position: camera.position.clone(), yaw: camera.rotation.y, pitch: camera.rotation.x },
     }
     keys.clear()
@@ -245,9 +275,25 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     return true
   }
 
+  // look is the point to face, the middle of the main monitor.
+  function sitDown(look) {
+    if (lying || move) return false
+    const { x, z } = furniture.chair
+    const { eye, yaw, pitch } = seatedPose(surfaceAt(x, z), look)
+    lying = {
+      kind: 'chair', eye,
+      stand: { position: camera.position.clone(), yaw: camera.rotation.y, pitch: camera.rotation.x },
+    }
+    keys.clear()
+    ease(eye.clone(), new Quaternion().setFromEuler(new Euler(pitch, yaw, 0, 'YXZ')), () => {
+      camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    })
+    return true
+  }
+
   // Something landed by the head or was taken from under it: rest on what is there now.
   function settleHead() {
-    if (!lying || move) return
+    if (lying?.kind !== 'bed' || move) return
     lying.eye = eyeInBed()
     if (lying.eye.distanceTo(camera.position) > 1e-3) ease(lying.eye.clone(), camera.quaternion.clone(), null)
   }
@@ -265,7 +311,7 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
 
   function look(dx, dy) {
     if (move) return
-    if (lying) {
+    if (lying?.kind === 'bed') {
       lying.turn = MathUtils.clamp(lying.turn + dx * player.sensitivity, -sleep.turn, sleep.turn)
       lying.chin = MathUtils.clamp(lying.chin + dy * player.sensitivity, 0, sleep.chin)
       camera.quaternion.copy(lyingQuaternion(lying.turn, lying.chin))
@@ -314,7 +360,7 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     const turn = player.keyboardLookSpeed * dt / player.sensitivity
     look((keys.has('ArrowRight') - keys.has('ArrowLeft')) * turn,
       (keys.has('ArrowDown') - keys.has('ArrowUp')) * turn)
-    // In bed the body stays put: no walking or crouching until getting up.
+    // In bed or the chair the body stays put: no walking or crouching until getting up.
     if (lying) return
     const crouch = keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
     // Stay low until the player has cleared the overhanging end of the shelves.
@@ -334,9 +380,12 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   }
 
   return {
-    update, active, lieDown, getUp, settleHead, switchMouse, playing: () => playing,
-    lying: () => Boolean(lying || move),
+    update, active, lieDown, sitDown, getUp, settleHead, switchMouse, playing: () => playing,
+    // In bed or the chair, or on the way in or out.
+    resting: () => Boolean(lying || move),
+    seated: () => lying?.kind === 'chair',
     // Whether E on the bed would lie down now.
     canLieDown: () => !lying && !move && bedInView(camera.position, camera.getWorldDirection(new Vector3())),
+    canSit: () => !lying && !move && chairInView(camera.position, camera.getWorldDirection(new Vector3())),
   }
 }

@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Vector3, WebGLRenderer } from 'three'
+import { ACESFilmicToneMapping, Box3, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Vector3, WebGLRenderer } from 'three'
 import { furniture, hands, lighting, player } from './config.js'
 import { createRoom } from './room.js'
 import { applySurfaces } from './surfaces.js'
@@ -39,6 +39,8 @@ createRoom(scene)
 const desktop = await createDesktop(() => { needsRender = true }, leavePC)
 const screen = await applySurfaces(scene, renderer, desktop.texture)
 const computer = createComputerView(camera, screen)
+// Sitting in the chair faces the middle of the curved monitor.
+const screenMiddle = new Box3().setFromObject(screen, true).getCenter(new Vector3()).toArray()
 // The top of whatever lies on the bed at (x, z), pillows included, for lying down.
 const bedRay = new Raycaster()
 function surfaceAt(x, z) {
@@ -72,12 +74,14 @@ document.addEventListener('keydown', event => {
   // Pick up a loose item before interacting with the furniture behind it.
   if (event.code === 'KeyE' && items.interact()) return controls.settleHead()
   if (event.code !== 'KeyE') return
-  if (controls.lying()) controls.getUp()
-  else if (computer.enter()) {
+  // Seated, the monitor in view is used. Anywhere else E gets up.
+  if (computer.enter()) {
     document.body.classList.add('at-pc')
     controls.switchMouse()
-  } else if (ceilingLight.reachable(camera)) ceilingLight.set(!ceilingLight.on)
+  } else if (controls.resting()) controls.getUp()
+  else if (ceilingLight.reachable(camera)) ceilingLight.set(!ceilingLight.on)
   else if (doorway.inView(camera)) doorway.toggle()
+  else if (controls.canSit()) controls.sitDown(screenMiddle)
   else if (controls.canLieDown()) controls.lieDown()
 })
 document.addEventListener('wheel', event => {
@@ -101,10 +105,11 @@ renderer.setAnimationLoop(time => {
   } else controls.update(dt)
   if (controls.playing()) ceilingLight.update(dt)
   doorway.update(dt)
-  const prompt = controls.lying() ? 'Get up'
-    : controls.active() && computer.inView() ? 'E: Use computer'
+  const prompt = controls.active() && computer.inView() ? 'E: Use computer'
+    : controls.resting() ? 'Get up'
     : ceilingLight.reachable(camera) ? ''
     : doorway.inView(camera) ? (doorway.open ? 'Close door' : 'Open door')
+    : controls.canSit() ? 'Sit down'
     : controls.canLieDown() ? 'Lie down' : ''
   items.update(dt, { lightOn: ceilingLight.on, active: controls.active(), prompt })
   // A thrown item that comes down by the head lifts it on top.

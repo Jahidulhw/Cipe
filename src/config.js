@@ -241,3 +241,11 @@ export const sleep = {
   chin: 1.2, // radians the head lifts to look towards the feet
   ease: 0.55, // seconds to lie down or get up
 }
+
+// Sitting in the desk chair with E, facing the main monitor.
+export const seat = {
+  reach: 2, // m from the eyes to the chair in view
+  eye: 0.74, // seated eye height above the cushion
+  back: 0.05, // eyes this far behind the middle of the seat, over the hips
+  look: [1.9, 1.15, 0.15], // the middle of the main monitor
+}
