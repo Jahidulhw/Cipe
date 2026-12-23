@@ -288,6 +288,8 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   // bed, and the standing pose to return to. move eases between them.
   // kind is 'bed' or 'chair'.
   let lying = null
+  // A hop: air is how far above standing height the eyes are.
+  let air = 0, rise = 0, jumpQueued = false
   let move = null
   let restWeight = 0
 
@@ -310,6 +312,7 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   }
 
   function lieDown() {
+    air = rise = 0
     if (lying || move) return false
     lying = {
       kind: 'bed', eye: eyeInBed(), turn: 0, chin: 0,
@@ -388,12 +391,18 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     if (!active() || event.repeat) return
     if (event.code === 'Escape') return pause()
     if (event.code.startsWith('Arrow')) event.preventDefault()
+    if (event.code === 'Space') {
+      event.preventDefault()
+      jumpQueued = true
+    }
     keys.add(event.code)
   })
   document.addEventListener('keyup', event => keys.delete(event.code))
 
   function update(dt) {
     if (!active()) return
+    const jump = jumpQueued
+    jumpQueued = false
     if (move) {
       move.time = Math.min(1, move.time + dt / sleep.ease)
       const k = MathUtils.smootherstep(move.time, 0, 1)
@@ -421,9 +430,16 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     const dz = Math.max(0, Math.abs(camera.position.z - shelves.z) - shelves.d / 2)
     const low = crouch || Math.hypot(dx, dz) < player.radius - 1e-6
     const height = low ? player.crouchHeight : player.eyeHeight
-    camera.position.y = MathUtils.damp(camera.position.y, height, player.crouchEase, dt)
+    const standHeight = MathUtils.damp(camera.position.y - air, height, player.crouchEase, dt)
+    if (jump && !low && !air) rise = player.jump.speed
+    if (air > 0 || rise > 0) {
+      rise -= player.jump.gravity * dt
+      air = Math.max(0, air + rise * dt)
+      if (!air) rise = 0
+    }
+    camera.position.y = standHeight + air
 
-    const solids = camera.position.y < furniture.shelves.bottom ? crouching : standing
+    const solids = standHeight < furniture.shelves.bottom ? crouching : standing
     walk(
       camera.position, camera.rotation.y,
       keys.has('KeyD') - keys.has('KeyA'),
@@ -441,6 +457,7 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     resting: () => Boolean(lying || move),
     seated: () => lying?.kind === 'chair',
     get changingPose() { return Boolean(move) },
+    get air() { return air },
     get restWeight() { return restWeight },
     get standPose() { return lying?.stand },
     get bedPose() { return lying?.kind === 'bed' ? lying : null },

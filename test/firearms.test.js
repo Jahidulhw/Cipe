@@ -190,3 +190,21 @@ test('dropped and falling guns can return to the same locker without leaving cop
   assert.equal(items.slots().filter(Boolean).length, 1)
   assert.equal(scene.getObjectById(gun.object.id), undefined)
 })
+
+test("the room's hotbar holds exactly the guns equipped in the shop, without changing what is in hand", () => {
+  const scene = new Scene(),
+    camera = new PerspectiveCamera(69, 1.6, 0.02, 15)
+  const ui = { hotbar() {}, prompt() {}, say() {} }
+  const renderer = { shadowMap: {}, render() {}, clearDepth() {} }
+  const items = createItems({ scene, camera, renderer, grip: new Group(), ui, icon: (item) => item.id })
+  const locker = createLocker(items, createPose().place)
+  assert.deepEqual(locker.sync(['vale', 'moraine']), [])
+  assert.deepEqual(items.slots().filter(Boolean), ['vale', 'moraine'])
+  assert.equal(items.holding, null, 'equipping in the shop puts nothing in hand')
+  items.equip('moraine')
+  locker.sync(['moraine', 'summit'])
+  assert.deepEqual(items.slots().filter(Boolean).sort(), ['moraine', 'summit'])
+  assert.equal(items.holding, 'moraine')
+  assert.equal(locker.state('vale'), 'stored')
+  assert.deepEqual(locker.sync(catalog.map((spec) => spec.id)).length, catalog.length - 5, 'five slots at most')
+})

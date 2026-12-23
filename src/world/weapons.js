@@ -1,62 +1,21 @@
-import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, Line,
-  LineBasicMaterial, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, PointLight,
-} from 'three'
-import { createFirearmModel } from '../firearms/models.js'
+import { BufferAttribute, BufferGeometry, Line, LineBasicMaterial, PointLight } from 'three'
 import { thumbnail } from '../firearms/thumbnails.js'
-import { gunSpec } from './guns.js'
 
-// The hotbar's pictures: the keyboard drawn here, the guns rendered from
-// their armory models.
-const keyboardArt = `
-    <rect x="8" y="22" width="84" height="26" rx="4" fill="#1d1f24"/>
-    <g fill="#39ff7a">${Array.from({ length: 30 }, (_, i) =>
-      `<rect x="${13 + (i % 10) * 8}" y="${26 + Math.floor(i / 10) * 7}" width="6" height="5" rx="1"/>`).join('')}</g>`
+// The hotbar's pictures: a fist drawn here, the guns rendered from their
+// armory models.
+const fistArt = `
+    <g fill="#d9a77f" stroke="#7a5238" stroke-width="2" stroke-linejoin="round">
+      <rect x="30" y="20" width="40" height="34" rx="9"/>
+      <path d="M30 30h-6a6 6 0 0 0 0 12h6"/>
+      <path d="M38 20v14M48 20v14M58 20v14" fill="none"/>
+      <path d="M30 44h22a6 6 0 0 0 0-10H38" fill="#e7b893"/>
+    </g>
+    <rect x="34" y="54" width="32" height="10" rx="3" fill="#252631"/>`
 
 export function gunPicture(id) {
-  if (id === 'keyboard') return `<svg viewBox="0 0 100 70" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${keyboardArt}</svg>`
+  if (id === 'fist') return `<svg viewBox="0 0 100 70" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${fistArt}</svg>`
   const src = thumbnail(id)
   return src ? `<img alt="" src="${src}">` : ''
-}
-
-// Where the hand holds each armory model, in its art coordinates (mm,
-// barrel along +X): the middle of the pistol grip, or the stock's wrist.
-function handHold(spec) {
-  if (spec.id === 'vale') return [-15, -67]
-  if (spec.id === 'rook') return [-15, -75]
-  if (['kestrel', 'swift', 'osprey'].includes(spec.id)) return [-15, -90]
-  return [-55, -55]
-}
-
-// An armory gun, unchanged, turned so the barrel runs along -Z with the
-// hand's hold at the origin. muzzle marks the barrel's end.
-export function createGunModel(id) {
-  const spec = gunSpec(id)
-  const gun = new Group()
-  gun.name = id
-  const model = createFirearmModel(spec)
-  const [x, y] = handHold(spec)
-  model.rotation.y = Math.PI / 2
-  model.position.set(0, -y * 0.001, x * 0.001)
-  gun.add(model)
-  const muzzle = new Object3D()
-  muzzle.position.set(0, -y * 0.001, (x - spec.muzzle) * 0.001)
-  gun.add(muzzle)
-  // A bright star at the muzzle for a frame or two after each shot.
-  const flash = new Group()
-  const flashMaterial = new MeshBasicMaterial({ color: '#ffd36b', transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false })
-  for (const turn of [0, Math.PI / 2]) {
-    const plane = new Mesh(new PlaneGeometry(0.12, 0.12), flashMaterial)
-    plane.rotation.z = turn
-    plane.rotation.y = Math.PI / 4
-    flash.add(plane)
-  }
-  const cap = new Mesh(new PlaneGeometry(0.1, 0.1), flashMaterial)
-  cap.rotation.x = Math.PI / 2
-  flash.add(cap)
-  flash.visible = false
-  muzzle.add(flash)
-  return { model: gun, muzzle, flash }
 }
 
 // Bright lines from the muzzle to where each pellet landed, a flash of

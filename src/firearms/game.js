@@ -71,7 +71,9 @@ function impacts(scene) {
   return { fire, update }
 }
 
-export function createFirearms({ scene, canvas, camera, items, controls, grip }) {
+// armed says whether guns may fire (not at home); blocked is called for a
+// trigger pull when they may not. rounds gives the rounds owned for a gun.
+export function createFirearms({ scene, canvas, camera, items, controls, grip, armed = () => true, blocked = () => {}, rounds = null }) {
   const pose = createPose()
   const locker = createLocker(items, pose.place)
   const sound = createSound()
@@ -92,6 +94,7 @@ export function createFirearms({ scene, canvas, camera, items, controls, grip })
   function trigger() {
     const gun = active()
     if (!gun) return
+    if (!armed()) return blocked()
     sound.enable()
     if (gun.press() === 'empty') sound.click()
   }
@@ -106,20 +109,16 @@ export function createFirearms({ scene, canvas, camera, items, controls, grip })
     if (e.button === 2) aiming = false
     if (e.button === 0) locker.current()?.release()
   })
+  // Space is the jump: guns fire with the left button only.
   document.addEventListener('keydown', (e) => {
     if (e.repeat || !active()) return
-    if (e.code === 'Space') {
-      e.preventDefault()
-      trigger()
-    }
-    if (e.code === 'KeyR') {
+    if (e.code === 'KeyR' && armed()) {
       sound.enable()
       if (locker.current().reload()) sound.click()
     }
     if (e.code === 'KeyF') aiming = true
   })
   document.addEventListener('keyup', (e) => {
-    if (e.code === 'Space') locker.current()?.release()
     if (e.code === 'KeyF') aiming = false
   })
   window.addEventListener('blur', cancel)
@@ -169,8 +168,12 @@ export function createFirearms({ scene, canvas, camera, items, controls, grip })
         view = lens
       }
       const text = spec.name + '  ·  ' + spec.mode
-      const ammo = String(loaded).padStart(2, '0') + ' / ' + String(spare).padStart(2, '0')
-      const keys = gun.reloading
+      const ammo = !armed() && rounds
+        ? rounds(spec.id) + ' rounds'
+        : String(loaded).padStart(2, '0') + ' / ' + String(spare).padStart(2, '0')
+      const keys = !armed()
+        ? 'RMB Aim   ·   Fires beyond the door'
+        : gun.reloading
         ? spec.singleLoad
           ? 'Loading round…'
           : 'Reloading…'
@@ -178,9 +181,7 @@ export function createFirearms({ scene, canvas, camera, items, controls, grip })
           ? spare
             ? 'R   Reload'
             : 'Empty · Resupply at PC'
-          : document.pointerLockElement === canvas
-            ? 'LMB Fire   ·   RMB Aim   ·   R Reload'
-            : 'Space Fire   ·   F Aim   ·   R Reload'
+          : 'LMB Fire   ·   RMB Aim   ·   R Reload'
       if (label.textContent !== text) label.textContent = text
       if (count.textContent !== ammo) count.textContent = ammo
       if (hint.textContent !== keys) hint.textContent = keys

@@ -43,16 +43,28 @@ function arm(model, suffix, sign) {
   const rotation = new Quaternion(), tuck = new Quaternion()
   const forearm = new Quaternion(), half = new Quaternion(), relaxed = new Quaternion()
 
-  return ({ swing, lean, seated, low, hold, pillow, close, gripPitch, inward }) => {
+  return ({ swing, lean, seated, low, hold, pillow, close, gripPitch, inward, run = 0, guard = 0, punch = [0, 0], aim = 0, both = 0, look = 0 }) => {
     const carry = sign < 0 ? hold : pillow
-    const stride = sign * swing * (1 - low) * (1 - carry)
-    const arm = lerp(0.02 - seated * 0.41, -0.24 + close * 0.20, carry)
+    // Holding a gun up to aim: the right arm out in front, tilting with the
+    // view; the left comes across to the fore-end of a long gun.
+    const raise = sign < 0 ? aim : aim * both
+    // Fists up: both hands by the chin. A punch drives one straight out.
+    const jab = punch[sign < 0 ? 1 : 0]
+    const ready = guard * (1 - carry)
+    const stride = sign * swing * (1 - low) * (1 - carry) * lerp(1, avatar.run.arms, run) * (1 - ready)
+    let arm = lerp(0.02 - seated * 0.41, -0.24 + close * 0.20, carry)
+    arm = lerp(lerp(arm, -0.42, ready), -1.42, jab)
+    arm = lerp(arm, (sign < 0 ? -1.3 : -1.12) - look * 0.9, raise)
     // Fold the forearms over the knees, keeping the wrists above the armrests.
     rotation.setFromAxisAngle(side, lerp(arm, 0.26, low) + stride * 0.24 - lean)
     tuck.setFromAxisAngle(forward, sign * (0.055 * Math.max(0, stride) - 0.018 * seated + 0.042 * low))
-    shoulder(rotation.multiply(tuck))
+    rotation.multiply(tuck)
+    rotation.premultiply(tuck.setFromAxisAngle(up, -sign * (sign < 0 ? 0.22 : 0.62) * raise))
+    shoulder(rotation)
     forearm.copy(rotation)
-    const fold = lerp(seated * 0.77, 1.25 + close * 0.8, carry)
+    let fold = lerp(seated * 0.77, 1.25 + close * 0.8, carry) + run * avatar.run.bend * (1 - carry)
+    fold = lerp(lerp(fold, 2.05, ready), 0.12, jab)
+    fold = lerp(fold, sign < 0 ? 0.3 : 0.85, raise)
     rotation.setFromAxisAngle(side, -lerp(fold, 2.2, low) - 0.08 * Math.abs(stride))
     tuck.setFromAxisAngle(up, -sign * (low * 0.23 + seated * 0.34 + close * carry * 0.46))
     rotation.premultiply(tuck)
@@ -72,7 +84,7 @@ function arm(model, suffix, sign) {
     relaxed.multiply(tuck.setFromAxisAngle(up, -sign * (0.19 * hanging + 1.1 * seated)))
     relaxed.multiply(tuck.setFromAxisAngle(side, -low * 0.16))
     wrist(forearm.invert().multiply(rotation).slerp(relaxed, 1 - carry * carry))
-    const curl = 0.55 * (carry - pillow) + 0.09 * hanging * (1 - carry)
+    const curl = lerp(0.55 * (carry - pillow) + 0.09 * hanging * (1 - carry), 1.35, ready)
     for (const finger of fingers) finger(-sign * curl)
   }
 }
@@ -108,8 +120,11 @@ export function createCipe(model) {
   palm.add(grip)
   model.scale.setScalar(scale)
 
-  let time = 0, hold = 0, pillow = 0
-  function update(eye, controls, dt, item) {
+  let time = 0, hold = 0, pillow = 0, guard = 0, aim = 0, both = 0
+  // motion, beyond the door: air (jump height), fists (slot 1 is selected)
+  // and punch (0-1 for the left and right fist).
+  function update(eye, controls, dt, item, motion = {}) {
+    const { air = 0, fists = false, punch = [0, 0], gun = null } = motion
     time += dt
     const rest = controls.restWeight
     const bed = controls.bedPose ? rest : 0
@@ -117,7 +132,7 @@ export function createCipe(model) {
     const height = controls.standPose?.position.y ?? eye.position.y
     const low = clamp((player.eyeHeight - height) / (player.eyeHeight - player.crouchHeight), 0, 1) * (1 - rest)
     const turnWeight = bed ? smoothstep(bed, 0, 0.42) : rest
-    const { facing, swing } = gait.update(eye, dt, low, turnWeight, furniture.chair.yaw)
+    const { facing, swing, run } = gait.update(eye, dt, low, turnWeight, furniture.chair.yaw, air)
     const recline = smoothstep(bed, 0.16, 1) * Math.PI / 2
     model.rotation.set(-recline, facing, 0, 'YXZ')
     model.position.copy(eye.position)
@@ -126,7 +141,7 @@ export function createCipe(model) {
     const back = avatar.crouchBack * low
     model.position.x -= back * Math.sin(facing)
     model.position.z -= back * Math.cos(facing)
-    gait.pose(model.position, facing, seated, bed)
+    gait.pose(model.position, facing, seated, bed, air)
     if (bed) {
       // Lift the feet onto the mattress after solving the legs. Otherwise
       // the floor constraint pulls them down through the bed as the body rolls.
@@ -145,7 +160,7 @@ export function createCipe(model) {
       lid.upper(0.43 * blink)
       lid.lower(-0.13 * blink)
     }
-    const bend = low * 0.26 + seated * 0.075
+    const bend = low * 0.26 + seated * 0.075 + run * avatar.run.lean
     const slouch = avatar.slouch * (1 - bed - low) - 0.017 * breath
     const lean = bend + slouch
     waist(bend)
@@ -166,11 +181,14 @@ export function createCipe(model) {
     turn(clamp(twist, -limit, limit))
 
     hold = damp(hold, item ? 1 : 0, avatar.armEase, dt)
+    guard = damp(guard, fists ? 1 : 0, avatar.armEase, dt)
+    aim = damp(aim, gun ? 1 : 0, avatar.armEase, dt)
+    both = damp(both, gun?.support ? 1 : 0, avatar.armEase, dt)
     pillow = damp(pillow, item === 'pillow' ? 1 : 0, avatar.armEase, dt)
     const close = hold > 0.001 ? reachLimit(eye, facing) * (1 - rest - low) : 0
     const gripPitch = 1.51 + low * 0.77 + close * 0.41
     const inward = low * 0.42 + close * 0.46 * pillow
-    const pose = { swing, lean, low, seated, hold, pillow, close, gripPitch, inward }
+    const pose = { swing, lean, low, seated, hold, pillow, close, gripPitch, inward, run, guard, punch, aim: aim * (1 - rest - low), both, look }
     left(pose)
     right(pose)
     // A can sits inside the curled fingers. The pillow lies across both

@@ -102,9 +102,9 @@ export function createHud(root = document.body) {
         }))
       })
     },
-    // name, rounds in the magazine and in reserve (null for the keyboard), reload 0-1.
+    // name, rounds in the magazine and in reserve (null for fists), reload 0-1.
     ammo(id, loaded, reserve, reload) {
-      set('ammoName', id, v => { parts.ammoName.textContent = v === 'keyboard' ? 'Keyboard' : gunSpec(v).name })
+      set('ammoName', id, v => { parts.ammoName.textContent = v === 'fist' ? 'Fists' : gunSpec(v).name })
       set('ammoCount', `${loaded}/${reserve}`, () => {
         parts.ammoCount.textContent = loaded === null ? '∞' : `${loaded} / ${reserve}`
         parts.ammo.classList.toggle('low', loaded === 0)

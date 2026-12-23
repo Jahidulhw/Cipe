@@ -67,22 +67,29 @@ export function createGait(model, scale) {
   const last = new Vector3(), velocity = new Vector3(), home = new Vector3()
   const from = new Vector3(), landing = new Vector3(), toe = new Vector3()
   let initialized = false, swing = 0, phase = 1, startYaw = 0
-  let yaw = 0, weight = 0, step = 0
+  let yaw = 0, weight = 0, step = 0, run = 0, airborne = false
 
-  function update(eye, dt, low, rest, restYaw) {
+  // air is how high the feet are off the ground in a jump.
+  function update(eye, dt, low, rest, restYaw, air = 0) {
     const pos = eye.position
     velocity.subVectors(pos, last).setY(0)
-    const reset = !initialized || velocity.length() > ground.speed * player.maxStepSeconds * 2
+    // Landing from a jump, the feet come down under the hips.
+    const landed = airborne && air <= 0
+    airborne = air > 0
+    const reset = !initialized || landed || velocity.length() > ground.speed * player.maxStepSeconds * 2
     last.copy(pos)
     if (reset || rest > 0) velocity.setScalar(0)
     const speed = dt > 0 ? velocity.length() / dt : 0
+    // 0 walking, 1 at a full sprint. Eased, so a frame's hitch doesn't jolt the stride.
+    const running = smoothstep(speed, avatar.run.from, avatar.run.to) * (1 - low)
+    run = MathUtils.damp(run, running, 8, dt)
     const moving = speed > 0.015
     const direction = moving ? Math.atan2(velocity.x, velocity.z) : eye.rotation.y + Math.PI
     if (reset) yaw = direction
     const turn = dt * avatar.turnSpeed
     if (!rest) yaw += clamp(angleDelta(yaw, direction), -turn, turn)
     const facing = yaw + angleDelta(yaw, restYaw) * rest
-    const stride = lerp(avatar.stride, avatar.crouchStride, low)
+    const stride = lerp(lerp(avatar.stride, avatar.crouchStride, low), avatar.run.stride, run)
     weight = MathUtils.damp(weight, moving ? 1 : 0, 14, dt)
     const c = Math.cos(facing), s = Math.sin(facing)
     let error = 0, trailing = 0
@@ -97,6 +104,8 @@ export function createGait(model, scale) {
       if (gap > error) { error = gap; trailing = i }
     }
     if (rest || reset) phase = 1
+    // In the air the legs stay tucked: no new steps until landing.
+    else if (airborne) { /* hold */ }
     else if (phase >= 1 && (moving || error > 0.024)) {
       swing = error > 0.024 ? trailing : 1 - swing
       from.copy(legs[swing].planted)
@@ -108,11 +117,11 @@ export function createGait(model, scale) {
       step = clamp(stride * 0.5 - behind + speed * dt, stride * 0.45, stride)
       phase = 0
     }
-    if (phase < 1) {
+    if (phase < 1 && !airborne) {
       const leg = legs[swing]
       const side = swing ? -stance : stance
       const previous = phase
-      phase = Math.min(1, phase + dt * (moving ? clamp(speed / step, 3, 8) : 5))
+      phase = Math.min(1, phase + dt * (moving ? clamp(speed / step, 3, lerp(8, avatar.run.rate, run)) : 5))
       const k = smoothstep(phase, 0, 1)
       // Land half a step ahead so the body can pass over the supporting foot.
       const lead = moving ? ((1 - phase) * step + stride / 2) * Math.min(1, speed / (step * 3)) : 0
@@ -128,22 +137,35 @@ export function createGait(model, scale) {
       leg.planted.set(toe.x - tx, 0, toe.z - tz)
     }
     initialized = true
-    return { facing, swing: Math.cos(phase * Math.PI) * (swing ? 1 : -1) * weight }
+    return { facing, swing: Math.cos(phase * Math.PI) * (swing ? 1 : -1) * weight, run }
   }
 
-  function pose(root, facing, seated, bed) {
+  function pose(root, facing, seated, bed, air = 0) {
     const c = Math.cos(facing), s = Math.sin(facing)
     // Lower the pelvis just enough for the supporting leg to reach the floor.
+    // Running, it drops only a little: the trailing foot leaves the ground.
+    const base = root.y
+    const drop = lerp(10, avatar.run.drop, run)
+    const stepHeight = lerp(avatar.stepHeight, avatar.run.lift, run)
     for (const [i, leg] of legs.entries()) {
       const x = leg.planted.x - root.x, z = leg.planted.z - root.z
-      const lift = i === swing ? avatar.stepHeight * Math.sin(phase * Math.PI) : 0
+      const lift = i === swing ? stepHeight * Math.sin(phase * Math.PI) : 0
       const ankle = leg.ankle
       ankle.set(lerp((c*x - s*z) / scale, leg.end.x, seated), leg.end.y + lift / scale,
         lerp((s*x + c*z) / scale, 0.41, seated))
       const horizontal = (ankle.x - leg.start.x)**2 + (ankle.z - leg.start.z)**2
       const extension = Math.sqrt(Math.max(0, leg.reach**2 - horizontal))
-      const floor = scale * (ankle.y + extension - leg.start.y)
-      root.y = lerp(Math.min(root.y, floor), root.y, seated + bed)
+      const floor = Math.max(scale * (ankle.y + extension - leg.start.y), base - drop)
+      if (air <= 0) root.y = lerp(Math.min(root.y, floor), root.y, seated + bed)
+    }
+    // Jumping: the feet tuck up under the hips, the first one a little ahead.
+    const tuck = smoothstep(air, 0, 0.12)
+    for (const [i, leg] of legs.entries()) {
+      if (tuck > 0) {
+        leg.ankle.x = lerp(leg.ankle.x, leg.end.x, tuck)
+        leg.ankle.y = lerp(leg.ankle.y - root.y / scale, leg.end.y + avatar.tuck / scale, tuck) + root.y / scale
+        leg.ankle.z = lerp(leg.ankle.z, (i ? -0.06 : 0.1) / scale, tuck)
+      }
     }
     for (const leg of legs) {
       leg.ankle.y -= root.y / scale

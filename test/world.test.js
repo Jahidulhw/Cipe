@@ -4,7 +4,7 @@ import { combat, journey, monsters, stamina as staminaSpec, trophies, world } fr
 import { createLayout, difficulty, navPad, sightHeight } from '../src/world/layout.js'
 import { createRun } from '../src/world/run.js'
 import { createHorde, hiddenFrom } from '../src/world/monsters.js'
-import { createStamina, stepCan, swingTargets } from '../src/world/combat.js'
+import { createStamina, punchTargets, stepCan } from '../src/world/combat.js'
 import { createRandom } from '../src/world/random.js'
 import { collide, createGrid, flowField, segmentClear } from '../src/world/space.js'
 import { createShelfRecord } from '../src/world/shelf.js'
@@ -44,7 +44,7 @@ test('each door is slightly harder', () => {
   assert.equal(difficulty(100).quiet, journey.harder.minQuiet)
 })
 
-test('60 quiet seconds, then monsters while the door closes over 75', () => {
+test('a short quiet spell, then monsters while the door closes over 75', () => {
   const run = createRun(0)
   const events = []
   let alive = 0
@@ -55,10 +55,12 @@ test('60 quiet seconds, then monsters while the door closes over 75', () => {
     }
   }
   const hunt = events.find(([e]) => e === 'hunt')
-  assert.ok(Math.abs(hunt[1] - 60) < 0.11, `hunt at ${hunt[1]}`)
-  assert.ok(events.filter(([e]) => e === 'spawn').every(([, t]) => t > 60))
+  const quiet = journey.quiet
+  assert.ok(quiet <= 20, 'monsters come soon after arriving')
+  assert.ok(Math.abs(hunt[1] - quiet) < 0.11, `hunt at ${hunt[1]}`)
+  assert.ok(events.filter(([e]) => e === 'spawn').every(([, t]) => t > quiet))
   const closed = events.find(([e]) => e === 'closed')
-  assert.ok(Math.abs(closed[1] - 135) < 0.11, `closed at ${closed[1]}`)
+  assert.ok(Math.abs(closed[1] - (quiet + journey.closing)) < 0.11, `closed at ${closed[1]}`)
   assert.equal(alive, monsters.max, 'never more than 12')
   assert.equal(events.at(-1)[0], 'closed')
 })
@@ -143,12 +145,12 @@ test('hits knock monsters back, tough ones less, and kill them', () => {
   assert.ok(!horde.list.includes(runner))
 })
 
-test('the keyboard swing hits in front, not behind or through walls', () => {
+test('a punch hits in front, not behind, out of reach or through walls', () => {
   const spec = monsters.types.runner
   const at = (x, z) => ({ x, z, spec })
-  const ahead = at(0, -1.5), behind = at(0, 1.5), far = at(0, -5), walled = at(1.5, -1.5)
-  const boxes = [{ x: 1.2, z: -1.2, w: 0.2, d: 2, h: 2 }]
-  const hits = swingTargets({ x: 0, z: 0 }, 0, [ahead, behind, far, walled], boxes)
+  const ahead = at(0, -1.3), behind = at(0, 1.3), far = at(0, -5), walled = at(1.1, -1)
+  const boxes = [{ x: 0.75, z: -0.7, w: 0.1, d: 1.4, h: 2 }]
+  const hits = punchTargets({ x: 0, z: 0 }, 0, [ahead, behind, far, walled], boxes)
   assert.deepEqual(hits, [ahead])
 })
 

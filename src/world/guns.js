@@ -34,16 +34,20 @@ export function gunSpec(id) {
 export function createGunState(id, save, random = Math.random) {
   const spec = gunSpec(id)
   let loaded = Math.min(spec.magazine, save.ammo(id))
-  let wait = 0, reloading = 0, reloadTime = 0, burstLeft = 0
+  let wait = 0, reloading = 0, reloadTime = 0, burstLeft = 0, age = Infinity
   const gun = {
     id, spec,
     get loaded() { return loaded },
     get reserve() { return Math.max(0, save.ammo(id) - loaded) },
     get reloading() { return reloading > 0 },
     get reloadShare() { return reloading > 0 ? 1 - reloading / reloadTime : 0 },
+    // For the Armory's hands: seconds since the last shot, and reload progress.
+    get age() { return age },
+    get progress() { return gun.reloadShare },
     // The rest of a burst fires on its own once the trigger has been pulled.
     get bursting() { return burstLeft > 0 },
     update(dt) {
+      age += dt
       wait = Math.max(0, wait - dt)
       if (reloading > 0 && (reloading -= dt) <= 0) {
         reloading = 0
@@ -70,6 +74,7 @@ export function createGunState(id, save, random = Math.random) {
         return { empty: true }
       }
       loaded--
+      age = 0
       save.useAmmo(id, 1)
       if (spec.burst > 1) {
         burstLeft = burstLeft > 0 ? burstLeft - 1 : spec.burst - 1

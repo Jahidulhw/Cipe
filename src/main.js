@@ -13,6 +13,8 @@ import { createDesktop } from './desktop.js'
 import { loadCipe } from './cipe.js'
 import { createViews } from './views.js'
 import { createJourney } from './world/game.js'
+import { createFirearms } from './firearms/game.js'
+import { save } from './world/save.js'
 
 const canvas = document.querySelector('canvas')
 // The stencil buffer masks the doorway when the world beyond it is drawn.
@@ -60,9 +62,32 @@ const items = createItems({ scene, camera, renderer, grip: cipe.grip, heightMap:
 addPillow(items, scene)
 addDecoy(items)
 scene.add(cipe.model)
-const controls = createPlayer(camera, canvas, { surfaceAt, computer, onPause: desktop.pause })
+const controls = createPlayer(camera, canvas, { surfaceAt, computer, onPause(paused) {
+  desktop.pause(paused)
+  if (paused) firearms.cancel()
+} })
 // The bedroom door opens to the worlds beyond it.
 const journey = createJourney({ renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
+// Guns equipped in the Armory sit in the room's hotbar. At home they can be
+// held and aimed, but only fire beyond the door.
+const firearms = createFirearms({
+  scene, canvas, camera, items, controls, grip: cipe.grip,
+  armed: () => false,
+  blocked: () => journey.say("Guns don't fire inside the room."),
+  rounds: id => save.ammo(id),
+})
+function syncGuns() {
+  if (journey.away) return
+  const full = firearms.locker.sync(save.loadout)
+  if (full.length) journey.say(`Hotbar full: make room for the ${full.join(' and ')}.`)
+}
+syncGuns()
+save.subscribe(syncGuns)
+// Home through the door with a gun in hand: it stays in hand.
+journey.onHome(id => {
+  syncGuns()
+  if (id !== 'fist' && items.item(id)) items.equip(id)
+})
 
 function leavePC() {
   if (!computer.using) return
@@ -140,10 +165,11 @@ renderer.setAnimationLoop(time => {
   if (landing && !items.moving) controls.settleHead()
   landing = items.moving
   // Zooming the lens onto the PC leaves the body where it was.
-  if (!computer.active) cipe.update(camera, controls, dt, items.holding)
+  if (!computer.active) cipe.update(camera, controls, dt, items.holding, { air: controls.air, gun: items.item(items.holding)?.action?.spec })
   const view = views.cameraFor(controls, computer.active, dt, views.thirdPerson ? items.aimDistance() : undefined)
-  renderer.render(scene, view)
-  journey.drawDoorway(view)
-  if (!computer.active && view === camera) items.render()
+  const frame = firearms.update(dt, view)
+  renderer.render(scene, frame.view)
+  journey.drawDoorway(frame.view)
+  if (!computer.active && view === camera && !frame.scoped) items.render()
   needsRender = false
 })

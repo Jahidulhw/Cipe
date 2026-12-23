@@ -103,7 +103,7 @@ Young man, longer shaggy black hair with a fringe, light mustache and chin stubb
 
 ## Gameplay
 
-Controls: WASD to move, mouse to look, Shift to sprint, Space to dodge, left click to swing the keyboard, right click to throw a can, E to interact (hold E on the door), C to crouch at home, V to change view, Esc to pause.
+Controls: WASD to move, mouse to look, Shift to sprint, Space to jump, C to crouch at home and dodge in a world, left click to punch (slot 1, bare fists, no melee weapons) or shoot, right click to throw a can with fists or aim a gun, E to interact (hold E on the door), 1 to 5 for the hotbar, V to change view, Esc to pause. Guns equipped in the Armory sit in the room's hotbar too: they can be held and aimed at home but only fire beyond the door.
 
 ### Phase A: test world
 
@@ -111,7 +111,7 @@ Plain shapes only, no detailed art.
 
 1. **Door:** hold E to open. Fade into a flat 80 x 80 m test world with walls and cover. The door stands there glowing purple, visible from far away. Unload each area when I leave it.
 2. **Monsters:** 60 quiet seconds, then they spawn out of sight and chase me, faster over time, 12 at most. One fast and weak, one slow and tough. They go around obstacles.
-3. **Fighting:** third person by default. Left click swings his keyboard, right click throws a can. Hits need a flash, knockback, and sound. Shift sprints and Space dodges, both using stamina.
+3. **Fighting:** third person by default. Left click punches with his fists, right click throws a can. Hits need a flash, knockback, and sound. Shift sprints and C dodges, both using stamina. Space jumps.
 4. **Run home:** when monsters appear, the door closes over 75 seconds, with a timer and an arrow to it. Going through shuts it behind me.
 5. **Figure:** one hidden in the world. Bring it home and it goes on the shelf and is saved.
 6. **Dying:** wake up in bed and lose what I carried. The shelf stays.

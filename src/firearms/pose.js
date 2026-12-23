@@ -8,7 +8,7 @@ const step = (x, a, b) => smoothstep(x, a, b)
 const pulse = (t, a, b, c, d) => step(t, a, b) * (1 - step(t, c, d))
 
 // View-only gloves, separate from the object that lands in the world.
-function glove(root, support) {
+export function glove(root, support) {
   const g = group(root)
   const cloth = paint('#252631', { roughness: 0.9 })
   const leather = paint('#473f39', { roughness: 0.63 })

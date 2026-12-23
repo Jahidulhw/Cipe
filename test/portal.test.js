@@ -144,8 +144,8 @@ test('every armory gun has a price, damage and ammo, and the pistol is the cheap
     const gun = gunSpec(id)
     for (const key of ['price', 'damage', 'rate', 'magazine', 'reload', 'range', 'start']) assert.ok(gun[key] > 0, `${id} ${key}`)
     assert.ok(gun.ammo.price > 0 && gun.ammo.rounds > 0)
-    // Every gun beats the keyboard's reach and kills a runner in a few hits.
-    assert.ok(gun.range > combat.swing.range)
+    // Every gun outreaches a punch and kills a runner in a few hits.
+    assert.ok(gun.range > combat.punch.range)
     assert.ok(Math.ceil(monsters.types.runner.health / (gun.damage * gun.pellets)) <= 3, `${id} kills a runner in 3 shots`)
   }
 })
@@ -264,7 +264,7 @@ test('a shotgun throws its pellets inside its spread; aiming tightens it', () =>
   assert.ok(aimed.pellets.every(p => Math.hypot(p.yaw, p.pitch) <= tight + 1e-9))
 })
 
-test('an empty gun only clicks, and the keyboard needs no ammo', () => {
+test('an empty gun only clicks, and fists need no ammo', () => {
   const save = createSave(memory())
   save.deposit(100)
   save.buy('vale')
@@ -272,7 +272,7 @@ test('an empty gun only clicks, and the keyboard needs no ammo', () => {
   const gun = createGunState('vale', save)
   assert.deepEqual(gun.fire(), { empty: true })
   assert.equal(gun.reload(), false)
-  assert.equal(gunSpec('keyboard'), null)
+  assert.equal(gunSpec('fist'), null)
 })
 
 test('shots hit the first monster on the line', () => {

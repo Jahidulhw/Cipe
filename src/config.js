@@ -100,6 +100,12 @@ export const avatar = {
   headPitch: 0.66, headTurn: 1.25,
   turnSpeed: 10, armEase: 12, breathe: 3.7, blink: 4.1,
   stride: 0.43, crouchStride: 0.29, stepHeight: 0.06, crouchBack: 0.15,
+  // Running: from a jog at `from` m/s to a full sprint at `to`. Longer, quicker,
+  // higher steps, a forward lean, bent pumping arms, and the hips held up so
+  // both feet leave the ground between steps.
+  run: { from: 2.2, to: 6, stride: 1.2, rate: 11, lift: 0.16, lean: 0.2, arms: 2.6, bend: 1.1, drop: 0.05 },
+  // A jump: tucked feet while in the air.
+  tuck: 0.16,
   camera: {
     back: 1.35, shoulder: 0.62, lift: 0.3, focus: 1.25,
     margin: 0.075, minLift: 0.43, bedHeight: 2.1, ease: 18, corner: 0.32,
@@ -120,6 +126,7 @@ export const player = {
   keyboardLookSpeed: 1.9, // radians per second
   radius: 0.295,
   maxStepSeconds: 0.05,
+  jump: { speed: 3.6, gravity: 17 }, // a smaller hop under the bedroom ceiling
 }
 
 // World centres, with width and depth in the model's local axes.
@@ -271,13 +278,13 @@ export const seat = {
 export const journey = {
   hold: 0.6, // seconds of holding E on the bedroom door before it swings open
   fade: 0.45, // seconds to fade to black when waking up in bed
-  quiet: 60, // seconds before the first monsters
+  quiet: 15, // seconds before the first monsters
   closing: 75, // seconds the door takes to close once they appear
   enterRadius: 1.1, // walking this close to the glowing door goes home
   pickup: 1.6, // reach for the hidden figure
   // Each door after the first: shorter quiet time, more monster health and
   // speed, more frequent spawns.
-  harder: { quiet: -4, minQuiet: 35, health: 0.15, speed: 0.06, spawn: 0.9 },
+  harder: { quiet: -1, minQuiet: 10, health: 0.15, speed: 0.06, spawn: 0.9 },
   // Waking up in bed: standing beside it first, so getting up lands here.
   wake: { x: -0.55, z: 0.35, yaw: Math.PI / 2 },
 }
@@ -292,6 +299,7 @@ export const world = {
   door: { width: door.width, height: door.height, frame: 0.16, glow: '#b45cff', beam: 40 },
   far: 430, // includes the skyline across the bay
   walk: 3.6, sprint: 6.4, crouch: 1.8,
+  jump: { speed: 4.8, gravity: 17 }, // about 0.68 m high, 0.56 s in the air
   camera: { back: 3.4, lift: 0.55, shoulder: 0.55, ease: 14, margin: 0.25 },
 }
 
@@ -346,7 +354,8 @@ export const combat = {
   health: 100,
   hurtSafe: 0.6, // seconds without damage after being hit
   playerPush: 4, // m/s knockback on the player when hit
-  swing: { time: 0.42, hitAt: 0.13, cooldown: 0.5, range: 2.3, arc: 110, damage: 34, push: 7 },
+  // Slot 1: bare fists, left and right in turn. Close range, quick, always free.
+  punch: { time: 0.34, hitAt: 0.1, cooldown: 0.36, range: 1.7, arc: 90, damage: 18, push: 5 },
   can: { speed: 24, gravity: 6, cooldown: 0.55, radius: 0.12, damage: 18, push: 4, life: 2.5 },
   flash: 0.12, // seconds a hit monster glows
   pushDecay: 7, // how fast knockback fades

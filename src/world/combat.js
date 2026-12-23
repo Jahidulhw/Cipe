@@ -27,11 +27,11 @@ export function createStamina() {
   }
 }
 
-// Monsters within the swing's range and arc in front of (x, z), facing
+// Monsters within a punch's range and arc in front of (x, z), facing
 // along yaw (Cipe's camera convention: yaw 0 looks towards -Z), with
 // nothing tall in between.
-export function swingTargets(origin, yaw, list, boxes) {
-  const { range, arc } = combat.swing
+export function punchTargets(origin, yaw, list, boxes) {
+  const { range, arc } = combat.punch
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw)
   const half = arc * Math.PI / 360
   return list.filter(m => {

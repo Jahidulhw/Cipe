@@ -776,6 +776,20 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
       } else if (selected !== slot) select(slot)
       return true
     },
+    // Into a free hotbar slot without changing what is in hand.
+    give(id) {
+      const item = items.find(i => i.id === id && !i.home)
+      if (!item) return false
+      if (slots.includes(item)) return true
+      const slot = slots.indexOf(null)
+      if (slot < 0) return false
+      slots[slot] = item
+      item.fall = null
+      stow(item)
+      showHeld()
+      refresh()
+      return true
+    },
     store(id) {
       const item = items.find(i => i.id === id && !i.home)
       if (!item) return false
