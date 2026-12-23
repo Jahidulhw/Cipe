@@ -1,6 +1,6 @@
 # Cipe's Room: project brief
 
-A first-person 3D browser prank game. The player sneaks around a streamer's bedroom, messing with his setup while he is live, without getting caught.
+A 3D browser game. The player is Cipe. His bedroom is safe, and his door opens to a random world full of monsters.
 
 ## Rules for the agent
 
@@ -13,7 +13,7 @@ A first-person 3D browser prank game. The player sneaks around a streamer's bedr
 
 ## Goal and success criteria
 
-Finish 5 pranks before the stream ends, with fewer than 3 strikes.
+I play as Cipe. His room is safe. His door opens to a random world. I explore, monsters appear, and I run home before the door closes. Each world hides one of his figures, and filling the shelf wins. Every 4th door is a boss world where the door locks until the boss is beaten.
 
 v1 is done when:
 - Cipe recognizes his own room within 5 seconds
@@ -103,47 +103,28 @@ Young man, longer shaggy black hair with a fringe, light mustache and chin stubb
 
 ## Gameplay
 
-Controls: WASD to move, mouse to look, E to interact (hold), Ctrl or C to crouch, Esc to pause.
+Controls: WASD to move, mouse to look, Shift to sprint, Space to dodge, left click to swing the keyboard, right click to throw a can, E to interact (hold E on the door), C to crouch at home, V to change view, Esc to pause.
 
-C matters because Ctrl+W closes the browser tab. Show C as the main crouch key.
+### Phase A: test world
 
-The player starts at the door. The stream timer is 4 minutes.
+Plain shapes only, no detailed art.
 
-### Cipe's awareness
+1. **Door:** hold E to open. Fade into a flat 80 x 80 m test world with walls and cover. The door stands there glowing purple, visible from far away. Unload each area when I leave it.
+2. **Monsters:** 60 quiet seconds, then they spawn out of sight and chase me, faster over time, 12 at most. One fast and weak, one slow and tough. They go around obstacles.
+3. **Fighting:** third person by default. Left click swings his keyboard, right click throws a can. Hits need a flash, knockback, and sound. Shift sprints and Space dodges, both using stamina.
+4. **Run home:** when monsters appear, the door closes over 75 seconds, with a timer and an arrow to it. Going through shuts it behind me.
+5. **Figure:** one hidden in the world. Bring it home and it goes on the shelf and is saved.
+6. **Dying:** wake up in bed and lose what I carried. The shelf stays.
+7. The next door is slightly harder, with a new layout.
 
-1. Works at the desk for a random 6 to 14 seconds
-2. Gives a 1 second warning: he stops typing and the chair creaks
-3. Turns and looks around for 1.5 to 3 seconds
-4. Turns back
-
-While he is looking, the player gets a strike if they are in his view (about 100 degrees), not hidden behind furniture, and either moving, interacting, or holding an item. Standing still with empty hands is safe. Allow 0.25 seconds of grace, and at most one strike per look.
-
-Loud actions and chat snitching can make him look sooner. Three strikes ends the round.
-
-### Pranks
-
-Each needs E held for 1.5 to 3 seconds. Progress is lost if E is released. All five are needed to win, in any order.
-
-1. **Unplug the keyboard:** cable at the side of the desk, best reached crouching. Its lights go out
-2. **Swap his drink:** pick up a decoy can from the main dresser, then swap it with the can on the desk
-3. **Flip the figures:** turn three figures on the wall shelves upside down
-4. **Hide his controller:** take the red one from the desk and put it under the bed
-5. **Kill the lights:** flip the switch by the door. It gets dark for 10 seconds, his view range is halved, then he turns them back on
-
-Cipe reacts to each finished prank with a short animation and text line.
-
-### Chat
-
-A scrolling fake chat on the HUD with invented usernames. It reacts to pranks, jokes with him, and sometimes snitches ("BEHIND YOU"), which triggers an early look. At most one snitch every 30 seconds.
-
-### HUD
-
-Prank checklist, stream timer, strikes, chat, interact prompt, and a clear warning before he turns.
+Every number goes in `src/config.js`. Do not change the room, Cipe's model, or the PC.
 
 ## Build phases
 
-1. **Empty room:** walls, trim, floor, lighting, door, curtain, first-person movement, and collision
-2. **Furniture:** desk, shelves, dressers, bed, chair, monitors, posters, then clutter
-3. **Cipe:** model, idle animations, turning, and vision check with a debug view of his cone
-4. **Pranks:** all five, plus timer, strikes, win, lose, and restart
-5. **Chat and polish:** chat, sounds, menus, performance pass
+Done: the room, its furniture, and Cipe as the playable character.
+
+A. **Test world:** the door, monsters, fighting, running home, one figure, dying, and harder doors, with plain shapes
+B. **Yellow halls and foggy forest**
+C. **First boss**
+D. **Loot and upgrades**
+E. **More worlds and bosses**
