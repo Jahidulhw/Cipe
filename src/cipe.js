@@ -1,4 +1,4 @@
-import { Group, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
+import { Group, MathUtils, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { avatar, furniture, player } from './config.js'
 import { angleDelta, createGait, joint } from './gait.js'
@@ -10,32 +10,6 @@ const forward = new Vector3(0, 0, 1)
 const scale = player.eyeHeight / avatar.eyeHeight
 const { clamp, damp, lerp, smoothstep } = MathUtils
 const armObstacles = [furniture.chair, furniture.bed, furniture.desk].map(footprint)
-
-// Fit the upper body once in the bind pose. Scaling across each arm's local
-// Y axis keeps its length, wrist and grip intact as the elbow bends.
-function fitBuild(model) {
-  const { chest, upperArm, forearm, shoulderIn, shoulderDrop } = avatar.build
-  const skeleton = model.getObjectByName('Sleeves').skeleton
-  const torso = new Matrix4().makeScale(chest, 1, 0.96)
-  const upper = new Matrix4().makeScale(upperArm, 1, upperArm)
-  const lower = new Matrix4().makeScale(forearm, 1, forearm)
-  // Clones of this rig can share their original inverse bind matrices.
-  const fitted = skeleton.boneInverses.map((inverse, index) => {
-    const { name } = skeleton.bones[index]
-    if (/^spine0[123]$/.test(name)) return inverse.clone().multiply(torso)
-    if (name.startsWith('upperarm')) return inverse.clone().premultiply(upper)
-    if (name.startsWith('lowerarm')) return inverse.clone().premultiply(lower)
-    return inverse
-  })
-  model.traverse(node => {
-    if (node.isSkinnedMesh) node.skeleton.boneInverses = fitted
-  })
-  for (const sign of [-1, 1]) {
-    const bone = model.getObjectByName(sign > 0 ? 'clavicleL' : 'clavicleR')
-    const offset = new Vector3(-sign * shoulderIn, -shoulderDrop, 0.012)
-    bone.position.add(offset.applyQuaternion(bone.parent.getWorldQuaternion(new Quaternion()).invert()))
-  }
-}
 
 // Raise the carried prop closer to the chest when the normal reach would
 // run into furniture. Use the same bend for both arms supporting the pillow.
@@ -63,30 +37,40 @@ function hinge(model, name, axis = side) {
 function arm(model, suffix, sign) {
   const shoulder = joint(model, 'upperarm01' + suffix)
   const elbow = joint(model, 'lowerarm01' + suffix)
+  const lower = joint(model, 'lowerarm02' + suffix)
   const wrist = joint(model, 'wrist' + suffix)
   const fingers = [2, 3, 4, 5].map(i => hinge(model, 'finger' + i + '-1' + suffix, forward))
   const rotation = new Quaternion(), tuck = new Quaternion()
-  const forearm = new Quaternion()
+  const forearm = new Quaternion(), half = new Quaternion(), relaxed = new Quaternion()
 
-  return ({ swing, lean, seated, low, hold, pillow, close }) => {
+  return ({ swing, lean, seated, low, hold, pillow, close, gripPitch, inward }) => {
     const carry = sign < 0 ? hold : pillow
-    const arm = lerp(sign * swing * 0.28 * (1 - low * 0.72) + low * 0.44 - seated * 0.16,
-      -0.26 + low * 0.67 + close * 0.55, carry)
+    const stride = sign * swing * (1 - low) * (1 - carry)
+    const arm = lerp(0.03 - seated * 0.42, -0.24 + close * 0.20, carry)
     // Fold the forearms over the knees, keeping the wrists above the armrests.
-    rotation.setFromAxisAngle(side, arm - lean)
-    tuck.setFromAxisAngle(forward, -sign * (0.095 - 0.02 * seated + 0.205 * low + 0.05 * close * carry))
+    rotation.setFromAxisAngle(side, lerp(arm, 0.26, low) + stride * 0.24 - lean)
+    tuck.setFromAxisAngle(forward, sign * (0.055 * Math.max(0, stride) - 0.018 * seated + 0.042 * low))
     shoulder(rotation.multiply(tuck))
     forearm.copy(rotation)
-    const fold = lerp(-0.1 * Math.abs(swing) - low * 1.96 - seated * 0.93, -1.25 - low * 0.84 - close * 0.79, carry)
-    rotation.setFromAxisAngle(side, fold)
-    tuck.setFromAxisAngle(up, -sign * (low * 0.42 + close * carry * 0.6))
-    elbow(rotation.premultiply(tuck))
+    const fold = lerp(seated * 0.8, 1.25 + close * 0.8, carry)
+    rotation.setFromAxisAngle(side, -lerp(fold, 2.2, low) - 0.08 * Math.abs(stride))
+    tuck.setFromAxisAngle(up, -sign * (low * 0.23 + seated * 0.34 + close * carry * 0.46))
+    rotation.premultiply(tuck)
+    // The two pivots straddle the elbow. Together they give the wrist
+    // the full rotation without folding the sleeve onto itself.
+    half.identity().slerp(rotation, 0.5)
+    elbow(half)
+    lower(half)
     // Counter-rotate the wrists as the elbows fold to keep the load level.
     forearm.multiply(rotation)
-    rotation.setFromAxisAngle(side, -1.51 - lean)
+    rotation.setFromAxisAngle(side, -gripPitch - lean)
     tuck.setFromAxisAngle(up, sign * pillow * 1.23)
     rotation.multiply(tuck)
-    wrist(forearm.invert().multiply(rotation).slerp(tuck.identity(), 1 - carry))
+    rotation.premultiply(tuck.setFromAxisAngle(up, -sign * inward))
+    relaxed.setFromAxisAngle(forward, sign * (0.075 * (1 - low - seated) - 0.25 * low))
+    relaxed.multiply(tuck.setFromAxisAngle(up, -sign * 1.1 * seated))
+    relaxed.multiply(tuck.setFromAxisAngle(side, -low * 0.16))
+    wrist(forearm.invert().multiply(rotation).slerp(relaxed, 1 - carry * carry))
     for (const curl of fingers) curl(-sign * (carry - pillow) * 0.55)
   }
 }
@@ -100,10 +84,10 @@ export function createCipe(model) {
     node.frustumCulled = false
   })
   model.updateMatrixWorld(true)
-  fitBuild(model)
   const gait = createGait(model, scale)
   const nod = hinge(model, 'neck01')
   const turn = hinge(model, 'neck02', up)
+  const tilt = hinge(model, 'neck03')
   const waist = hinge(model, 'spine05')
   const chest = hinge(model, 'spine02')
   const left = arm(model, 'L', 1), right = arm(model, 'R', -1)
@@ -159,32 +143,43 @@ export function createCipe(model) {
       lid.upper(0.43 * blink)
       lid.lower(-0.13 * blink)
     }
-    const lean = low * 0.26 + seated * 0.075
-    waist(lean)
-    chest(-0.017 * breath)
+    const bend = low * 0.26 + seated * 0.075
+    const slouch = avatar.slouch * (1 - bed - low) - 0.017 * breath
+    const lean = bend + slouch
+    waist(bend)
+    chest(slouch)
     const relative = angleDelta(facing, eye.rotation.y + Math.PI)
     const pitch = controls.bedPose ? lerp(controls.standPose.pitch, -controls.bedPose.chin, bed) : eye.rotation.x
-    nod(-clamp(pitch, -avatar.headPitch, avatar.headPitch) - lean)
+    // Counter the back lean at the base of the neck. Share the nod
+    // with the upper joint and ease off the twist near full pitch.
+    const look = clamp(pitch, -avatar.headPitch, avatar.headPitch)
+    const lift = Math.max(0, look) * 0.65
+    nod(-lean - look + lift)
+    tilt(-lift)
     // Looking backwards, let the head follow the shoulders. Fading out the
     // twist before +/- pi avoids a left-to-right snap when reversing.
     const tracking = 1 - smoothstep(Math.abs(relative), 1.65, Math.PI)
     const twist = lerp(relative * tracking, controls.bedPose?.turn ?? 0, bed)
-    turn(clamp(twist, -avatar.headTurn, avatar.headTurn))
+    const limit = avatar.headTurn / (1 + 2.6 * (look / avatar.headPitch) ** 2)
+    turn(clamp(twist, -limit, limit))
 
     hold = damp(hold, item ? 1 : 0, avatar.armEase, dt)
     pillow = damp(pillow, item === 'pillow' ? 1 : 0, avatar.armEase, dt)
     const close = hold > 0.001 ? reachLimit(eye, facing) * (1 - rest - low) : 0
-    const pose = { swing, lean, low, seated, hold, pillow, close }
+    const gripPitch = 1.51 + low * 0.77 + close * 0.41
+    const inward = low * 0.42 + close * 0.46 * pillow
+    const pose = { swing, lean, low, seated, hold, pillow, close, gripPitch, inward }
     left(pose)
     right(pose)
     // A can sits inside the curled fingers. The pillow lies across both
     // upturned palms. Undo the forearm pitch so the label stays upright.
     if (item === 'pillow') {
       grip.rotation.set(0, 1.23 * pillow, 0)
-      grip.rotateX(1.51)
+      grip.rotateX(gripPitch)
+      grip.rotateY(-inward)
       grip.position.set(0.22 - 0.04 * low - 0.06 * close, 0.075, 0.12).applyQuaternion(grip.quaternion)
     } else {
-      grip.rotation.set(1.51, 0, 0)
+      grip.rotation.set(gripPitch, 0, 0)
       grip.position.set(0.046, -0.087, 0.012)
     }
   }

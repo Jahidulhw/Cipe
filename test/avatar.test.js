@@ -58,6 +58,57 @@ test('Cipe breathes, blinks and raises the correct hands without accumulating jo
   assert.ok(at('wristR').distanceTo(wrist) < 0.015)
 })
 
+test('both sleeve caps stay sewn to the cardigan as the shoulders and elbows move', () => {
+  const { eye, controls, tick, bone } = setup()
+  const coat = bone('Open_cardigan'), sleeves = bone('Sleeves')
+  const a = new Vector3(), b = new Vector3()
+  // The two meshes have separate UVs. Match their shared rim by bind
+  // position, independently of the vertex order chosen by the exporter.
+  function point(mesh, i) {
+    a.fromBufferAttribute(mesh.geometry.attributes.position, i)
+    return a.toArray().map(v => Math.round(v * 1e5)).join(',')
+  }
+  const panel = new Map()
+  for (let j = 0; j < coat.geometry.attributes.position.count; j++) panel.set(point(coat, j), j)
+  const seam = []
+  const rims = [new Set(), new Set()]
+  for (let i = 0; i < sleeves.geometry.attributes.position.count; i++) {
+    const j = panel.get(point(sleeves, i))
+    if (j === undefined) continue
+    rims[Number(sleeves.geometry.attributes.position.getX(i) > 0)].add(j)
+    seam.push([i, j]) // Include both copies where a UV seam splits a vertex.
+  }
+  assert.deepEqual(rims.map(rim => rim.size), [44, 44])
+  function check() {
+    for (const [i, j] of seam) {
+      sleeves.getVertexPosition(i, a).applyMatrix4(sleeves.matrixWorld)
+      coat.getVertexPosition(j, b).applyMatrix4(coat.matrixWorld)
+      assert.ok(a.distanceTo(b) < 1e-5, 'split sleeve at ' + a.toArray())
+    }
+  }
+  check()
+  for (const crouch of [false, true]) {
+    eye.position.y = crouch ? player.crouchHeight : player.eyeHeight
+    const speed = crouch ? player.crouchSpeed : player.speed
+    for (let i = 0; i < 20; i++) {
+      eye.position.x += speed / 60
+      tick()
+      check()
+    }
+    for (const item of ['decoy', 'pillow', null]) {
+      for (const frames of [1, 5, 42]) {
+        tick(frames, item)
+        check()
+      }
+    }
+  }
+  eye.position.copy(seatedPose(0.528).eye)
+  controls.restWeight = 1
+  controls.seated = () => true
+  tick(30)
+  check()
+})
+
 for (const crouch of [false, true]) {
   test((crouch ? 'crouch walk' : 'walk') + ' keeps a supporting foot planted and stops at rest', () => {
     const { eye, at, tick, model, bone } = setup()

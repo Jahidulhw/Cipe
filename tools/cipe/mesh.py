@@ -86,7 +86,7 @@ class Part:
         self.faces.append(ids)
         self.uv.extend(uv if uv is not None else [(0,0)]*len(ids))
 
-    def grid(self,n,m,point,closed=False,flip=False):
+    def grid(self,n,m,point,closed=False,flip=False,omit=None):
         # point returns (position, uv, weights). Keep a separate UV on each
         # side of the seam while sharing normals, positions and bone weights.
         ids,tex=[],[]
@@ -101,6 +101,7 @@ class Part:
             tex.append(coords)
         for j in range(m):
             for i in range(n):
+                if omit and omit(i,j):continue
                 q=[(j,i),(j,i+1),(j+1,i+1),(j+1,i)]
                 if flip:q.reverse()
                 self.face([ids[r][s] for r,s in q],[tex[r][s] for r,s in q])

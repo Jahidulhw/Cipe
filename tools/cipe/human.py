@@ -43,13 +43,20 @@ def standing(xyz,bones):
             return bones['finger%d-3'%n+side]['tail']
         upper=elbow-shoulder
         lower=wrist-elbow
-        e=shoulder+np.array([s*.076,.012,-.247])
-        p=e+np.array([s*.002,-.076+s*.009,-.252])
-        R1=orient(e-shoulder,[0,1,0])@orient(upper,[0,1,0]).T*np.linalg.norm(e-shoulder)/np.linalg.norm(upper)
+        # Bring the shoulder in, down and forward in the bind pose. Leave
+        # the neck and the inner end of the clavicle where they were.
+        offset=np.array([-s*.025,-.012,-.016])
+        bones['clavicle'+side]['tail']+=offset*.5
+        bones['shoulder01'+side]['head']+=offset*.5
+        joint=shoulder+offset
+        bones['shoulder01'+side]['tail']=joint
+        e=joint+np.array([s*.069,.013,-.25])
+        p=e+np.array([-s*.005,-.074+s*.009,-.252])
+        R1=orient(e-joint,[0,1,0])@orient(upper,[0,1,0]).T*np.linalg.norm(e-joint)/np.linalg.norm(upper)
         R2=orient(p-e,[0,1,0])@orient(lower,[0,1,0]).T*np.linalg.norm(p-e)/np.linalg.norm(lower)
         R3=orient([-s*.043,-.12,-1],[s*.06,1,-.1])@orient(tip(3)-wrist,tip(5)-tip(2)).T
         def move(v,part):
-            if part=='upper':return shoulder+R1@(v-shoulder)
+            if part=='upper':return joint+R1@(v-shoulder)
             if part=='lower':return e+R2@(v-elbow)
             if part=='hand':
                 q=R3@(v-wrist)
@@ -73,6 +80,12 @@ def standing(xyz,bones):
             else:continue
             for key in ['head','tail']:
                 bone[key]=move(bone[key],part)
+        # Use the existing two forearm bones to round a bent elbow. Put
+        # their pivots either side of the crease, keeping the wrist fixed.
+        for a,b,point in [('upperarm02','lowerarm01',mix(e,joint,.13)),
+                          ('lowerarm01','lowerarm02',mix(e,p,.13))]:
+            bones[a+side]['tail']=point
+            bones[b+side]['head']=point
         for i,v in enumerate(orig):
             if v[0]*s<0:continue
             if v[0]*s>.42 and v[1]<-.105:
@@ -97,9 +110,22 @@ def skin(rig,orig,points,uv,faces,weights):
         for i,t in face:
             if i not in lookup:
                 pos=points[i].copy()
+                g=weights[i].copy()
                 if part is head:
                     pos[0]*=1-.25*bell((pos[2]-1.5)/.024)*smooth((abs(pos[0])-.048)/.034)
-                lookup[i]=part.vertex(pos,weights[i])
+                    g=blend(g,{'spine01':1},smooth((1.53-pos[2])/.037))
+                else:
+                    # The first forearm joint now bends at the elbow. All
+                    # wrist skin must follow the distal part of the forearm.
+                    side='.L' if x>0 else '.R'
+                    if 'lowerarm01'+side in g:
+                        g['lowerarm02'+side]=g.get('lowerarm02'+side,0)+g.pop('lowerarm01'+side)
+                    # Taper the cut end of the skin inside the knit cuff.
+                    taper=smooth((pos[2]-.875)/.045)
+                    axis=rig.data.bones['wrist'+side].head_local
+                    pos[:2]=mix(pos[:2],np.array(axis[:2]),.52*taper)
+                    g=blend(g,{'lowerarm02'+side:1},taper)
+                lookup[i]=part.vertex(pos,g)
             ids.append(lookup[i])
         part.face(ids,[uv[t] for i,t in face])
     hand_mesh=hands.finish(rig)
@@ -112,6 +138,14 @@ def skin(rig,orig,points,uv,faces,weights):
     skin_obj=head.finish(rig)
     subdivide(skin_obj)
     mesh=skin_obj.data
+    # Fit the covered base after subdivision so the change stops below
+    # the jaw and cannot influence the face or the stubble attachment.
+    for v in mesh.vertices:
+        p=v.co
+        if p.z<1.52:
+            p.x*=1-.21*smooth((1.52-p.z)/.035)*smooth((abs(p.x)-.044)/.024)
+            if p.y>0:
+                p.y*=1-.28*smooth((1.50-p.z)/.045)
     return BVHTree.FromPolygons([v.co for v in mesh.vertices],[f.vertices[:] for f in mesh.polygons])
 
 def eyes(rig,points):
