@@ -283,24 +283,27 @@ export const journey = {
 }
 
 export const world = {
-  size: 80, // the square floor
-  cell: 1, // navigation grid
-  wallHeight: 3,
-  boundary: 0.6, // thickness of the outer walls
-  // Long walls, single blocks and low cover, placed at random.
-  walls: { count: 22, length: [6, 18], thickness: 0.6, height: 3 },
-  blocks: { count: 45, size: [1.2, 3.5], height: [1.2, 2.6] },
-  low: { count: 35, size: [0.8, 2], height: [0.5, 0.95] },
+  size: 200,
+  cell: 1.6, // navigation grid
   clear: 6, // open ground around the door
   arrive: 4.5, // arriving this far in front of the door, clear of the camera boom
   figureDistance: 26, // the figure hides at least this far from the door
   // The same opening as the bedroom doorway, which it shows.
   door: { width: door.width, height: door.height, frame: 0.16, glow: '#b45cff', beam: 40 },
-  floor: '#7b7f86', grid: '#6a6e75', cover: '#9aa0a8', wall: '#8b9098',
-  sky: '#c7d3e0', fog: [45, 120],
-  far: 150, // camera far plane in the world
+  far: 430, // includes the skyline across the bay
   walk: 3.6, sprint: 6.4, crouch: 1.8,
   camera: { back: 3.4, lift: 0.55, shoulder: 0.55, ease: 14, margin: 0.25 },
+}
+
+export const bay = {
+  name: 'Aero Bay',
+  entrance: { x: 0, z: 46, yaw: 0 },
+  sea: -9, shallows: 5, wadingSpeed: 0.52, pathWidth: 4.5,
+  plaza: { name: 'Orbit Garden', x: -16, z: 5, radius: 12, y: -4.45 },
+  garden: { name: 'Sunleaf Terraces', x: -40, z: -13, radius: 9, y: -5.8 },
+  hall: { name: 'Tide Hall', x: 24, z: -9, w: 16, d: 14, height: 6, entry: 5, y: -6.45 },
+  wind: { name: 'Windward Point', x: 55, z: -23 },
+  trees: 113, palms: 26, grassRange: 34, grassCount: 97000,
 }
 
 export const stamina = {
