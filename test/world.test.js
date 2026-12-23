@@ -15,7 +15,7 @@ test('every layout is 80 m square with cover, a clear door and a reachable hidde
   for (const seed of seeds) {
     const layout = createLayout(seed)
     assert.equal(world.size, 80)
-    const cover = layout.boxes.slice(4)
+    const cover = layout.boxes.slice(4).filter(box => box.kind !== 'door')
     assert.ok(cover.length > 60, `seed ${seed}: only ${cover.length} pieces of cover`)
     assert.ok(cover.some(box => box.kind === 'wall') && cover.some(box => box.kind === 'low'))
     for (const box of cover) {

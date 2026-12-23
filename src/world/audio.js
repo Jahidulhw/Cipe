@@ -79,6 +79,22 @@ export function createSounds() {
     pickup() {
       for (const [i, f] of [660, 880, 1320].entries()) tone({ type: 'triangle', from: f, length: 0.25, peak: 0.18, delay: i * 0.07 })
     },
+    shot(id) {
+      const big = { pistol: 0.5, shotgun: 1, smg: 0.35, rifle: 0.9 }[id] ?? 0.5
+      hiss({ from: 2400, to: 300, length: 0.08 + 0.22 * big, peak: 0.35 + 0.3 * big, q: 0.6 })
+      tone({ type: 'triangle', from: 160 - 60 * big, to: 40, length: 0.1 + 0.2 * big, peak: 0.4 + 0.3 * big })
+      if (id === 'rifle') hiss({ from: 5000, to: 2000, length: 0.05, peak: 0.3, q: 2 })
+    },
+    empty: () => tone({ type: 'square', from: 2200, to: 1800, length: 0.03, peak: 0.08 }),
+    reload() {
+      tone({ type: 'square', from: 900, to: 700, length: 0.05, peak: 0.08 })
+      tone({ type: 'square', from: 1300, to: 1100, length: 0.05, peak: 0.08, delay: 0.25 })
+    },
+    loaded: () => tone({ type: 'square', from: 1600, to: 1500, length: 0.05, peak: 0.1 }),
+    rattle() {
+      for (let i = 0; i < 6; i++) tone({ type: 'square', from: 300 + (i % 2) * 90, to: 250, length: 0.04, peak: 0.12, delay: i * 0.075 })
+    },
+    coin: () => tone({ type: 'triangle', from: 1500, to: 2100, length: 0.09, peak: 0.12 }),
     tired: () => tone({ type: 'sine', from: 220, to: 180, length: 0.12, peak: 0.12 }),
   }
 }

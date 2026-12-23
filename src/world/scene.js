@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, CapsuleGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry,
+  BackSide, BoxGeometry, CapsuleGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry,
   DirectionalLight, DoubleSide, Fog, GridHelper, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh,
   MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, PointLight, Quaternion, Scene, SphereGeometry, Vector3,
 } from 'three'
@@ -39,8 +39,19 @@ export function blobShadow(radius) {
 export function buildWorld(layout) {
   const scene = new Scene()
   scene.name = 'world'
-  scene.background = new Color(world.sky)
+  // A dome rather than a background colour: seen through the bedroom
+  // doorway, only the part inside the doorway may be drawn.
   scene.fog = new Fog(world.sky, ...world.fog)
+  const sky = new Mesh(new SphereGeometry(world.far * 0.6, 24, 12),
+    new MeshBasicMaterial({ color: world.sky, side: BackSide, fog: false, depthWrite: false }))
+  sky.name = 'sky'
+  sky.renderOrder = -10
+  sky.frustumCulled = false
+  sky.onBeforeRender = (renderer, scene, camera) => {
+    sky.position.setFromMatrixPosition(camera.matrixWorld)
+    sky.updateMatrixWorld()
+  }
+  scene.add(sky)
   scene.add(new HemisphereLight('#f2f6ff', '#5d5a55', 2.2))
   const sun = new DirectionalLight('#fff2dc', 1.6)
   sun.position.set(30, 50, 20)
@@ -78,9 +89,29 @@ export function buildWorld(layout) {
   figureShadow.position.set(layout.figure.x, 0.01, layout.figure.z)
   scene.add(figure, figureShadow)
 
+  // Coins lying about, and coins dropped by monsters.
+  const loot = layout.loot.map(({ x, z, value }) => {
+    const mesh = createCoins(value)
+    mesh.position.set(x, 0, z)
+    scene.add(mesh)
+    return { x, z, value, mesh }
+  })
+
   let time = 0
   return {
-    scene, door, figure,
+    scene, door, figure, loot,
+    drop(x, z, value) {
+      const mesh = createCoins(value)
+      mesh.position.set(x, 0, z)
+      scene.add(mesh)
+      const pile = { x, z, value, mesh }
+      loot.push(pile)
+      return pile
+    },
+    take(pile) {
+      pile.mesh.removeFromParent()
+      loot.splice(loot.indexOf(pile), 1)
+    },
     // Colour of the figure hidden here: the shelf slot it will fill.
     paintFigure(color) {
       figure.traverse(mesh => {
@@ -95,16 +126,17 @@ export function buildWorld(layout) {
       figureShadow.visible = false
     },
     // near: the camera's distance to the door, to fade the beam up close.
-    update(dt, open, near = Infinity) {
+    update(dt, urgent, near = Infinity, open = 1) {
       time += dt
       figure.rotation.y += dt * 1.2
       figure.position.y = 0.25 + Math.sin(time * 2.4) * 0.08
-      door.update(time, open, near)
+      for (const pile of loot) pile.mesh.rotation.y += dt * 1.5
+      door.update(time, urgent, near, open)
     },
     dispose() {
       scene.traverse(node => {
         if (node.geometry && !shared.has(node.geometry)) node.geometry.dispose()
-        if (node.material && node.material !== shadowMaterial && node.material !== eyeMaterial) node.material.dispose()
+        if (node.material && !sharedMaterials.has(node.material)) node.material.dispose()
       })
       scene.clear()
     },
@@ -113,62 +145,85 @@ export function buildWorld(layout) {
 
 // Geometry shared by every world stays loaded when one is unloaded.
 const shared = new Set([unitBox, shadowGeometry])
+const sharedMaterials = new Set([shadowMaterial])
 
-// The way home: a dark frame around a glowing purple panel, with a tall
-// beam above it that shows over the cover from anywhere in the world.
+// The way home: a glowing purple frame around an open doorway that shows
+// Cipe's room, with a tall beam above it that shows over the cover from
+// anywhere. From behind it is a plain dark panel.
 function createWorldDoor({ x, z, yaw }) {
-  const { width, height, glow, beam } = world.door
+  const { width, height, frame: thick, glow, beam } = world.door
   const root = new Group()
   root.name = 'worldDoor'
   root.position.set(x, 0, z)
   root.rotation.y = yaw
-  const frame = new MeshLambertMaterial({ color: '#2c2238' })
-  const post = new BoxGeometry(0.16, height + 0.16, 0.24)
+  const frameMaterial = new MeshLambertMaterial({ color: '#2c2238' })
+  const post = new BoxGeometry(thick, height + thick, 0.24)
   for (const side of [-1, 1]) {
-    const mesh = new Mesh(post, frame)
-    mesh.position.set(side * (width / 2 + 0.08), (height + 0.16) / 2, 0)
+    const mesh = new Mesh(post, frameMaterial)
+    mesh.position.set(side * (width + thick) / 2, (height + thick) / 2, 0)
     root.add(mesh)
   }
-  const lintel = new Mesh(new BoxGeometry(width + 0.32, 0.16, 0.24), frame)
-  lintel.position.y = height + 0.08
+  const lintel = new Mesh(new BoxGeometry(width + 2 * thick, thick, 0.24), frameMaterial)
+  lintel.position.y = height + thick / 2
   root.add(lintel)
-  const panelMaterial = new MeshBasicMaterial({ color: glow, side: DoubleSide, fog: false })
-  const panel = new Mesh(new PlaneGeometry(width, height), panelMaterial)
-  panel.position.y = height / 2
-  root.add(panel)
-  // Two dark leaves slide in from the sides as the door closes.
-  const leafMaterial = new MeshLambertMaterial({ color: '#1b1522', side: DoubleSide })
-  const leaves = [-1, 1].map(side => {
-    const leaf = new Mesh(new PlaneGeometry(width / 2, height), leafMaterial)
-    leaf.position.set(side * width * 0.75, height / 2, 0.01)
-    leaf.userData.side = side
-    root.add(leaf)
-    return leaf
-  })
+  // A glowing strip around the opening on the front.
+  const glowMaterial = new MeshBasicMaterial({ color: glow, fog: false })
+  const strips = [[0.03, height, -(width / 2 + 0.015), height / 2], [0.03, height, width / 2 + 0.015, height / 2],
+    [width + 0.06, 0.03, 0, height + 0.015]]
+  for (const [w, h, sx, sy] of strips) {
+    const strip = new Mesh(new BoxGeometry(w, h, 0.02), glowMaterial)
+    strip.position.set(sx, sy, -0.125)
+    root.add(strip)
+  }
+  // Seen from behind, the opening is closed.
+  const backing = new Mesh(new PlaneGeometry(width, height), new MeshLambertMaterial({ color: '#1b1522' }))
+  backing.position.set(0, height / 2, 0.02)
+  root.add(backing)
   const beamMaterial = new MeshBasicMaterial({
     color: glow, transparent: true, opacity: 0.6, depthWrite: false, fog: false, side: DoubleSide,
   })
   const shaft = new Mesh(new CylinderGeometry(0.35, 0.6, beam, 16, 1, true), beamMaterial)
   shaft.position.y = height + beam / 2
   root.add(shaft)
-  const light = new PointLight(glow, 30, 14, 1.6)
-  light.position.set(0, height * 0.6, 0)
+  const light = new PointLight(glow, 20, 12, 1.6)
+  light.position.set(0, height * 0.6, -0.6)
   root.add(light)
-  const color = new Color(glow)
+  const color = new Color(glow), danger = new Color('#ff3b3b'), mix = new Color()
 
   return {
     root,
-    // open: 1 fully open, 0 shut.
-    update(time, open, near) {
-      const pulse = 0.85 + 0.15 * Math.sin(time * 3)
-      panelMaterial.color.copy(color).multiplyScalar(0.25 + 0.75 * open * pulse)
+    // Seen from the bedroom, through the doorway, the beam rises out of sight.
+    set beam(on) { shaft.visible = on && beamMaterial.opacity > 0.01 },
+    // urgent: 0 calm, 1 about to shut, when it glows red. open: 0 shut.
+    update(time, urgent, near, open = 1) {
+      const pulse = 0.85 + 0.15 * Math.sin(time * (3 + 9 * urgent))
+      mix.copy(color).lerp(danger, urgent)
+      glowMaterial.color.copy(mix).multiplyScalar((0.3 + 0.7 * open) * pulse)
+      beamMaterial.color.copy(mix)
       beamMaterial.opacity = (0.15 + 0.5 * open * pulse) * Math.min(1, Math.max(0, (near - 5) / 6))
       shaft.visible = beamMaterial.opacity > 0.01
-      light.intensity = 30 * open * pulse
-      for (const leaf of leaves) leaf.position.x = leaf.userData.side * width * (0.25 + 0.5 * open)
-      leaves[0].visible = leaves[1].visible = open < 0.999
+      light.color.copy(mix)
+      light.intensity = 20 * open * pulse
     },
   }
+}
+
+const coinGeometry = new CylinderGeometry(0.09, 0.09, 0.025, 14)
+const coinMaterial = new MeshLambertMaterial({ color: '#ffcc33', emissive: '#7a5200' })
+
+// A small stack of coins; bigger piles stand taller.
+export function createCoins(value) {
+  const pile = new Group()
+  pile.name = 'coins'
+  const count = Math.max(1, Math.min(8, Math.round(value / 3)))
+  for (let i = 0; i < count; i++) {
+    const coin = new Mesh(coinGeometry, coinMaterial)
+    coin.position.set((i % 3 - 1) * 0.05, 0.02 + i * 0.026, ((i * 7) % 3 - 1) * 0.04)
+    coin.rotation.y = i
+    pile.add(coin)
+  }
+  pile.add(blobShadow(0.16))
+  return pile
 }
 
 const runnerBody = new CapsuleGeometry(1, 1, 6, 12)
@@ -176,7 +231,8 @@ const bruteBody = new BoxGeometry(1, 1, 1)
 const eyeGeometry = new SphereGeometry(1, 10, 8)
 const hornGeometry = new ConeGeometry(1, 1, 10)
 const eyeMaterial = new MeshBasicMaterial({ color: '#fff7c2' })
-for (const geometry of [runnerBody, bruteBody, eyeGeometry, hornGeometry]) shared.add(geometry)
+for (const geometry of [runnerBody, bruteBody, eyeGeometry, hornGeometry, coinGeometry]) shared.add(geometry)
+sharedMaterials.add(eyeMaterial).add(coinMaterial)
 
 // A monster as plain shapes: a red capsule for the fast one, a broad green
 // block for the tough one, with glowing eyes on the side that faces you.

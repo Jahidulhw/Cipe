@@ -1,5 +1,5 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
-import { door, furniture, player, room, seat, sleep, windowCover } from './config.js'
+import { door, furniture, player, portal, room, seat, sleep, windowCover } from './config.js'
 
 const halfWidth = room.width / 2
 const halfDepth = room.depth / 2
@@ -70,12 +70,46 @@ const obstacles = [
   },
 ]
 
+// While the door stands open the wall has a gap: the doorway, with the
+// jambs either side, out to the far face of the wall where the world begins.
+let doorwayOpen = false
+export function setDoorway(open) { doorwayOpen = open }
+const gap = { from: door.z - door.width / 2, to: door.z + door.width / 2 }
+
+function throughDoorway(position, radius) {
+  const face = -halfWidth + room.baseDepth
+  if (position.x >= face + radius) return false
+  if (position.x < face) {
+    // In the opening: the jambs hold the sides.
+    position.z = MathUtils.clamp(position.z, gap.from + radius, gap.to - radius)
+    return true
+  }
+  if (position.z < gap.from || position.z > gap.to) return false
+  // Round the corners of the opening.
+  for (const z of [gap.from, gap.to]) {
+    const dx = position.x - face, dz = position.z - z
+    const distance = Math.hypot(dx, dz)
+    if (distance < radius && distance > 1e-9) {
+      position.x = face + dx * radius / distance
+      position.z = z + dz * radius / distance
+    }
+  }
+  return true
+}
+
 export function constrain(position, solids = [], radius = player.radius) {
+  if (doorwayOpen && position.x < -halfWidth + portal.squeezeZone &&
+    position.z > gap.from - portal.squeezeZone / 2 && position.z < gap.to + portal.squeezeZone / 2) {
+    radius = Math.min(radius, portal.squeeze)
+  }
   const edge = room.baseDepth + radius
-  position.x = MathUtils.clamp(position.x, -halfWidth + edge, halfWidth - edge)
+  const open = doorwayOpen && throughDoorway(position, radius)
+  position.x = MathUtils.clamp(position.x, open ? portal.plane - 1 : -halfWidth + edge, halfWidth - edge)
   position.z = MathUtils.clamp(position.z, -halfDepth + edge, halfDepth - edge)
 
   for (const box of obstacles) {
+    // The casing only stands either side of an open doorway.
+    if (box.side < 0 && doorwayOpen && position.z > gap.from && position.z < gap.to) continue
     const dx = halfWidth - box.depth - position.x * box.side
     const dz = Math.max(0, Math.abs(position.z - box.z) - box.width / 2)
     const distance = Math.hypot(dx, dz)

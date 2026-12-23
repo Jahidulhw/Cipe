@@ -6,6 +6,8 @@ import { collide, flowField, nextStep, segmentClear } from './space.js'
 export function createHorde({ layout, rng, health = 1, makeBody = () => null }) {
   const list = []
   const { grid, boxes, half } = layout
+  // Monsters also keep out of the doorway home.
+  const solid = layout.keepOut ? [...boxes, layout.keepOut] : boxes
   let field = null
   let fieldCell = -1
   let fieldAge = Infinity
@@ -85,7 +87,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
       const fade = Math.exp(-combat.pushDecay * dt)
       m.pushX *= fade
       m.pushZ *= fade
-      collide(m, m.spec.radius, boxes, half)
+      collide(m, m.spec.radius, solid, half)
       if (distance > 1e-6) m.facing = Math.atan2(player.x - m.x, player.z - m.z)
       if (distance < reach && m.cooldown <= 0) {
         m.cooldown = m.spec.cooldown

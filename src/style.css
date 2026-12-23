@@ -224,3 +224,43 @@ kbd:last-child {
 .run-fade { position: absolute; inset: 0; background: #07050b; opacity: 0; }
 /* The room's own prompt is replaced by the run's while beyond the door. */
 .in-world #hotbar, .in-world #prompt, .in-world #toast { display: none !important; }
+.run-bank { color: #ffd760; }
+.run-purse { display: none; color: #ffe9a8; }
+.run-purse.shown { display: inline; }
+.run-weapons {
+  position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); gap: 8px;
+}
+.playing.in-world #run .run-weapons, .playing.in-world #run .run-ammo { display: flex; }
+.run-slot {
+  position: relative; width: 74px; height: 54px; border-radius: 10px;
+  background: #201b28d0; border: 1px solid #ffffff26; display: grid; place-items: center;
+}
+.run-slot.selected { border-color: #c58bff; box-shadow: 0 0 0 2px #c58bff80; }
+.run-slot kbd { position: absolute; top: 3px; left: 4px; height: 15px; min-width: 9px; font-size: 10px; }
+.run-picture svg { width: 62px; height: 43px; display: block; }
+.run-ammo {
+  position: absolute; right: 22px; bottom: 22px; flex-direction: column; align-items: flex-end; gap: 2px;
+  padding: 8px 14px; border-radius: 10px; background: #201b28d0; border: 1px solid #ffffff26; min-width: 110px;
+}
+.run-ammo b { font-size: 26px; }
+.run-ammo.low b { color: #ff8a8a; }
+.run-ammo span { font-size: 13px; opacity: 0.8; }
+.run-ammo i { display: block; height: 3px; background: #c58bff; align-self: stretch; width: 0; }
+#run .run-marker {
+  display: block; position: absolute; top: 50%; left: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px;
+  opacity: 0; transform: rotate(45deg);
+  background:
+    linear-gradient(#fff, #fff) center top / 2px 8px no-repeat,
+    linear-gradient(#fff, #fff) center bottom / 2px 8px no-repeat,
+    linear-gradient(#fff, #fff) left center / 8px 2px no-repeat,
+    linear-gradient(#fff, #fff) right center / 8px 2px no-repeat;
+}
+#run .run-marker.kill { filter: drop-shadow(0 0 2px #f00) hue-rotate(0deg); background-color: transparent; }
+#run .run-marker.kill {
+  background:
+    linear-gradient(#ff4d4d, #ff4d4d) center top / 2px 8px no-repeat,
+    linear-gradient(#ff4d4d, #ff4d4d) center bottom / 2px 8px no-repeat,
+    linear-gradient(#ff4d4d, #ff4d4d) left center / 8px 2px no-repeat,
+    linear-gradient(#ff4d4d, #ff4d4d) right center / 8px 2px no-repeat;
+}
+.aiming #reticle { transform: translate(-50%, -50%) scale(0.6); }

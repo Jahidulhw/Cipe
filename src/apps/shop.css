@@ -1,0 +1,22 @@
+.shop { height: 100%; overflow: auto; padding: 18px 22px; box-sizing: border-box; background: #17131f; color: #eee8ff; }
+.shop-top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.shop h1 { margin: 0; font-size: 24px; }
+.shop-balance { font-size: 20px; font-weight: 700; color: #ffd760; }
+.shop-note { margin: 6px 0 14px; opacity: 0.7; font-size: 13px; }
+.shop-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+.shop-card {
+  display: flex; gap: 14px; padding: 12px; border-radius: 12px;
+  background: #221c2e; border: 1px solid #ffffff1c;
+}
+.shop-card.owned { border-color: #c58bff70; }
+.shop-picture { flex: 0 0 120px; display: grid; place-items: center; background: #2d2540; border-radius: 10px; }
+.shop-picture svg { width: 110px; height: 77px; }
+.shop-body { flex: 1; min-width: 0; }
+.shop h2 { margin: 0 0 6px; font-size: 17px; }
+.shop dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0 0 10px; font-size: 13px; }
+.shop dt { opacity: 0.6; }
+.shop dd { margin: 0; }
+.shop-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.shop-buttons button { padding: 6px 10px; font-size: 13px; border-radius: 8px; }
+.shop-buttons button:disabled { opacity: 0.45; cursor: default; background: #e2d9ff; }
+.shop-status { min-height: 1.2em; margin: 12px 0 0; color: #c9b6ff; }

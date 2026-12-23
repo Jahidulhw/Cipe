@@ -269,8 +269,8 @@ export const seat = {
 
 // Phase A: the door opens to a random test world. Metres, seconds, m/s.
 export const journey = {
-  hold: 1.2, // seconds of holding E on the bedroom door to open it
-  fade: 0.45, // seconds to fade to black and back
+  hold: 0.6, // seconds of holding E on the bedroom door before it swings open
+  fade: 0.45, // seconds to fade to black when waking up in bed
   quiet: 60, // seconds before the first monsters
   closing: 75, // seconds the door takes to close once they appear
   enterRadius: 1.1, // walking this close to the glowing door goes home
@@ -294,7 +294,8 @@ export const world = {
   clear: 6, // open ground around the door
   arrive: 4.5, // arriving this far in front of the door, clear of the camera boom
   figureDistance: 26, // the figure hides at least this far from the door
-  door: { width: 1.4, height: 2.4, glow: '#b45cff', beam: 40 },
+  // The same opening as the bedroom doorway, which it shows.
+  door: { width: door.width, height: door.height, frame: 0.16, glow: '#b45cff', beam: 40 },
   floor: '#7b7f86', grid: '#6a6e75', cover: '#9aa0a8', wall: '#8b9098',
   sky: '#c7d3e0', fog: [45, 120],
   far: 150, // camera far plane in the world
@@ -343,3 +344,51 @@ export const trophies = {
   colors: ['#ffd23f', '#5ad1ff', '#ff6fb5', '#7bed7b', '#ff9a3c', '#b48cff', '#ffffff', '#ff4d4d'],
   storageKey: 'cipe.shelf',
 }
+
+// The bedroom doorway and the world's door are two ends of one opening.
+export const portal = {
+  plane: -room.width / 2 - door.wall, // the outer face of the bedroom wall at the doorway
+  shut: 0.9, // metres back into the room before the door shuts behind him
+  // The open door leaves a narrow way past it: he turns his shoulders,
+  // taking up this radius instead within this distance of the doorway.
+  squeeze: 0.2, squeezeZone: 1.0,
+  body: 1.6, // closer than this to the doorway, Cipe is drawn on both sides
+  keepOut: 1.0, // monsters stay this far in front of the world's door
+  rattle: 0.5, // seconds the handle rattles when the next world isn't ready
+}
+
+export const coins = {
+  kill: { runner: 4, brute: 12 },
+  piles: 14, pile: [8, 25], // loot lying around each world
+  lootDistance: 8, // no closer to the door than this
+  pickup: 0.9, magnet: 3.5, magnetSpeed: 10,
+  storageKey: 'cipe.save',
+}
+
+// Made-up guns. Damage per pellet, rate in shots per second, spread in
+// degrees, recoil in radians of view kick. An ammo pack is rounds for a price.
+export const guns = {
+  pistol: {
+    name: 'Pip-9', price: 100, damage: 24, pellets: 1, rate: 4, auto: false, magazine: 12, reload: 1.1,
+    spread: 1.4, aimSpread: 0.3, range: 60, recoil: 0.03, push: 1.5, start: 36, ammo: { price: 15, rounds: 24 },
+    color: '#4c5260', accent: '#c58bff',
+  },
+  shotgun: {
+    name: 'Thunderpop', price: 300, damage: 11, pellets: 8, rate: 1.1, auto: false, magazine: 6, reload: 2.1,
+    spread: 6.5, aimSpread: 4.5, range: 24, recoil: 0.09, push: 1.4, start: 18, ammo: { price: 25, rounds: 12 },
+    color: '#6b4a32', accent: '#ff9a3c',
+  },
+  smg: {
+    name: 'Buzzline', price: 500, damage: 12, pellets: 1, rate: 11, auto: true, magazine: 30, reload: 1.6,
+    spread: 3.2, aimSpread: 1.5, range: 45, recoil: 0.016, push: 0.6, start: 90, ammo: { price: 30, rounds: 60 },
+    color: '#2f3a46', accent: '#5ad1ff',
+  },
+  rifle: {
+    name: 'Longreach', price: 900, damage: 85, pellets: 1, rate: 1.3, auto: false, magazine: 5, reload: 2.4,
+    spread: 2.5, aimSpread: 0.05, range: 90, recoil: 0.11, push: 5, start: 15, ammo: { price: 40, rounds: 15 },
+    color: '#3d4a33', accent: '#7bed7b',
+  },
+}
+
+// Right click: a narrower view and, in third person, a closer camera.
+export const aiming = { zoom: 0.62, back: 1.7, shoulder: 0.7, ease: 14 }

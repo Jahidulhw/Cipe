@@ -1,10 +1,11 @@
-import { BoxGeometry, CylinderGeometry, Frustum, Group, MathUtils, Matrix4, Mesh, MeshLambertMaterial, MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three'
-import { combat, door as roomDoor, journey, player, room, stamina as staminaSpec, trophies, world } from '../config.js'
+import { BoxGeometry, CylinderGeometry, Frustum, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Plane, Quaternion, Vector3 } from 'three'
+import { aiming, coins as coinSpec, combat, door as roomDoor, journey, player, portal, room, stamina as staminaSpec, trophies, world } from '../config.js'
 import { setGround } from '../gait.js'
+import { setDoorway } from '../player.js'
 import { createLayout, sightHeight } from './layout.js'
 import { createRun } from './run.js'
 import { createHorde, hiddenFrom } from './monsters.js'
-import { createStamina, stepCan, swingTargets } from './combat.js'
+import { createStamina, rayMonsters, stepCan, swingTargets } from './combat.js'
 import { collide, rayBoxes } from './space.js'
 import { buildWorld, createMonsterBody } from './scene.js'
 import { createHud } from './hud.js'
@@ -12,8 +13,13 @@ import { createSounds } from './audio.js'
 import { createShelfRecord } from './shelf.js'
 import { createTrophies } from './trophies.js'
 import { createRandom } from './random.js'
+import { createLink, crossedIn, front, local, opening, roomEnd } from './link.js'
+import { createPortalRenderer } from './portal.js'
+import { createPurse, save } from './save.js'
+import { createGunState } from './guns.js'
+import { createGunModel, createShotEffects } from './weapons.js'
 
-const { clamp, damp } = MathUtils
+const { clamp, damp, lerp } = MathUtils
 const angleDelta = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 
 // Cipe's keyboard as a club: a flat dark slab with a green glow along the
@@ -31,29 +37,45 @@ function createKeyboard() {
 
 const canGeometry = new CylinderGeometry(0.033, 0.033, 0.12, 12)
 const canMaterial = new MeshLambertMaterial({ color: '#d8322b', emissive: '#40100c' })
+// Guns sit in the hand's frame: the barrel points where Cipe faces.
+const gunMount = { rotation: [0, Math.PI, 0], position: [0, 0.02, 0] }
 
-// The trips through the bedroom door. The room hands over its scene,
-// camera and controls. While away, update() runs the world and says what
-// to draw; at home, updateHome() runs the door and the fade back in.
-export function createJourney({ roomScene, camera, cipe, controls, items, doorway, canvas }) {
+// The trips through the bedroom door. The next world is made in the
+// background while Cipe is home. Holding E opens the door onto it, and he
+// walks through the doorway into it and back, with no cut: each side is
+// drawn through the opening of the other.
+export function createJourney({ renderer, roomScene, camera, cipe, controls, items, doorway, canvas, views }) {
   const hud = createHud()
   const sounds = createSounds()
   const shelf = createShelfRecord()
   const trophyShelf = createTrophies(roomScene, shelf.count)
   const stamina = createStamina()
   const keyboard = createKeyboard()
+  const purse = createPurse(save)
+  const portals = createPortalRenderer(renderer)
   const follow = new PerspectiveCamera(camera.fov, camera.aspect, 0.1, world.far)
   follow.layers.enable(1) // Cipe's body is drawn on layer 1, like the room's shoulder view.
+  const roomFollow = follow.clone()
   const keys = new Set()
   const roomFar = camera.far
+  const baseFov = camera.fov
+  const leaf = roomScene.getObjectByName('doorLeaf')
+  // The room seen from beyond its doorway: everything past the far face of the wall.
+  const roomCut = new Plane().setFromNormalAndCoplanarPoint(new Vector3(1, 0, 0), new Vector3(portal.plane, 0, 0))
   let doorsOpened = 0
-  let mode = 'home' // 'home' or 'world'
+  let space = 'room' // where Cipe is: 'room' or 'world'
   let fade = 0, fadeTarget = 0, afterFade = null
-  let hold = 0, holding = false
-  let w = null // everything about the world being visited
+  let hold = 0, holding = false, rattle = 0
+  let preparing = false
+  let w = null // the world beyond the door, made ahead of time
+  let lastRoomView = null
+  const lastEye = camera.position.clone()
+  let gunNote = 0
 
   hud.shelf(shelf.count)
   hud.door('')
+  hud.coins(save.coins, null)
+  save.subscribe(() => hud.coins(save.coins, space === 'world' ? purse.carried : null))
 
   function fadeTo(value, then) {
     fadeTarget = value
@@ -71,137 +93,307 @@ export function createJourney({ roomScene, camera, cipe, controls, items, doorwa
   }
   const busy = () => afterFade !== null
 
-  // Home: E held on the closed door opens it, then fades into a new world.
-  function startHold() {
-    if (mode !== 'home' || busy() || doorway.open) return false
-    holding = true
-    return true
+  // Make the next world: its layout, scene and shaders, a piece per frame
+  // so the room keeps its frame rate. The door opens only once it's ready.
+  async function prepare() {
+    if (preparing || w) return
+    preparing = true
+    const pause = () => new Promise(resolve => setTimeout(resolve, 0))
+    await pause()
+    const level = doorsOpened
+    const seed = (Math.random() * 2 ** 31) >>> 0
+    const layout = createLayout(seed, level)
+    await pause()
+    const built = buildWorld(layout)
+    const link = createLink({ x: layout.door.x, z: layout.door.z, yaw: layout.door.yaw })
+    const toWorld = new Matrix4().fromArray(link.matrix())
+    const toRoom = new Matrix4().fromArray(link.matrix(true))
+    const worldFront = front(link.world)
+    const cut = new Plane().setFromNormalAndCoplanarPoint(new Vector3(worldFront.x, 0, worldFront.z),
+      new Vector3(link.world.x, 0, link.world.z))
+    built.paintFigure(trophies.colors[shelf.count % trophies.colors.length])
+    const effects = createShotEffects(built.scene)
+    // Compile the world's shaders, plain and cut at the doorway, before it shows.
+    await pause()
+    renderer.clippingPlanes = [cut]
+    const clipped = renderer.compileAsync(built.scene, camera)
+    renderer.clippingPlanes = []
+    await Promise.all([clipped, renderer.compileAsync(built.scene, camera)]).catch(() => {})
+    const rng = createRandom(seed ^ 0x9e3779b9)
+    w = {
+      level, layout, built, link, toWorld, toRoom, cut, rng, effects,
+      entered: false, run: null, horde: null,
+      health: combat.health, hurtSafe: 0, carrying: false,
+      push: { x: 0, z: 0 }, dodge: null, dodgeWait: 0,
+      swing: null, swingWait: 0, canWait: 0, cans: [], third: views.thirdPerson,
+      boom: new Vector3(), boomReady: false, lastTick: Infinity,
+      slot: 0, guns: new Map(), trigger: false, pulled: false, aiming: false, aim: 0, kick: 0, flash: 0,
+      cameraBoxes: layout.boxes,
+    }
+    preparing = false
   }
-  function stopHold() {
-    holding = false
+
+  // Unload a world: its scene and monsters. Then make the next one.
+  function unload() {
+    if (!w) return
+    w.horde?.clear()
+    if (cipe.model.parent === w.built.scene) roomScene.add(cipe.model)
+    detachWeapon()
+    w.built.dispose()
+    w = null
+    prepare()
+  }
+
+  // Home: E on the shut door, held, opens it onto the next world. Not
+  // ready yet, the handle rattles. E on the open door shuts it again.
+  function useDoor() {
+    if (space !== 'room' || busy()) return
+    if (doorway.open) {
+      if (!w?.entered) doorway.toggle()
+      return
+    }
+    holding = true
+    hold = 0
   }
 
   function updateHome(dt) {
     stepFade(dt)
     hud.update(dt)
+    shakeHandle(dt)
     const aimed = controls.active() && !controls.resting() && doorway.inView(camera) && !busy()
-    if (holding && aimed && keys.has('KeyE')) {
+    if (holding && aimed && keys.has('KeyE') && !doorway.open) {
       hold = Math.min(1, hold + dt / journey.hold)
-      if (!doorway.open && hold > 0.25) doorway.toggle()
       if (hold >= 1) {
         holding = false
-        hold = 0
-        sounds.door()
-        fadeTo(1, enter)
+        if (w) {
+          doorway.toggle()
+          sounds.door()
+        } else {
+          rattle = portal.rattle
+          sounds.rattle()
+          hud.say('The handle rattles. Not yet…', 1.5)
+        }
       }
-    } else {
-      holding = false
-      if (hold > 0 && doorway.open && !busy()) doorway.toggle()
-      hold = 0
+    } else holding = false
+    hud.prompt(aimed ? (doorway.open ? (w?.entered ? '' : 'Shut the door') : holding ? 'Opening…' : 'Hold to open the door') : '',
+      holding ? hold : null)
+    setDoorway(Boolean(w) && doorway.angle > roomDoor.open * 0.85)
+
+    // Through the doorway into the world.
+    if (w && doorway.open && crossedIn(roomEnd, lastEye, camera.position, -0.05)) {
+      enterWorld()
+      lastEye.copy(camera.position)
+      return
     }
-    hud.prompt(aimed ? (holding ? 'Opening…' : 'Hold to open the door') : '', holding ? hold : null)
+    lastEye.copy(camera.position)
+    // Back home: once he is clear of the door it shuts, and the next world is made.
+    if (w?.entered && doorway.open && local(roomEnd, camera.position).ahead > portal.shut) doorway.toggle()
+    if (w?.entered && !doorway.open && doorway.angle === 0) unload()
   }
 
-  function enter() {
-    const level = doorsOpened++
-    const seed = (Math.random() * 2 ** 31) >>> 0
-    const layout = createLayout(seed, level)
-    const built = buildWorld(layout)
-    const run = createRun(level)
-    const rng = createRandom(seed ^ 0x9e3779b9)
-    w = {
-      layout, built, run, rng,
-      horde: createHorde({ layout, rng, health: run.settings.health, makeBody: createMonsterBody(built.scene) }),
-      health: combat.health, hurtSafe: 0, carrying: false, armed: false,
-      push: { x: 0, z: 0 }, dodge: null, dodgeWait: 0,
-      swing: null, swingWait: 0, canWait: 0, cans: [], third: true,
-      boom: new Vector3(), boomReady: false, lastTick: Infinity,
+  // The handle rattles: the shut leaf shakes on its hinges.
+  function shakeHandle(dt) {
+    if (rattle <= 0 || !leaf) return
+    rattle = Math.max(0, rattle - dt)
+    leaf.rotation.y = -0.012 * Math.abs(Math.sin(rattle * 55)) * (rattle / portal.rattle)
+    if (!rattle) leaf.rotation.y = -doorway.angle
+    renderer.shadowMap.needsUpdate = true
+  }
+
+  function enterWorld() {
+    if (!w.entered) {
+      w.entered = true
+      doorsOpened++
+      w.run = createRun(w.level)
+      w.horde = createHorde({ layout: w.layout, rng: w.rng, health: w.run.settings.health, makeBody: createMonsterBody(w.built.scene) })
+      w.health = combat.health
+      stamina.reset()
+      hud.say(w.level ? 'A new world. A little harder this time.' : 'Find the figure. Get back before the door shuts.', 4)
     }
-    // The camera boom also stops at the door frame.
-    const across = Math.abs(Math.sin(layout.door.yaw)) > 0.5
-    const frame = world.door.width + 0.5
-    w.cameraBoxes = [...layout.boxes, { x: layout.door.x, z: layout.door.z,
-      w: across ? 0.4 : frame, d: across ? frame : 0.4, h: world.door.height + 0.2 }]
-    built.paintFigure(trophies.colors[shelf.count % trophies.colors.length])
-    // Put away whatever was in hand. Room items stay in the hotbar at home.
+    space = 'world'
+    camera.position.applyMatrix4(w.toWorld)
+    camera.rotation.y += w.link.theta
+    // Carry the shoulder camera through too, so the view doesn't jump.
+    if (lastRoomView && lastRoomView !== camera) {
+      w.boom.copy(lastRoomView.position).applyMatrix4(w.toWorld)
+      w.boomReady = true
+    } else w.boomReady = false
+    w.third = views.thirdPerson
     if (items.selected >= 0) items.select(items.selected)
     items.update(0, { active: false })
-    built.scene.add(cipe.model)
-    cipe.grip.add(keyboard)
-    setGround({ floor: toe => collide(toe, 0.075, layout.boxes, layout.half), speed: staminaSpec.dodgeSpeed })
-    camera.position.set(layout.spawn.x, player.eyeHeight, layout.spawn.z)
-    camera.rotation.set(-0.12, layout.spawn.yaw, 0, 'YXZ')
+    w.built.scene.add(cipe.model)
+    setGround({ floor: toe => collide(toe, 0.075, w.layout.boxes, w.layout.half), speed: staminaSpec.dodgeSpeed })
     camera.far = world.far
     camera.updateProjectionMatrix()
-    doorway.set(false)
-    stamina.reset()
-    mode = 'world'
+    refreshSlots()
+    attachWeapon()
     hud.world(true)
-    hud.door(level + 1)
-    hud.carrying(false)
-    hud.say(level ? 'A new world. A little harder this time.' : 'Find the figure. Get back before the door closes.', 4)
-    fadeTo(0, null)
+    hud.door(w.level + 1)
+    hud.carrying(w.carrying)
+    hud.coins(save.coins, purse.carried)
   }
 
-  // reason: 'home' through the door, 'dead', or 'closed' when the door shut.
-  function leave(reason) {
+  // Back through the opening into the room: bank the coins and any figure.
+  function comeHome() {
+    space = 'room'
+    camera.position.applyMatrix4(w.toRoom)
+    camera.rotation.y -= w.link.theta
+    if (w.third) views.seed(w.boom.clone().applyMatrix4(w.toRoom))
+    if (views.thirdPerson !== w.third) views.toggle()
+    roomScene.add(cipe.model)
+    detachWeapon()
+    setAim(false)
+    setGround(null)
+    camera.far = roomFar
+    camera.fov = baseFov
+    camera.updateProjectionMatrix()
+    hud.world(false)
+    hud.door('')
+    const banked = purse.bank()
+    const notes = []
+    if (banked) notes.push(`+${banked} coins banked`)
+    if (w.carrying) {
+      w.carrying = false
+      if (shelf.add() >= 0) {
+        trophyShelf.show(shelf.count)
+        hud.shelf(shelf.count)
+        sounds.pickup()
+        notes.push(`Figure saved on the shelf: ${shelf.count}/${trophies.total}`)
+      }
+    }
+    hud.carrying(false)
+    hud.coins(save.coins, null)
+    hud.say(notes.length ? notes.join(' · ') : 'Home safe.', 3.5)
+    lastEye.copy(camera.position)
+  }
+
+  // Dying, or the door shutting on him: wake up in bed with nothing he carried.
+  function blackout(reason) {
     if (busy()) return
-    if (reason === 'home') sounds.door()
+    if (reason === 'closed' && doorway.open) doorway.toggle()
     fadeTo(1, () => {
-      const { built, horde, carrying } = w
-      horde.clear()
-      keyboard.removeFromParent()
+      const carrying = w.carrying
+      space = 'room'
       roomScene.add(cipe.model)
-      built.dispose()
-      w = null
+      detachWeapon()
+      setAim(false)
       setGround(null)
       camera.far = roomFar
+      camera.fov = baseFov
       camera.updateProjectionMatrix()
       doorway.set(false)
-      mode = 'home'
+      setDoorway(false)
+      unload()
+      const lost = purse.lose()
       hud.world(false)
       hud.door('')
       hud.carrying(false)
-      if (reason === 'home') {
-        // Back in through the bedroom door, which shuts behind him.
-        camera.position.set(-room.width / 2 + player.startInset, player.eyeHeight, roomDoor.z)
-        camera.rotation.set(player.pitch, player.yaw + Math.PI * 0.35, 0, 'YXZ')
-        if (carrying && shelf.add() >= 0) {
-          trophyShelf.show(shelf.count)
-          hud.shelf(shelf.count)
-          sounds.pickup()
-          hud.say(`Figure saved on the shelf: ${shelf.count}/${trophies.total}`, 4)
-        } else hud.say('Home safe.', 2.5)
-      } else {
-        // Wake up in bed: stand beside it, then lie down, so getting up lands there.
-        const { x, z, yaw } = journey.wake
-        camera.position.set(x, player.eyeHeight, z)
-        camera.rotation.set(0, yaw, 0, 'YXZ')
-        controls.lieDown()
-        const lost = carrying ? ' The figure you carried is gone.' : ''
-        hud.say((reason === 'closed' ? 'The door closed on you. You woke up in bed.' : 'You woke up in bed.') + lost, 4.5)
-      }
+      hud.coins(save.coins, null)
+      const { x, z, yaw } = journey.wake
+      camera.position.set(x, player.eyeHeight, z)
+      camera.rotation.set(0, yaw, 0, 'YXZ')
+      lastEye.copy(camera.position)
+      controls.lieDown()
+      const gone = [carrying && 'the figure', lost && `${lost} coins`].filter(Boolean).join(' and ')
+      hud.say((reason === 'closed' ? 'The door shut on you. You woke up in bed.' : 'You woke up in bed.') +
+        (gone ? ` You lost ${gone}.` : ''), 4.5)
+      renderer.shadowMap.needsUpdate = true
       fadeTo(0, null)
     })
   }
 
-  // Input while away. The room's own handlers ignore these keys out here.
+  // Weapons: the keyboard in slot 1, then the equipped guns.
+  function slots() { return ['keyboard', ...save.loadout].slice(0, 5) }
+  function refreshSlots() {
+    const ids = slots()
+    if (w.slot >= ids.length) w.slot = 0
+    for (const id of ids.slice(1)) if (!w.guns.has(id)) w.guns.set(id, createGunState(id, save))
+  }
+  const models = new Map()
+  function weaponModel(id) {
+    if (id === 'keyboard') return keyboard
+    if (!models.has(id)) {
+      const made = createGunModel(id)
+      made.model.rotation.set(...gunMount.rotation)
+      made.model.position.set(...gunMount.position)
+      const holder = new Group()
+      holder.add(made.model)
+      holder.userData = made
+      models.set(id, holder)
+    }
+    return models.get(id)
+  }
+  const currentId = () => (w ? slots()[w.slot] ?? 'keyboard' : 'keyboard')
+  function attachWeapon() {
+    detachWeapon()
+    cipe.grip.add(weaponModel(currentId()))
+  }
+  function detachWeapon() {
+    keyboard.removeFromParent()
+    for (const model of models.values()) model.removeFromParent()
+  }
+  function select(slot) {
+    if (slot >= slots().length || slot === w.slot) return
+    w.slot = slot
+    w.swing = null
+    w.trigger = false
+    if (currentId() === 'keyboard') setAim(false)
+    attachWeapon()
+  }
+  function setAim(on) {
+    if (w) w.aiming = on
+    document.body.classList.toggle('aiming', on)
+  }
+
+  // Input while beyond the door. The room's own handlers ignore these keys out here.
   document.addEventListener('keydown', event => {
     keys.add(event.code)
-    if (mode !== 'world' || !controls.active() || event.repeat || busy()) return
+    if (space !== 'world' || !controls.active() || event.repeat || busy()) return
     if (event.code === 'Space') {
       event.preventDefault()
       dodge()
     }
     if (event.code === 'KeyV') w.third = !w.third
     if (event.code === 'KeyE') pickUp()
+    if (event.code === 'KeyR') reload()
+    const digit = /^Digit([1-5])$/.exec(event.code)?.[1]
+    if (digit) select(digit - 1)
   })
   document.addEventListener('keyup', event => keys.delete(event.code))
-  window.addEventListener('blur', () => keys.clear())
+  window.addEventListener('blur', () => {
+    keys.clear()
+    if (w) w.trigger = false
+    setAim(false)
+  })
+  document.addEventListener('wheel', event => {
+    if (space !== 'world' || !controls.active() || !event.deltaY) return
+    const n = slots().length
+    select((w.slot + Math.sign(event.deltaY) + n) % n)
+  }, { passive: true })
   document.addEventListener('mousedown', event => {
-    if (mode !== 'world' || !controls.active() || busy()) return
-    if (event.button === 0) swing()
-    if (event.button === 2) throwCan()
+    if (!controls.active() || busy()) return
+    if (space === 'room') {
+      // Guns stay quiet at home.
+      if (event.button === 0 && save.loadout.length && !controls.resting() && performance.now() > gunNote) {
+        gunNote = performance.now() + 4000
+        hud.say("Guns don't fire inside the room.", 2)
+      }
+      return
+    }
+    const id = currentId()
+    if (event.button === 0) {
+      if (id === 'keyboard') swing()
+      else { w.trigger = true; w.pulled = false }
+    }
+    if (event.button === 2) {
+      if (id === 'keyboard') throwCan()
+      else setAim(true)
+    }
+  })
+  document.addEventListener('mouseup', event => {
+    if (!w) return
+    if (event.button === 0) w.trigger = false
+    if (event.button === 2) setAim(false)
   })
   canvas.addEventListener('contextmenu', event => event.preventDefault())
 
@@ -232,12 +424,18 @@ export function createJourney({ roomScene, camera, cipe, controls, items, doorwa
     sounds.swing()
   }
 
+  function reload() {
+    const gun = w.guns.get(currentId())
+    if (gun?.reload()) sounds.reload()
+  }
+
+  const viewNow = () => (w.third ? follow : camera)
   const aimPoint = new Vector3(), from = new Vector3(), toward = new Vector3()
   function throwCan() {
     if (w.canWait > 0) return
     w.canWait = combat.can.cooldown
     // Aim where the middle of the screen points, from Cipe's hand.
-    const view = w.third ? follow : camera
+    const view = viewNow()
     view.getWorldDirection(toward)
     let distance = rayBoxes(w.layout.boxes, view.position, toward, 60)
     if (toward.y < -1e-3) distance = Math.min(distance, -view.position.y / toward.y)
@@ -258,6 +456,54 @@ export function createJourney({ roomScene, camera, cipe, controls, items, doorwa
     w.built.scene.add(can.mesh)
     w.cans.push(can)
     sounds.throw()
+  }
+
+  // A shot: rays from the middle of the screen, spread by the gun, from
+  // Cipe's depth so nothing behind him is hit. Tracers start at the muzzle.
+  const shotDirection = new Vector3(), right = new Vector3(), up = new Vector3(), start = new Vector3()
+  const end = new Vector3(), muzzle = new Vector3()
+  function fire(gun) {
+    const shot = gun.fire(w.aiming)
+    if (!shot) return
+    if (shot.empty) {
+      sounds.empty()
+      if (gun.reloading) sounds.reload()
+      return
+    }
+    const view = viewNow()
+    view.updateMatrixWorld()
+    view.getWorldDirection(toward)
+    right.setFromMatrixColumn(view.matrixWorld, 0)
+    up.setFromMatrixColumn(view.matrixWorld, 1)
+    const skip = Math.max(0, toward.dot(start.subVectors(camera.position, view.position)))
+    const holder = weaponModel(gun.id)
+    holder.userData.muzzle.getWorldPosition(muzzle)
+    let anyHit = false, killed = false
+    for (const pellet of shot.pellets) {
+      shotDirection.copy(toward).addScaledVector(right, Math.tan(pellet.yaw)).addScaledVector(up, Math.tan(pellet.pitch)).normalize()
+      start.copy(view.position).addScaledVector(shotDirection, skip)
+      let distance = Math.min(gun.spec.range, rayBoxes(w.layout.boxes, start, shotDirection, gun.spec.range))
+      if (shotDirection.y < -1e-4) distance = Math.min(distance, -start.y / shotDirection.y)
+      const hit = rayMonsters(w.horde.list, start, shotDirection, distance)
+      if (hit) {
+        distance = hit.distance
+        anyHit = true
+        if (strike(hit.monster, gun.spec.damage, shotDirection.x, shotDirection.z, gun.spec.push)) killed = true
+      }
+      end.copy(start).addScaledVector(shotDirection, distance)
+      w.effects.tracer(muzzle, end)
+    }
+    if (anyHit) hud.hit(killed)
+    // Recoil: the view kicks up and a little sideways, the gun jumps back.
+    const kick = gun.spec.recoil * (w.aiming ? 0.6 : 1)
+    camera.rotation.x = clamp(camera.rotation.x + kick, -1.4, 1.4)
+    camera.rotation.y += (w.rng() - 0.5) * kick * 0.5
+    w.kick = 1
+    w.flash = 0.05
+    holder.userData.flash.visible = true
+    holder.userData.flash.rotation.z = w.rng() * Math.PI
+    w.effects.flash(muzzle)
+    sounds.shot(gun.id)
   }
 
   function pickUp() {
@@ -283,34 +529,60 @@ export function createJourney({ roomScene, camera, cipe, controls, items, doorwa
     sounds.hurt()
     if (w.health <= 0) {
       w.health = 0
-      leave('dead')
+      blackout('dead')
     }
   }
 
+  // Returns whether the monster died. Dead monsters drop coins.
   function strike(monster, damage, dx, dz, push) {
-    if (w.horde.hit(monster, damage, dx, dz, push)) sounds.kill()
-    else sounds.hit()
+    if (w.horde.hit(monster, damage, dx, dz, push)) {
+      sounds.kill()
+      w.built.drop(monster.x, monster.z, coinSpec.kill[monster.type] ?? 1)
+      return true
+    }
+    sounds.hit()
+    return false
   }
 
-  // Third person: over the right shoulder, pulled in front of cover.
+  // Third person: over the right shoulder, pulled in front of cover. The
+  // boom may pass back through the doorway, leaving the lens in the room.
   const pivot = new Vector3(), look = new Vector3(), desired = new Vector3(), boomDirection = new Vector3()
+  function boomBlock(direction, length) {
+    let distance = rayBoxes(w.cameraBoxes, pivot, direction, length)
+    const f = front(w.link.world)
+    const facing = direction.x * f.x + direction.z * f.z
+    const ahead = local(w.link.world, pivot).ahead
+    if (facing < -1e-6 && ahead >= 0) {
+      const t = ahead / -facing
+      const across = local(w.link.world, { x: pivot.x + direction.x * t, z: pivot.z + direction.z * t }).across
+      const y = pivot.y + direction.y * t
+      const inside = Math.abs(across) < opening.width / 2 - 0.05 && y > 0.05 && y < opening.height - 0.05
+      // Through the opening there is only the room: no cover, and plenty of space.
+      if (inside && t < distance) distance = length
+      else if (!inside) distance = Math.min(distance, t)
+    }
+    return distance
+  }
   function placeFollow(dt) {
-    if (follow.aspect !== camera.aspect) {
+    const fov = baseFov * lerp(1, aiming.zoom, w.aim)
+    if (follow.aspect !== camera.aspect || follow.fov !== fov) {
       follow.aspect = camera.aspect
+      follow.fov = fov
       follow.updateProjectionMatrix()
     }
     const spec = world.camera
     const yaw = camera.rotation.y
     camera.getWorldDirection(look)
+    const shoulder = lerp(spec.shoulder, aiming.shoulder, w.aim)
     pivot.copy(camera.position)
-    pivot.x += Math.cos(yaw) * spec.shoulder
-    pivot.z -= Math.sin(yaw) * spec.shoulder
-    desired.copy(pivot).addScaledVector(look, -spec.back)
+    pivot.x += Math.cos(yaw) * shoulder
+    pivot.z -= Math.sin(yaw) * shoulder
+    desired.copy(pivot).addScaledVector(look, -lerp(spec.back, aiming.back, w.aim))
     desired.y += spec.lift
     boomDirection.subVectors(desired, pivot)
     const length = boomDirection.length()
     boomDirection.divideScalar(length)
-    const hit = rayBoxes(w.cameraBoxes, pivot, boomDirection, length + spec.margin)
+    const hit = boomBlock(boomDirection, length + spec.margin)
     if (hit < length + spec.margin) desired.copy(pivot).addScaledVector(boomDirection, Math.max(0.3, hit - spec.margin))
     desired.y = Math.max(desired.y, 0.35)
     if (w.boomReady) w.boom.lerp(desired, 1 - Math.exp(-spec.ease * dt))
@@ -319,11 +591,12 @@ export function createJourney({ roomScene, camera, cipe, controls, items, doorwa
     boomDirection.subVectors(w.boom, pivot)
     const now = boomDirection.length()
     boomDirection.divideScalar(now || 1)
-    const blocked = rayBoxes(w.cameraBoxes, pivot, boomDirection, now + spec.margin)
+    const blocked = boomBlock(boomDirection, now + spec.margin)
     if (blocked < now + spec.margin) w.boom.copy(pivot).addScaledVector(boomDirection, Math.max(0.3, blocked - spec.margin))
     w.boomReady = true
     follow.position.copy(w.boom)
     follow.lookAt(look.multiplyScalar(30).add(pivot))
+    follow.updateMatrixWorld()
   }
 
   const frustum = new Frustum(), projection = new Matrix4(), probe = new Vector3()
@@ -336,20 +609,94 @@ export function createJourney({ roomScene, camera, cipe, controls, items, doorwa
     return (x, z, height) => !hidden(x, z, height)
   }
 
+  // Cipe's body is drawn on both sides while he stands in the doorway, so
+  // the part of him through the opening is never cut off.
+  const home = new Matrix4(), moved = new Matrix4()
+  let bodyHome = null
+  function bodyNearDoorway() {
+    const frame = space === 'world' ? w.link.world : roomEnd
+    const at = local(frame, camera.position)
+    return Math.abs(at.ahead) < portal.body && Math.abs(at.across) < 1.2
+  }
+  function placeBody(scene, matrix) {
+    if (!bodyHome) {
+      cipe.model.updateMatrix()
+      home.copy(cipe.model.matrix)
+      bodyHome = cipe.model.parent
+    }
+    moved.multiplyMatrices(matrix, home)
+    moved.decompose(cipe.model.position, cipe.model.quaternion, cipe.model.scale)
+    scene.add(cipe.model)
+  }
+  function restoreBody() {
+    if (!bodyHome) return
+    home.decompose(cipe.model.position, cipe.model.quaternion, cipe.model.scale)
+    bodyHome.add(cipe.model)
+    bodyHome = null
+  }
+
+  // Called by the room after drawing itself: the world through the open doorway.
+  function drawDoorway(view) {
+    lastRoomView = view
+    if (!w || doorway.angle < 0.01 || space !== 'room') return
+    w.built.door.beam = false
+    portals.draw({
+      view, frame: roomEnd, other: w.built.scene, carry: w.toWorld, cut: w.cut, far: world.far,
+      around: enter => {
+        if (!bodyNearDoorway()) return
+        if (enter) placeBody(w.built.scene, w.toWorld)
+        else restoreBody()
+      },
+    })
+  }
+
+  // Draw the world from beyond the door, or the room if the shoulder
+  // camera hangs back through the doorway, with the other side in the opening.
+  const turn = new Quaternion(), upAxis = new Vector3(0, 1, 0)
+  function drawFromWorld(view) {
+    const near = bodyNearDoorway()
+    if (view === follow && local(w.link.world, view.position).ahead < 0) {
+      // The lens is in the room: carry it there and look out through the doorway.
+      roomFollow.fov = follow.fov
+      roomFollow.aspect = follow.aspect
+      roomFollow.near = follow.near
+      roomFollow.far = roomFar
+      roomFollow.updateProjectionMatrix()
+      roomFollow.position.copy(follow.position).applyMatrix4(w.toRoom)
+      turn.setFromAxisAngle(upAxis, -w.link.theta)
+      roomFollow.quaternion.copy(follow.quaternion).premultiply(turn)
+      roomFollow.updateMatrixWorld()
+      placeBody(roomScene, w.toRoom)
+      renderer.render(roomScene, roomFollow)
+      restoreBody()
+      portals.draw({ view: roomFollow, frame: roomEnd, other: w.built.scene, carry: w.toWorld, cut: w.cut, far: world.far })
+      return
+    }
+    renderer.render(w.built.scene, view)
+    if (doorway.angle < 0.01) return
+    portals.draw({
+      view, frame: w.link.world, other: roomScene, carry: w.toRoom, cut: roomCut, far: roomFar,
+      around: enter => {
+        if (!near) return
+        if (enter) placeBody(roomScene, w.toRoom)
+        else restoreBody()
+      },
+    })
+  }
+
   function update(dt) {
     stepFade(dt)
     hud.update(dt)
+    doorway.update(dt)
     const { layout, built, run, horde } = w
-    const view = w.third ? follow : camera
-    const leaving = busy()
-    if (!leaving && dt > 0) {
+    if (!busy() && dt > 0) {
       w.hurtSafe -= dt
       w.swingWait -= dt
       w.canWait -= dt
       w.dodgeWait -= dt
       // Moving: walk, sprint with Shift, or dash while dodging.
       const input = moveInput()
-      const sprinting = stamina.update(dt, keys.has('ShiftLeft') || keys.has('ShiftRight') ? Boolean(input) && !w.dodge : false)
+      const sprinting = stamina.update(dt, keys.has('ShiftLeft') || keys.has('ShiftRight') ? Boolean(input) && !w.dodge && !w.aiming : false)
       let vx = 0, vz = 0
       if (w.dodge) {
         w.dodge.time += dt
@@ -360,7 +707,7 @@ export function createJourney({ roomScene, camera, cipe, controls, items, doorwa
           w.dodgeWait = staminaSpec.dodgeCooldown
         }
       } else if (input) {
-        const speed = sprinting ? world.sprint : world.walk
+        const speed = sprinting ? world.sprint : w.aiming ? world.walk * 0.6 : world.walk
         vx = input.x * speed
         vz = input.z * speed
       }
@@ -369,17 +716,36 @@ export function createJourney({ roomScene, camera, cipe, controls, items, doorwa
       const fadePush = Math.exp(-combat.pushDecay * dt)
       w.push.x *= fadePush
       w.push.z *= fadePush
+      const before = camera.position.clone()
       const distance = Math.hypot(vx, vz) * dt
       const steps = Math.max(1, Math.ceil(distance / (player.radius * 0.5)))
+      const doorFrame = w.link.world
+      const last = new Vector3()
       for (let i = 0; i < steps; i++) {
+        last.copy(camera.position)
         camera.position.x += vx * dt / steps
         camera.position.z += vz * dt / steps
-        collide(camera.position, player.radius, layout.boxes, layout.half)
+        // Squeeze through the opening, with the posts as its sides.
+        const at = local(doorFrame, camera.position)
+        const inOpening = Math.abs(at.ahead) < 0.6 && Math.abs(at.across) < opening.width / 2
+        collide(camera.position, inOpening ? portal.squeeze : player.radius, layout.boxes, layout.half)
+        // The back of the door is a solid panel: no way in from behind.
+        const was = local(doorFrame, last), now = local(doorFrame, camera.position)
+        if (was.ahead < 0 && now.ahead >= -0.15 && Math.abs(now.across) < opening.width / 2 + player.radius) {
+          camera.position.x = last.x
+          camera.position.z = last.z
+        }
       }
       camera.position.y = player.eyeHeight
-      const turn = player.keyboardLookSpeed * dt
-      camera.rotation.y -= (keys.has('ArrowRight') - keys.has('ArrowLeft')) * turn
-      camera.rotation.x = clamp(camera.rotation.x - (keys.has('ArrowDown') - keys.has('ArrowUp')) * turn, -1.4, 1.4)
+      const turnSpeed = player.keyboardLookSpeed * dt
+      camera.rotation.y -= (keys.has('ArrowRight') - keys.has('ArrowLeft')) * turnSpeed
+      camera.rotation.x = clamp(camera.rotation.x - (keys.has('ArrowDown') - keys.has('ArrowUp')) * turnSpeed, -1.4, 1.4)
+
+      // Home through the doorway.
+      if (doorway.open && crossedIn(doorFrame, before, camera.position, -0.02)) {
+        comeHome()
+        return drawHome()
+      }
 
       // The clock, the monsters and the door.
       for (const event of run.update(dt, horde.list.length)) {
@@ -387,8 +753,8 @@ export function createJourney({ roomScene, camera, cipe, controls, items, doorwa
           sounds.warn()
           hud.say('Monsters! Run back to the door!', 3.5)
         }
-        if (event === 'spawn') horde.spawn(camera.position, visibleFrom(view))
-        if (event === 'closed') leave('closed')
+        if (event === 'spawn') horde.spawn(camera.position, visibleFrom(viewNow()))
+        if (event === 'closed') blackout('closed')
       }
       horde.update(dt, { player: camera.position, speed: run.speed, hurt })
       if (run.phase === 'hunt') {
@@ -403,9 +769,12 @@ export function createJourney({ roomScene, camera, cipe, controls, items, doorwa
         if (!w.swing.done && w.swing.time >= combat.swing.hitAt) {
           w.swing.done = true
           const { damage, push } = combat.swing
+          let landed = false, killed = false
           for (const m of swingTargets(camera.position, camera.rotation.y, horde.list, layout.boxes)) {
-            strike(m, damage, m.x - camera.position.x, m.z - camera.position.z, push)
+            landed = true
+            if (strike(m, damage, m.x - camera.position.x, m.z - camera.position.z, push)) killed = true
           }
+          if (landed) hud.hit(killed)
         }
         if (w.swing.time >= combat.swing.time) w.swing = null
       }
@@ -414,59 +783,116 @@ export function createJourney({ roomScene, camera, cipe, controls, items, doorwa
         can.mesh.position.set(can.x, can.y, can.z)
         can.mesh.rotation.x += dt * 14
         if (!hit) continue
-        if (hit.monster) strike(hit.monster, combat.can.damage, can.vx, can.vz, combat.can.push)
+        if (hit.monster) hud.hit(strike(hit.monster, combat.can.damage, can.vx, can.vz, combat.can.push))
         else if (hit.box) sounds.clank()
         can.mesh.removeFromParent()
         w.cans.splice(w.cans.indexOf(can), 1)
       }
 
-      // Home through the glowing door, once he has stepped away from it.
-      const toDoor = Math.hypot(camera.position.x - layout.door.x, camera.position.z - layout.door.z)
-      if (toDoor > journey.enterRadius + 0.6) w.armed = true
-      if (w.armed && toDoor < journey.enterRadius && run.phase !== 'closed') leave('home')
+      // Guns: a held trigger for automatics, one shot per click otherwise.
+      for (const gun of w.guns.values()) {
+        const wasReloading = gun.reloading
+        gun.update(dt)
+        if (wasReloading && !gun.reloading && gun.id === currentId()) sounds.loaded()
+      }
+      const gun = w.guns.get(currentId())
+      if (gun && w.trigger && (gun.spec.auto || !w.pulled)) {
+        w.pulled = true
+        fire(gun)
+      }
+
+      // Coins: drawn in when close, picked up on touch.
+      for (const pile of [...built.loot]) {
+        const dx = camera.position.x - pile.x, dz = camera.position.z - pile.z
+        const d = Math.hypot(dx, dz)
+        if (d < coinSpec.pickup) {
+          purse.add(pile.value)
+          built.take(pile)
+          sounds.coin()
+          hud.coins(save.coins, purse.carried)
+        } else if (d < coinSpec.magnet) {
+          const step = Math.min(d, coinSpec.magnetSpeed * dt * (1.3 - d / coinSpec.magnet))
+          pile.x += dx / d * step
+          pile.z += dz / d * step
+          pile.mesh.position.set(pile.x, 0, pile.z)
+        }
+      }
+    }
+    w.effects.update(dt)
+    w.aim = damp(w.aim, w.aiming ? 1 : 0, aiming.ease, dt)
+    w.kick = damp(w.kick, 0, 18, dt)
+    if (w.flash > 0 && (w.flash -= dt) <= 0) for (const model of models.values()) model.userData.flash.visible = false
+    const fov = baseFov * lerp(1, aiming.zoom, w.aim)
+    if (Math.abs(camera.fov - fov) > 1e-3) {
+      camera.fov = fov
+      camera.updateProjectionMatrix()
     }
 
-
-    // Cipe holds the keyboard up. A swing twists him towards the aim and sweeps it across.
+    // Cipe holds his weapon up. A swing twists him towards the aim and sweeps it across.
     cipe.update(camera, controls, dt, 'keyboard')
     const aimFacing = camera.rotation.y + Math.PI
-    let sweep = 0
+    const id = currentId()
+    if (id !== 'keyboard') {
+      // Guns point where he aims.
+      cipe.model.rotation.y += angleDelta(cipe.model.rotation.y, aimFacing) * (w.aiming || w.trigger ? 1 : 0.6)
+      const holder = weaponModel(id)
+      holder.position.set(0, 0, 0.06 * w.kick)
+      holder.rotation.x = -0.25 * w.kick
+    }
     if (w.swing) {
       const k = clamp(w.swing.time / combat.swing.time, 0, 1)
-      sweep = Math.sin(k * Math.PI) * w.swing.side
+      const sweep = Math.sin(k * Math.PI) * w.swing.side
       cipe.model.rotation.y += angleDelta(cipe.model.rotation.y, aimFacing) * Math.sin(k * Math.PI) + sweep * 0.55
       keyboard.rotation.set(-1.6 * Math.sin(k * Math.PI), 0, w.swing.side * (1.2 * k - 0.6))
     } else keyboard.rotation.set(damp(keyboard.rotation.x, 0, 12, dt), 0, damp(keyboard.rotation.z, 0, 12, dt))
     cipe.model.updateMatrixWorld(true)
 
     if (w.third) placeFollow(dt)
+    const view = viewNow()
     const near = Math.hypot(view.position.x - layout.door.x, view.position.z - layout.door.z)
-    built.update(dt, run.phase === 'hunt' ? run.doorLeft / journey.closing : run.phase === 'closed' ? 0 : 1, near)
+    const urgent = run.phase === 'hunt' ? clamp(1 - run.doorLeft / 15, 0, 1) : 0
+    built.update(dt, urgent, near, doorway.angle / roomDoor.open)
 
-    // The HUD: the timer and arrow once the hunt is on, bars and prompts.
+    // The HUD: the timer and arrow once the hunt is on, bars, weapon and prompts.
     const toDoorX = layout.door.x - camera.position.x, toDoorZ = layout.door.z - camera.position.z
     const bearing = angleDelta(Math.atan2(-toDoorX, -toDoorZ), camera.rotation.y)
     hud.homeward(run.phase === 'hunt' ? run.doorLeft : null, bearing, Math.hypot(toDoorX, toDoorZ))
     hud.bars(w.health / combat.health, stamina.value / staminaSpec.max)
+    hud.weapons(slots(), w.slot)
+    const held = w.guns.get(id)
+    hud.ammo(id, held ? held.loaded : null, held ? held.reserve : null, held ? held.reloadShare : 0)
     const nearFigure = !w.carrying && Math.hypot(camera.position.x - layout.figure.x, camera.position.z - layout.figure.z) < journey.pickup
     hud.prompt(controls.active() && nearFigure ? 'Pick up the figure' : '')
-    return { scene: built.scene, camera: view }
+    drawFromWorld(view)
   }
 
+  // The frame he steps home on. The room's own loop draws the next ones.
+  function drawHome() {
+    renderer.render(roomScene, camera)
+    drawDoorway(camera)
+  }
+
+  // Shaders for the room seen from outside it, cut at the doorway.
+  renderer.clippingPlanes = [roomCut]
+  renderer.compileAsync(roomScene, camera).catch(() => {})
+  renderer.clippingPlanes = []
+  prepare()
+
   return {
-    get away() { return mode === 'world' },
+    get away() { return space === 'world' },
     get busy() { return busy() },
-    startHold, stopHold, updateHome, update,
+    useDoor, updateHome, update, drawDoorway,
     // For automated checks.
     get state() {
-      if (!w) return { mode, doorsOpened, shelf: shelf.count }
+      const base = { space, doorsOpened, shelf: shelf.count, ready: Boolean(w), coins: save.coins, carried: purse.carried }
+      if (!w?.run) return base
       return {
-        mode, doorsOpened, shelf: shelf.count, phase: w.run.phase, time: w.run.time,
-        doorLeft: w.run.doorLeft, monsters: w.horde.list.length, health: w.health,
-        stamina: stamina.value, carrying: w.carrying, figure: w.layout.figure, door: w.layout.door,
-        third: w.third,
+        ...base, phase: w.run.phase, time: w.run.time, doorLeft: w.run.doorLeft, monsters: w.horde.list.length,
+        health: w.health, stamina: stamina.value, carrying: w.carrying, figure: w.layout.figure, door: w.layout.door,
+        third: w.third, slot: w.slot, slots: slots(),
       }
     },
     get world() { return w },
+    save,
   }
 }

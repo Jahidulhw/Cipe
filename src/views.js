@@ -119,6 +119,11 @@ export function createViews(eye, obstacles) {
   return {
     cameraFor,
     toggle() { third = !third },
+    // Start the shoulder camera from here, coming back through the doorway.
+    seed(position) {
+      follow.position.copy(position)
+      ready = true
+    },
     get thirdPerson() { return third },
   }
 }

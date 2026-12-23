@@ -1,4 +1,4 @@
-import { journey, world } from '../config.js'
+import { coins, journey, portal, world } from '../config.js'
 import { createRandom } from './random.js'
 import { createGrid, flowField, segmentClear } from './space.js'
 
@@ -74,7 +74,30 @@ export function createLayout(seed, level = 0) {
     candidates.push(i)
   }
   const figure = grid.centre(candidates.length ? rng.pick(candidates) : farthest)
-  return { seed, level, half, boxes, door, spawn, figure, grid, reach: fromDoor }
+  // Coins lying about, on open ground away from the door.
+  const loot = []
+  for (let tries = 0; loot.length < coins.piles && tries < 2000; tries++) {
+    const i = Math.floor(rng() * fromDoor.length)
+    if (!Number.isFinite(fromDoor[i])) continue
+    const { x, z } = grid.centre(i)
+    if (Math.hypot(x - door.x, z - door.z) < coins.lootDistance) continue
+    if (loot.some(pile => Math.hypot(pile.x - x, pile.z - z) < 4)) continue
+    loot.push({ x, z, value: Math.round(rng.range(...coins.pile)) })
+  }
+  // The door's posts are solid. Monsters keep clear of the opening.
+  const across = { x: -facing.z, z: facing.x }
+  const flat = Math.abs(across.x) > 0.5
+  const { width, height, frame } = world.door
+  for (const side of [-1, 1]) {
+    const offset = side * (width + frame) / 2
+    boxes.push({ x: door.x + across.x * offset, z: door.z + across.z * offset,
+      w: flat ? frame : 0.24, d: flat ? 0.24 : frame, h: height + frame, kind: 'door' })
+  }
+  // Either side of the opening, so nothing stands in it from behind either.
+  const reachOut = 2 * portal.keepOut
+  const keepOut = { x: door.x, z: door.z,
+    w: flat ? width + 2 * frame : reachOut, d: flat ? reachOut : width + 2 * frame, h: height }
+  return { seed, level, half, boxes, door, spawn, figure, loot, keepOut, grid, reach: fromDoor }
 }
 
 // The settings for the nth door, counting from 0: each is a little harder.

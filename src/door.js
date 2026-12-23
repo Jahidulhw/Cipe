@@ -267,6 +267,8 @@ export function createDoorControl(scene, { solid, obstacle, renderer }) {
   return {
     inView,
     get open() { return target > 0 },
+    // Radians from shut, as the door is drawn now.
+    get angle() { return angle },
     toggle() { target = target > 0 ? 0 : door.open },
     update(dt) {
       if (angle === target) return

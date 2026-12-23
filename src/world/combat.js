@@ -69,3 +69,26 @@ export function stepCan(can, dt, list, boxes) {
   }
   return can.age > life ? { ground: true } : null
 }
+
+// The first monster a ray hits, treating each as an upright cylinder.
+// Returns { monster, distance } or null.
+export function rayMonsters(list, origin, direction, maxDistance) {
+  let best = null
+  for (const m of list) {
+    const ox = origin.x - m.x, oz = origin.z - m.z
+    const a = direction.x ** 2 + direction.z ** 2
+    if (a < 1e-12) continue
+    const b = 2 * (ox * direction.x + oz * direction.z)
+    const c = ox ** 2 + oz ** 2 - m.spec.radius ** 2
+    const disc = b * b - 4 * a * c
+    if (disc < 0) continue
+    const t = (-b - Math.sqrt(disc)) / (2 * a)
+    const at = t < 0 ? 0 : t
+    if (at > maxDistance || (best && at >= best.distance)) continue
+    if (c > 0 && t < 0) continue
+    const y = origin.y + direction.y * at
+    if (y < 0 || y > m.spec.height) continue
+    best = { monster: m, distance: at }
+  }
+  return best
+}

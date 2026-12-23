@@ -15,7 +15,8 @@ import { createViews } from './views.js'
 import { createJourney } from './world/game.js'
 
 const canvas = document.querySelector('canvas')
-const renderer = new WebGLRenderer({ canvas, antialias: true })
+// The stencil buffer masks the doorway when the world beyond it is drawn.
+const renderer = new WebGLRenderer({ canvas, antialias: true, stencil: true })
 renderer.toneMapping = ACESFilmicToneMapping
 renderer.toneMappingExposure = lighting.exposure
 renderer.shadowMap.enabled = true
@@ -60,7 +61,7 @@ addDecoy(items)
 scene.add(cipe.model)
 const controls = createPlayer(camera, canvas, { surfaceAt, computer, onPause: desktop.pause })
 // The bedroom door opens to the worlds beyond it.
-const journey = createJourney({ roomScene: scene, camera, cipe, controls, items, doorway, canvas })
+const journey = createJourney({ renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
 
 function leavePC() {
   if (!computer.using) return
@@ -90,7 +91,7 @@ document.addEventListener('keydown', event => {
     controls.switchMouse()
   } else if (controls.resting()) controls.getUp()
   else if (ceilingLight.reachable(camera)) ceilingLight.set(!ceilingLight.on)
-  else if (doorway.inView(camera)) journey.startHold()
+  else if (doorway.inView(camera)) journey.useDoor()
   else if (controls.canSit()) controls.sitDown(screenMiddle)
   else if (controls.canLieDown()) controls.lieDown()
 })
@@ -109,8 +110,7 @@ renderer.setAnimationLoop(time => {
   // video, so only redraw the room for a resize, clock tick or falling item.
   if (!needsRender && (!controls.playing() || (computer.focused && !items.moving))) return
   if (journey.away) {
-    const view = journey.update(controls.playing() ? dt : 0)
-    renderer.render(view.scene, view.camera)
+    journey.update(controls.playing() ? dt : 0)
     needsRender = false
     return
   }
@@ -121,6 +121,12 @@ renderer.setAnimationLoop(time => {
     if (!computer.active) document.body.classList.remove('at-pc')
   } else controls.update(dt)
   journey.updateHome(controls.playing() ? dt : 0)
+  // Stepped through the doorway: the world takes over from this frame.
+  if (journey.away) {
+    journey.update(0)
+    needsRender = false
+    return
+  }
   if (controls.playing()) ceilingLight.update(dt)
   const prompt = controls.active() && computer.inView() ? 'E: Use computer'
     : controls.resting() ? 'Get up'
@@ -136,6 +142,7 @@ renderer.setAnimationLoop(time => {
   if (!computer.active) cipe.update(camera, controls, dt, items.holding)
   const view = views.cameraFor(controls, computer.active, dt, views.thirdPerson ? items.aimDistance() : undefined)
   renderer.render(scene, view)
+  journey.drawDoorway(view)
   if (!computer.active && view === camera) items.render()
   needsRender = false
 })
