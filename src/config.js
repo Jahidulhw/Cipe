@@ -90,25 +90,12 @@ export const fan = {
   reach: 1.1, // how close the player must be to use the switch
 }
 
-export const player = {
-  startInset: 0.63,
-  yaw: -1.12,
-  pitch: -0.15,
-  fov: 69,
-  eyeHeight: 1.57,
-  crouchHeight: 0.92,
-  crouchEase: 13,
-  speed: 1.7,
-  crouchSpeed: 0.95,
-  sensitivity: 0.002,
-  keyboardLookSpeed: 1.9, // radians per second
-  radius: 0.295,
-  maxStepSeconds: 0.05,
-}
-
-// The model faces local +Z. Dimensions on the unscaled standing rig.
+// Cipe faces local +Z. The standing GLB measures 1.7654 m from the floor
+// to the crown in his relaxed pose, excluding hair and headset.
 export const avatar = {
-  eyeHeight: 1.65, eyeForward: 0.135,
+  height: 1.6256, // 5 ft 4 in
+  get scale() { return this.height / 1.7654 },
+  eyeHeight: 1.6453, eyeForward: 0.135, // unscaled rig
   slouch: 0.115, // upper back pitch in radians
   headPitch: 0.66, headTurn: 1.25,
   turnSpeed: 10, armEase: 12, breathe: 3.7, blink: 4.1,
@@ -117,6 +104,22 @@ export const avatar = {
     back: 1.35, shoulder: 0.62, lift: 0.3, focus: 1.25,
     margin: 0.075, minLift: 0.43, bedHeight: 2.1, ease: 18, corner: 0.32,
   },
+}
+
+export const player = {
+  startInset: 0.63,
+  yaw: -1.12,
+  pitch: -0.15,
+  fov: 69,
+  eyeHeight: avatar.eyeHeight * avatar.scale,
+  crouchHeight: 0.967 * avatar.scale,
+  crouchEase: 13,
+  speed: 1.7,
+  crouchSpeed: 0.95,
+  sensitivity: 0.002,
+  keyboardLookSpeed: 1.9, // radians per second
+  radius: 0.295,
+  maxStepSeconds: 0.05,
 }
 
 // World centres, with width and depth in the model's local axes.
@@ -259,7 +262,7 @@ export const sleep = {
 // Sitting in the desk chair with E, facing the main monitor.
 export const seat = {
   reach: 2, // m from the eyes to the chair in view
-  eye: 0.74, // seated eye height above the cushion
+  eye: 0.778 * avatar.scale, // seated eye height above the cushion
   back: 0.05, // eyes this far behind the middle of the seat, over the hips
   look: [1.9, 1.15, 0.15], // the middle of the main monitor
 }

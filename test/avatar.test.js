@@ -5,7 +5,7 @@ import { Box3, PerspectiveCamera, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { createCipe } from '../src/cipe.js'
-import { furniture, player } from '../src/config.js'
+import { avatar, furniture, player } from '../src/config.js'
 import { headSpot, seatedPose } from '../src/player.js'
 
 // Exercise the shipped skin and joint hierarchy without decoding textures in Node.
@@ -30,6 +30,19 @@ function setup() {
   tick()
   return { model, eye, controls, grip, tick, bone, at }
 }
+
+test('standing Cipe measures 5 ft 4 in to the crown and the camera stays at eye level', () => {
+  const { eye, bone, at, tick } = setup()
+  const height = 64 * 0.0254
+  // Exclude the hair and headset. Allow the small rise and fall of a breath.
+  for (const phase of [0, 0.25, 0.5]) {
+    tick(Math.round(phase * avatar.breathe * 60))
+    const crown = new Box3().setFromObject(bone('Face_and_neck'), true).max.y
+    const eyes = (at('eyeL').y + at('eyeR').y) / 2
+    assert.ok(Math.abs(crown - height) < 0.002, 'crown at ' + crown)
+    assert.ok(Math.abs(eye.position.y - eyes) < 0.002, 'eyes at ' + eyes)
+  }
+})
 
 test('Cipe breathes, blinks and raises the correct hands without accumulating joint rotations', () => {
   const { model, eye, grip, tick, bone, at } = setup()

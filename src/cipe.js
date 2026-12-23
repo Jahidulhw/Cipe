@@ -7,7 +7,7 @@ import { footprint } from './player.js'
 const side = new Vector3(1, 0, 0)
 const up = new Vector3(0, 1, 0)
 const forward = new Vector3(0, 0, 1)
-const scale = player.eyeHeight / avatar.eyeHeight
+const scale = avatar.scale
 const { clamp, damp, lerp, smoothstep } = MathUtils
 const armObstacles = [furniture.chair, furniture.bed, furniture.desk].map(footprint)
 
