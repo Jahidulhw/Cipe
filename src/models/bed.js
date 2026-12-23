@@ -9,10 +9,13 @@ import { group, noise, printed } from './kit.js'
 export async function loadBed(walnut, linen) {
   const [{ scene }, print] = await Promise.all([
     new GLTFLoader().loadAsync('/models/bed.glb'),
-    new TextureLoader().loadAsync('/materials/printed-cotton.webp'),
+    // The optional pillow artwork is local-only and absent on fresh checkouts.
+    new TextureLoader().loadAsync('/materials/printed-cotton.webp').catch(() => null),
   ])
-  print.colorSpace = SRGBColorSpace
-  print.anisotropy = 8
+  if (print) {
+    print.colorSpace = SRGBColorSpace
+    print.anisotropy = 8
+  }
   const cloth = (size, design, seed) => {
     const map = printed(1024, 1024, (ctx, w, h) => {
       design(ctx, w)
@@ -21,12 +24,13 @@ export async function loadBed(walnut, linen) {
     map.repeat.setScalar(1 / size)
     return map
   }
+  const stars = cloth(0.74, starPrint, 387)
   const maps = {
     Walnut: walnut,
     Patchwork: cloth(0.77, patchwork, 122),
     Rockets: cloth(0.71, skyPrint, 245),
-    Stars: cloth(0.74, starPrint, 387),
-    PrintedCotton: print,
+    Stars: stars,
+    PrintedCotton: print ?? stars,
   }
   const materials = new Set()
   scene.traverse(obj => {
