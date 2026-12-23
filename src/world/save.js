@@ -1,7 +1,10 @@
-import { coins, guns } from '../config.js'
+import { coins, retiredGuns } from '../config.js'
+import { gunIds, gunSpec } from './guns.js'
 
 const blank = () => ({ coins: 0, owned: [], equipped: [], ammo: {} })
-export const gunIds = Object.keys(guns)
+export { gunIds }
+// The hotbar holds the keyboard and up to this many guns.
+export const carryLimit = 4
 
 // Coins in the bank, guns bought for good, which are on the hotbar and the
 // rounds owned for each. Kept in the browser's storage.
@@ -11,8 +14,12 @@ export function createSave(storage = null) {
     const stored = JSON.parse(storage?.getItem(coins.storageKey) ?? 'null')
     if (stored) data = { ...data, ...stored, ammo: { ...stored.ammo } }
   } catch { /* storage blocked or corrupt: start fresh */ }
-  data.owned = data.owned.filter(id => guns[id])
-  data.equipped = data.equipped.filter(id => data.owned.includes(id))
+  // Guns from the old Gun Shop are gone: their price comes back as coins.
+  const refund = data.owned.reduce((sum, id) => sum + (retiredGuns[id] ?? 0), 0)
+  data.coins += refund
+  data.owned = data.owned.filter(id => gunSpec(id))
+  data.equipped = data.equipped.filter(id => data.owned.includes(id)).slice(0, carryLimit)
+  for (const id of Object.keys(data.ammo)) if (!gunSpec(id)) delete data.ammo[id]
   const listeners = new Set()
   function changed() {
     try { storage?.setItem(coins.storageKey, JSON.stringify(data)) } catch { /* see above */ }
@@ -25,27 +32,31 @@ export function createSave(storage = null) {
     // Equipped guns in the shop's order, for hotbar slots 2 to 5.
     get loadout() { return gunIds.filter(id => data.equipped.includes(id)) },
     ammo: id => data.ammo[id] ?? 0,
-    // Returns 'ok', or why not: 'owned', 'coins', 'unknown'.
+    get refunded() { return refund },
+    // Returns 'ok', or why not: 'owned', 'coins', 'unknown'. A bought gun
+    // goes on the hotbar if there is room.
     buy(id) {
-      const gun = guns[id]
+      const gun = gunSpec(id)
       if (!gun) return 'unknown'
       if (save.owns(id)) return 'owned'
       if (data.coins < gun.price) return 'coins'
       data.coins -= gun.price
       data.owned.push(id)
-      data.equipped.push(id)
+      if (data.equipped.length < carryLimit) data.equipped.push(id)
       data.ammo[id] = (data.ammo[id] ?? 0) + gun.start
       changed()
       return 'ok'
     },
+    // Returns false if it isn't owned, or the hotbar is full.
     toggleEquip(id) {
       if (!save.owns(id)) return false
+      if (!save.isEquipped(id) && data.equipped.length >= carryLimit) return false
       data.equipped = save.isEquipped(id) ? data.equipped.filter(other => other !== id) : [...data.equipped, id]
       changed()
       return true
     },
     buyAmmo(id) {
-      const gun = guns[id]
+      const gun = gunSpec(id)
       if (!gun || !save.owns(id)) return 'owned'
       if (data.coins < gun.ammo.price) return 'coins'
       data.coins -= gun.ammo.price
@@ -67,6 +78,7 @@ export function createSave(storage = null) {
       return () => listeners.delete(listener)
     },
   }
+  if (refund) changed()
   return save
 }
 

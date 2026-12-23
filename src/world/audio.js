@@ -80,11 +80,12 @@ export function createSounds() {
     pickup() {
       for (const [i, f] of [660, 880, 1320].entries()) tone({ type: 'triangle', from: f, length: 0.25, peak: 0.18, delay: i * 0.07 })
     },
-    shot(id) {
-      const big = { pistol: 0.5, shotgun: 1, smg: 0.35, rifle: 0.9 }[id] ?? 0.5
+    // A shot, heavier for guns that kick harder: kick is the catalog's, 0.04 to 0.2.
+    shot(kick, crack = false) {
+      const big = Math.min(1, Math.max(0.3, kick * 5))
       hiss({ from: 2400, to: 300, length: 0.08 + 0.22 * big, peak: 0.35 + 0.3 * big, q: 0.6 })
       tone({ type: 'triangle', from: 160 - 60 * big, to: 40, length: 0.1 + 0.2 * big, peak: 0.4 + 0.3 * big })
-      if (id === 'rifle') hiss({ from: 5000, to: 2000, length: 0.05, peak: 0.3, q: 2 })
+      if (crack) hiss({ from: 5000, to: 2000, length: 0.05, peak: 0.3, q: 2 })
     },
     empty: () => tone({ type: 'square', from: 2200, to: 1800, length: 0.03, peak: 0.08 }),
     reload() {

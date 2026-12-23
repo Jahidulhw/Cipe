@@ -394,30 +394,25 @@ export const coins = {
   storageKey: 'cipe.save',
 }
 
-// Made-up guns. Damage per pellet, rate in shots per second, spread in
-// degrees, recoil in radians of view kick. An ammo pack is rounds for a price.
+// The armory's guns beyond the door. Models, magazine, fire rate and reload
+// come from src/firearms/catalog.js; price, damage per pellet, range in
+// meters, knockback and ammo packs are here. Start ammo is three magazines.
+// A world gives roughly 200 to 300 coins, so the pistol is one trip.
 export const guns = {
-  pistol: {
-    name: 'Pip-9', price: 100, damage: 24, pellets: 1, rate: 4, auto: false, magazine: 12, reload: 1.1,
-    spread: 1.4, aimSpread: 0.3, range: 60, recoil: 0.03, push: 1.5, start: 36, ammo: { price: 15, rounds: 24 },
-    color: '#4c5260', accent: '#c58bff',
-  },
-  shotgun: {
-    name: 'Thunderpop', price: 300, damage: 11, pellets: 8, rate: 1.1, auto: false, magazine: 6, reload: 2.1,
-    spread: 6.5, aimSpread: 4.5, range: 24, recoil: 0.09, push: 1.4, start: 18, ammo: { price: 25, rounds: 12 },
-    color: '#6b4a32', accent: '#ff9a3c',
-  },
-  smg: {
-    name: 'Buzzline', price: 500, damage: 12, pellets: 1, rate: 11, auto: true, magazine: 30, reload: 1.6,
-    spread: 3.2, aimSpread: 1.5, range: 45, recoil: 0.016, push: 0.6, start: 90, ammo: { price: 30, rounds: 60 },
-    color: '#2f3a46', accent: '#5ad1ff',
-  },
-  rifle: {
-    name: 'Longreach', price: 900, damage: 85, pellets: 1, rate: 1.3, auto: false, magazine: 5, reload: 2.4,
-    spread: 2.5, aimSpread: 0.05, range: 90, recoil: 0.11, push: 5, start: 15, ammo: { price: 40, rounds: 15 },
-    color: '#3d4a33', accent: '#7bed7b',
-  },
+  kestrel: { price: 550, damage: 16, range: 70, push: 0.8, ammo: { price: 24, rounds: 90 } },
+  vale: { price: 60, damage: 20, range: 50, push: 1.2, ammo: { price: 8, rounds: 30 } },
+  rook: { price: 150, damage: 42, range: 55, push: 2.5, ammo: { price: 12, rounds: 18 } },
+  swift: { price: 280, damage: 10, range: 40, push: 0.5, ammo: { price: 18, rounds: 72 } },
+  moraine: { price: 340, damage: 10, range: 22, push: 1.2, ammo: { price: 18, rounds: 18 } },
+  osprey: { price: 650, damage: 22, range: 75, push: 1, ammo: { price: 24, rounds: 81 } },
+  mesa: { price: 420, damage: 55, range: 70, push: 3, ammo: { price: 16, rounds: 24 } },
+  summit: { price: 800, damage: 120, range: 120, push: 5, ammo: { price: 25, rounds: 15 } },
 }
+// Handling beyond the door, from the catalog: spread in degrees per unit of
+// the catalog's spread, how much aiming tightens it, and camera kick.
+export const gunHandling = { spread: 60, aim: 0.3, aimPellets: 0.8, recoil: 0.3, burstPause: 0.33 }
+// Guns bought from the old Gun Shop, refunded once at these prices.
+export const retiredGuns = { pistol: 100, shotgun: 300, smg: 500, rifle: 900 }
 
 // Right click: a narrower view and, in third person, a closer camera.
 export const aiming = { zoom: 0.62, back: 1.7, shoulder: 0.7, ease: 14 }

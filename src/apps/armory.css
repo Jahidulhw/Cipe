@@ -23,7 +23,7 @@
 .armory nav { display: grid; grid-template-rows: repeat(8, minmax(2.25em, 1fr)); flex: 1; overflow: auto; }
 #pc .armory nav button {
   display: grid;
-  grid-template-columns: 34% 1fr 1.2em;
+  grid-template-columns: 34% 1fr 2.6em;
   border-radius: 0;
   text-align: left;
   font-weight: 550;
@@ -33,7 +33,7 @@
   white-space: nowrap;
 }
 .armory nav img { width: 100%; filter: grayscale(1) brightness(2.6); }
-.armory nav i { font: bold .8em monospace; color: var(--gold); }
+.armory nav i { font: bold .8em monospace; color: var(--gold); text-align: right; }
 #pc .armory nav [aria-pressed=true] { background: #40352c; color: var(--gold); box-shadow: inset 3px 0 var(--gold); }
 .armory .studio {
   flex: 1;
@@ -72,12 +72,13 @@
   justify-content: space-between; font-size: .84em; pointer-events: none;
 }
 .armory .caption span:first-child { font-weight: bold; }
-.armory .readout { display: grid; grid-template-columns: repeat(4, 1fr); padding: .9em 0; border-bottom: 1px solid #ffffff19; }
+.armory .readout { display: grid; grid-template-columns: repeat(5, 1fr); padding: .9em 0; border-bottom: 1px solid #ffffff19; }
 .armory .readout div { padding-left: 1.4em; border-left: 1px solid #ffffff16; }
 .armory strong { display: block; margin-top: .28em; }
 .armory .loadout { display: flex; align-items: center; gap: .65em; padding: .75em 1.4em; }
 .armory .loadout span { margin-right: auto; color: #d0d3d6; font-size: .93em; }
 #pc .armory .loadout button { height: 2.5em; font-weight: 600; background: #343a40; }
+#pc .armory .loadout button[hidden] { display: none; }
 #pc .armory button:disabled { opacity: .57; cursor: default; }
 #pc .armory button.equip { background: var(--gold); color: #231808; min-width: 7.5em; }
 #pc .armory .loadout button:enabled:hover { filter: brightness(1.2); }

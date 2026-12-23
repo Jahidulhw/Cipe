@@ -1,101 +1,46 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, DoubleSide, Group, Line,
-  LineBasicMaterial, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, PointLight,
+  AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, Line,
+  LineBasicMaterial, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, PointLight,
 } from 'three'
-import { guns } from '../config.js'
+import { createFirearmModel } from '../firearms/models.js'
+import { thumbnail } from '../firearms/thumbnails.js'
+import { gunSpec } from './guns.js'
 
-// Side views of the made-up guns, for the shop and the hotbar. The
-// barrel points right. Static markup built only from config colours.
-const art = {
-  pistol: ({ color, accent }) => `
-    <rect x="18" y="22" width="54" height="13" rx="3" fill="${color}"/>
-    <rect x="20" y="25" width="36" height="3" fill="${accent}"/>
-    <path d="M24 35h16l-4 26h-14z" fill="${color}"/>
-    <path d="M40 35h6v6c0 3-3 4-6 4z" fill="none" stroke="${color}" stroke-width="2.5"/>`,
-  shotgun: ({ color, accent }) => `
-    <rect x="34" y="24" width="60" height="6" rx="2" fill="#3a3a40"/>
-    <rect x="34" y="31" width="52" height="5" rx="2" fill="#3a3a40"/>
-    <rect x="52" y="34" width="20" height="7" rx="3" fill="${accent}"/>
-    <path d="M4 34l30-9v14l-6 3h-14l-10 6z" fill="${color}"/>`,
-  smg: ({ color, accent }) => `
-    <rect x="22" y="22" width="52" height="16" rx="3" fill="${color}"/>
-    <rect x="74" y="27" width="16" height="5" fill="#3a3a40"/>
-    <rect x="46" y="38" width="9" height="22" rx="2" fill="#3a3a40"/>
-    <path d="M28 38h11l-3 16h-10z" fill="${color}"/>
-    <rect x="6" y="26" width="16" height="6" fill="${color}"/>
-    <rect x="26" y="26" width="40" height="3" fill="${accent}"/>`,
-  rifle: ({ color, accent }) => `
-    <rect x="30" y="27" width="66" height="5" rx="2" fill="#3a3a40"/>
-    <rect x="22" y="25" width="40" height="10" rx="2" fill="${color}"/>
-    <rect x="34" y="16" width="24" height="6" rx="3" fill="${accent}"/>
-    <rect x="44" y="21" width="4" height="4" fill="#3a3a40"/>
-    <path d="M2 30l20-5v14l-6 2h-10z" fill="${color}"/>
-    <path d="M30 35h8l-3 12h-7z" fill="${color}"/>`,
-  keyboard: () => `
+// The hotbar's pictures: the keyboard drawn here, the guns rendered from
+// their armory models.
+const keyboardArt = `
     <rect x="8" y="22" width="84" height="26" rx="4" fill="#1d1f24"/>
     <g fill="#39ff7a">${Array.from({ length: 30 }, (_, i) =>
-      `<rect x="${13 + (i % 10) * 8}" y="${26 + Math.floor(i / 10) * 7}" width="6" height="5" rx="1"/>`).join('')}</g>`,
-}
+      `<rect x="${13 + (i % 10) * 8}" y="${26 + Math.floor(i / 10) * 7}" width="6" height="5" rx="1"/>`).join('')}</g>`
 
 export function gunPicture(id) {
-  return `<svg viewBox="0 0 100 70" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${art[id](guns[id] ?? {})}</svg>`
+  if (id === 'keyboard') return `<svg viewBox="0 0 100 70" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${keyboardArt}</svg>`
+  const src = thumbnail(id)
+  return src ? `<img alt="" src="${src}">` : ''
 }
 
-const dark = new MeshLambertMaterial({ color: '#2b2b31' })
-function part(group, material, w, h, d, x, y, z) {
-  const mesh = new Mesh(new BoxGeometry(w, h, d), material)
-  mesh.position.set(x, y, z)
-  group.add(mesh)
-  return mesh
-}
-function tube(group, material, radius, length, x, y, z) {
-  const mesh = new Mesh(new CylinderGeometry(radius, radius, length, 10), material)
-  mesh.rotation.x = Math.PI / 2
-  mesh.position.set(x, y, z)
-  group.add(mesh)
-  return mesh
+// Where the hand holds each armory model, in its art coordinates (mm,
+// barrel along +X): the middle of the pistol grip, or the stock's wrist.
+function handHold(spec) {
+  if (spec.id === 'vale') return [-15, -67]
+  if (spec.id === 'rook') return [-15, -75]
+  if (['kestrel', 'swift', 'osprey'].includes(spec.id)) return [-15, -90]
+  return [-55, -55]
 }
 
-// A gun as plain shapes, built with the barrel along -Z and the grip at
-// the origin, where the hand holds it. muzzle marks the barrel's end.
+// An armory gun, unchanged, turned so the barrel runs along -Z with the
+// hand's hold at the origin. muzzle marks the barrel's end.
 export function createGunModel(id) {
-  const { color, accent } = guns[id]
-  const body = new MeshLambertMaterial({ color })
-  const stripe = new MeshBasicMaterial({ color: accent })
+  const spec = gunSpec(id)
   const gun = new Group()
   gun.name = id
-  let end = 0
-  if (id === 'pistol') {
-    part(gun, body, 0.032, 0.035, 0.19, 0, 0.055, -0.06)
-    part(gun, stripe, 0.034, 0.006, 0.12, 0, 0.066, -0.06)
-    part(gun, body, 0.028, 0.1, 0.04, 0, 0, 0).rotation.x = -0.25
-    end = -0.16
-  } else if (id === 'shotgun') {
-    tube(gun, dark, 0.016, 0.62, 0, 0.06, -0.33)
-    tube(gun, dark, 0.012, 0.5, 0, 0.032, -0.29)
-    part(gun, stripe, 0.04, 0.035, 0.14, 0, 0.032, -0.3)
-    part(gun, body, 0.04, 0.06, 0.16, 0, 0.05, -0.02)
-    part(gun, body, 0.035, 0.09, 0.05, 0, -0.01, 0.02).rotation.x = -0.3
-    part(gun, body, 0.04, 0.07, 0.24, 0, 0.03, 0.17).rotation.x = 0.12
-    end = -0.64
-  } else if (id === 'smg') {
-    part(gun, body, 0.045, 0.07, 0.28, 0, 0.06, -0.08)
-    part(gun, stripe, 0.047, 0.008, 0.2, 0, 0.088, -0.08)
-    tube(gun, dark, 0.012, 0.1, 0, 0.07, -0.26)
-    part(gun, dark, 0.03, 0.14, 0.04, 0, -0.03, -0.12)
-    part(gun, body, 0.032, 0.09, 0.045, 0, 0, 0).rotation.x = -0.25
-    part(gun, body, 0.02, 0.03, 0.16, 0, 0.07, 0.12)
-    end = -0.31
-  } else {
-    tube(gun, dark, 0.012, 0.6, 0, 0.065, -0.45)
-    part(gun, body, 0.045, 0.07, 0.36, 0, 0.055, -0.08)
-    tube(gun, stripe, 0.022, 0.2, 0, 0.125, -0.1)
-    part(gun, body, 0.032, 0.09, 0.045, 0, 0, 0).rotation.x = -0.25
-    part(gun, body, 0.04, 0.09, 0.26, 0, 0.04, 0.2).rotation.x = 0.1
-    end = -0.75
-  }
+  const model = createFirearmModel(spec)
+  const [x, y] = handHold(spec)
+  model.rotation.y = Math.PI / 2
+  model.position.set(0, -y * 0.001, x * 0.001)
+  gun.add(model)
   const muzzle = new Object3D()
-  muzzle.position.set(0, id === 'pistol' ? 0.055 : 0.065, end)
+  muzzle.position.set(0, -y * 0.001, (x - spec.muzzle) * 0.001)
   gun.add(muzzle)
   // A bright star at the muzzle for a frame or two after each shot.
   const flash = new Group()

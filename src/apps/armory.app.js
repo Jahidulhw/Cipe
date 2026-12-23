@@ -1,4 +1,8 @@
+import { gunHandling } from '../config.js'
 import { catalog } from '../firearms/catalog.js'
+import { createFirearmModel } from '../firearms/models.js'
+import { gunIds, gunSpec } from '../world/guns.js'
+import { carryLimit, save as gameSave } from '../world/save.js'
 import { inspection } from './inspection.js'
 import './armory.css'
 
@@ -9,10 +13,13 @@ const icon =
   <g stroke="#ffab52" stroke-width="5" fill="none"><circle cx="40" cy="40" r="22"/>
   <path d="M40 8v20m0 24v20M8 40h20m24 0h20"/></g><circle cx="40" cy="40" r="5" fill="#fff"/></svg>`)
 
-function mount(root, tools, { armory }) {
+// The gun shop. Coins banked from the worlds buy guns for good and their
+// ammo. Equipped guns go on the hotbar beyond the door, after the keyboard.
+export function mountArmory(root, save = gameSave) {
+  const specs = catalog.filter(spec => gunIds.includes(spec.id)).map(spec => gunSpec(spec.id))
   root.classList.add('armory')
   root.innerHTML = `
-    <aside><div class="locker-cap">Firearms <b></b></div><nav aria-label="Firearms"></nav></aside>
+    <aside><div class="locker-cap">Coins <b class="armory-balance"></b></div><nav aria-label="Firearms"></nav></aside>
     <div class="armory-main">
       <div class="studio">
         <div class="stamp"><small></small><h2></h2></div>
@@ -23,89 +30,100 @@ function mount(root, tools, { armory }) {
       <div class="readout"></div>
       <div class="loadout">
         <span role="status"></span>
-        <button class="return">Store</button>
-        <button class="supply">Resupply</button>
-        <button class="equip"></button>
+        <button class="supply"></button>
+        <button class="toggle"></button>
+        <button class="equip buy"></button>
       </div>
     </div>`
-  const find = (selector) => root.querySelector(selector)
-  const viewer = inspection(find('canvas'), armory)
-  const equip = find('.equip'),
-    store = find('.return'),
-    supply = find('.supply')
+  const find = selector => root.querySelector(selector)
+  const viewer = inspection(find('canvas'), { model: createFirearmModel })
+  const buy = find('.buy'), toggle = find('.toggle'), supply = find('.supply')
   const status = find('[role=status]')
-  let selected = armory.current()?.spec ?? catalog[0]
-  find('.locker-cap b').textContent = String(catalog.length).padStart(2, '0')
-  const rows = catalog.map((spec) => {
+  let selected = specs[0]
+  let note = ''
+  const rows = specs.map(spec => {
     const row = document.createElement('button')
     row.innerHTML = '<img alt=""><span></span><i></i>'
     row.children[0].src = viewer.select(spec, true)
-    row.children[1].textContent = spec.name
     row.onclick = () => {
       selected = spec
+      note = ''
       show()
     }
     find('nav').append(row)
     return row
   })
   function refresh() {
-    const { id, mode, reload, capacity, interval, singleLoad } = selected
-    const slots = armory.slots()
-    const action = armory.actions.get(id)
-    const slot = slots.indexOf(id)
-    const stored = armory.state(id) === 'stored'
-    const held = armory.current() === action
+    const { id, price, damage, pellets, rate, magazine, range, ammo } = selected
+    find('.armory-balance').textContent = '● ' + save.coins
     rows.forEach((row, i) => {
-      const spec = catalog[i]
+      const spec = specs[i]
       row.setAttribute('aria-pressed', spec === selected)
-      const number = slots.indexOf(spec.id) + 1
-      row.lastChild.textContent = number || ''
+      row.children[1].textContent = spec.name
+      row.lastChild.textContent = save.owns(spec.id) ? (save.isEquipped(spec.id) ? '✓' : '') : spec.price
     })
     const stats = [
-      ['Action', mode],
-      ['Capacity', capacity + ' rounds'],
-      ['Cadence', Math.round(60 / interval) + ' rpm'],
-      ['Reload', reload + (singleLoad ? ' s / round' : ' s')],
+      ['Price', '● ' + price],
+      ['Damage', pellets > 1 ? `${damage} × ${pellets}` : String(damage)],
+      // A burst rifle's rate counts the pause between bursts.
+      ['Fire rate', selected.burst > 1
+        ? `${(selected.burst / ((selected.burst - 1) / rate + gunHandling.burstPause)).toFixed(1)} / s, burst`
+        : `${rate.toFixed(1)} / s${selected.auto ? ', auto' : ''}`],
+      ['Ammo', `${magazine} per mag · ${save.ammo(id)} owned`],
+      ['Range', range + ' m'],
     ]
     find('.readout').innerHTML = stats
       .map(([label, value]) => '<div><small>' + label + '</small><strong>' + value + '</strong></div>')
       .join('')
-    store.hidden = stored
-    supply.disabled = action.spare === capacity * 3 && action.loaded === capacity
-    equip.disabled = held || (slot < 0 && !slots.includes(null))
-    equip.textContent = held ? 'Equipped' : slot >= 0 ? 'Select slot ' + (slot + 1) : 'Equip  ↗'
-    const where = slot >= 0 ? 'Slot ' + (slot + 1) : stored ? 'Locker' : 'In room'
-    status.textContent =
-      slot < 0 && equip.disabled
-        ? 'Hotbar full · Store a gun first'
-        : where + '   /   ' + action.loaded + ' loaded · ' + action.spare + ' reserve'
+    const owned = save.owns(id)
+    const equipped = save.isEquipped(id)
+    buy.hidden = owned
+    buy.textContent = 'Buy  ● ' + price
+    buy.disabled = save.coins < price
+    toggle.hidden = !owned
+    toggle.textContent = equipped ? 'Unequip' : 'Equip'
+    toggle.disabled = !equipped && save.loadout.length >= carryLimit
+    supply.hidden = !owned
+    supply.textContent = `Ammo +${ammo.rounds}  ● ${ammo.price}`
+    supply.disabled = save.coins < ammo.price
+    status.textContent = note || (owned
+      ? (equipped ? 'On the hotbar' : toggle.disabled ? `Hotbar full · ${carryLimit} guns at most` : 'In the locker')
+      : save.coins < price ? `Need ${price - save.coins} more coins` : 'For sale')
   }
   function show() {
-    find('.stamp small').textContent = String(catalog.indexOf(selected) + 1).padStart(2, '0') + '  /  ' + selected.type
+    find('.stamp small').textContent = String(specs.indexOf(selected) + 1).padStart(2, '0') + '  /  ' + selected.type
     find('h2').textContent = selected.name
     find('.caption span').textContent = selected.finish
     viewer.select(selected)
     refresh()
   }
   find('.restore').onclick = viewer.reset
-  equip.onclick = () => {
-    armory.equip(selected)
+  buy.onclick = () => {
+    const result = save.buy(selected.id)
+    note = result === 'ok' ? `Bought the ${selected.name}` : result === 'coins' ? 'Not enough coins' : ''
     refresh()
   }
-  store.onclick = () => {
-    armory.store(selected.id)
+  toggle.onclick = () => {
+    save.toggleEquip(selected.id)
+    note = ''
     refresh()
   }
   supply.onclick = () => {
-    armory.actions.get(selected.id).reset()
+    const result = save.buyAmmo(selected.id)
+    note = result === 'ok' ? `+${selected.ammo.rounds} rounds` : result === 'coins' ? 'Not enough coins' : ''
     refresh()
   }
+  const unsubscribe = save.subscribe(refresh)
   show()
   return {
     update({ focused, paused, minimized }) {
       if (focused && !paused && !minimized) refresh()
     },
-    destroy: viewer.destroy,
+    destroy() {
+      unsubscribe()
+      viewer.destroy()
+    },
   }
 }
-export default { title: 'Armory', icon, mount }
+
+export default { title: 'Armory', icon, mount: root => mountArmory(root) }

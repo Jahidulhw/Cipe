@@ -1,14 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { coins, door, guns, monsters, portal, world } from '../src/config.js'
+import { existsSync, readFileSync } from 'node:fs'
+import { combat, coins, door, monsters, portal, retiredGuns, world } from '../src/config.js'
+import { catalog } from '../src/firearms/catalog.js'
 import { createLink, crossedIn, local, opening, roomEnd } from '../src/world/link.js'
 import { constrain, doorSolid, furnishings, setDoorway } from '../src/player.js'
 import { createLayout } from '../src/world/layout.js'
 import { createHorde } from '../src/world/monsters.js'
 import { createRandom } from '../src/world/random.js'
-import { createPurse, createSave } from '../src/world/save.js'
-import { createGunState } from '../src/world/guns.js'
+import { carryLimit, createPurse, createSave } from '../src/world/save.js'
+import { createGunState, gunIds, gunSpec } from '../src/world/guns.js'
 import { rayMonsters } from '../src/world/combat.js'
 
 const close = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-9, `${message ?? ''} ${a} should be ${b}`)
@@ -134,12 +135,18 @@ function memory() {
   return { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
 }
 
-test('four made-up guns at the asked prices', () => {
-  assert.deepEqual(Object.fromEntries(Object.entries(guns).map(([id, gun]) => [id, gun.price])),
-    { pistol: 100, shotgun: 300, smg: 500, rifle: 900 })
-  for (const gun of Object.values(guns)) {
-    for (const key of ['damage', 'rate', 'magazine', 'reload']) assert.ok(gun[key] > 0)
+test('every armory gun has a price, damage and ammo, and the pistol is the cheapest', () => {
+  assert.deepEqual(gunIds, catalog.map(spec => spec.id), 'the shop sells all eight armory guns')
+  const prices = gunIds.map(id => gunSpec(id).price)
+  assert.equal(Math.min(...prices), gunSpec('vale').price, 'the pistol costs least')
+  assert.ok(gunSpec('vale').price <= 100, 'one trip pays for the pistol')
+  for (const id of gunIds) {
+    const gun = gunSpec(id)
+    for (const key of ['price', 'damage', 'rate', 'magazine', 'reload', 'range', 'start']) assert.ok(gun[key] > 0, `${id} ${key}`)
     assert.ok(gun.ammo.price > 0 && gun.ammo.rounds > 0)
+    // Every gun beats the keyboard's reach and kills a runner in a few hits.
+    assert.ok(gun.range > combat.swing.range)
+    assert.ok(Math.ceil(monsters.types.runner.health / (gun.damage * gun.pellets)) <= 3, `${id} kills a runner in 3 shots`)
   }
 })
 
@@ -159,32 +166,48 @@ test('coins carried are banked at home and lost on death', () => {
 test('buying, equipping and ammo cost coins, and bought guns are kept for good', () => {
   const storage = memory()
   const save = createSave(storage)
-  assert.equal(save.buy('pistol'), 'coins')
-  save.deposit(450)
-  assert.equal(save.buy('shotgun'), 'ok')
-  assert.equal(save.buy('shotgun'), 'owned')
-  assert.equal(save.coins, 150)
-  assert.equal(save.ammo('shotgun'), guns.shotgun.start)
-  assert.equal(save.buy('pistol'), 'ok')
-  assert.deepEqual(save.loadout, ['pistol', 'shotgun'], 'hotbar in shop order')
-  save.toggleEquip('shotgun')
-  assert.deepEqual(save.loadout, ['pistol'])
-  assert.equal(save.buyAmmo('pistol'), 'ok')
-  assert.equal(save.coins, 50 - guns.pistol.ammo.price)
-  assert.equal(save.ammo('pistol'), guns.pistol.start + guns.pistol.ammo.rounds)
-  assert.equal(save.buyAmmo('rifle'), 'owned')
+  const vale = gunSpec('vale'), moraine = gunSpec('moraine')
+  assert.equal(save.buy('vale'), 'coins')
+  save.deposit(vale.price + moraine.price + 50)
+  assert.equal(save.buy('moraine'), 'ok')
+  assert.equal(save.buy('moraine'), 'owned')
+  assert.equal(save.ammo('moraine'), moraine.start)
+  assert.equal(save.buy('vale'), 'ok')
+  assert.deepEqual(save.loadout, ['vale', 'moraine'], 'hotbar in shop order')
+  save.toggleEquip('moraine')
+  assert.deepEqual(save.loadout, ['vale'])
+  assert.equal(save.buyAmmo('vale'), 'ok')
+  assert.equal(save.coins, 50 - vale.ammo.price)
+  assert.equal(save.ammo('vale'), vale.start + vale.ammo.rounds)
+  assert.equal(save.buyAmmo('summit'), 'owned')
   // A reload of the page keeps it all.
   const again = createSave(storage)
-  assert.ok(again.owns('pistol') && again.owns('shotgun') && !again.isEquipped('shotgun'))
+  assert.ok(again.owns('vale') && again.owns('moraine') && !again.isEquipped('moraine'))
   assert.equal(again.coins, save.coins)
+})
+
+test('the hotbar holds four guns, and old Gun Shop guns are refunded once', () => {
+  const storage = memory()
+  storage.setItem(coins.storageKey, JSON.stringify({ coins: 10, owned: ['pistol', 'smg'], equipped: ['pistol'], ammo: { pistol: 5 } }))
+  const save = createSave(storage)
+  assert.equal(save.coins, 10 + retiredGuns.pistol + retiredGuns.smg)
+  assert.deepEqual(save.loadout, [])
+  assert.equal(createSave(storage).coins, save.coins, 'refunded only once')
+  save.deposit(5000)
+  for (const id of gunIds) save.buy(id)
+  assert.equal(save.loadout.length, carryLimit)
+  const spare = gunIds.find(id => !save.isEquipped(id))
+  assert.equal(save.toggleEquip(spare), false, 'no room on the hotbar')
+  save.toggleEquip(save.loadout[0])
+  assert.equal(save.toggleEquip(spare), true)
 })
 
 test('a gun fires at its rate, empties its magazine and reloads from the rounds owned', () => {
   const save = createSave(memory())
-  save.deposit(100)
-  save.buy('pistol')
-  const gun = createGunState('pistol', save, createRandom(4))
-  const spec = guns.pistol
+  save.deposit(1000)
+  save.buy('vale')
+  const gun = createGunState('vale', save, createRandom(4))
+  const spec = gunSpec('vale')
   assert.equal(gun.loaded, spec.magazine)
   let shots = 0
   for (let t = 0; t < 1; t += 1 / 60) {
@@ -197,33 +220,59 @@ test('a gun fires at its rate, empties its magazine and reloads from the rounds 
   assert.equal(gun.fire(), null, 'no shots while reloading')
   gun.update(spec.reload + 0.01)
   assert.equal(gun.loaded, spec.magazine)
-  assert.equal(save.ammo('pistol'), spec.start - spec.magazine)
+  assert.equal(save.ammo('vale'), spec.start - spec.magazine)
+})
+
+test('the burst rifle fires three rounds a pull, and tube guns load a round at a time', () => {
+  const save = createSave(memory())
+  save.deposit(5000)
+  save.buy('osprey')
+  save.buy('mesa')
+  const burst = createGunState('osprey', save, createRandom(2))
+  assert.ok(burst.fire().pellets)
+  let shots = 1
+  for (let i = 0; i < 60 && burst.bursting; i++) {
+    burst.update(1 / 60)
+    if (burst.fire()?.pellets) shots++
+  }
+  assert.equal(shots, 3)
+  assert.equal(burst.fire(), null, 'a pause after the burst')
+  const lever = createGunState('mesa', save)
+  lever.fire()
+  lever.update(5)
+  lever.fire()
+  assert.ok(lever.reload())
+  lever.update(gunSpec('mesa').reload * 2 - 0.01)
+  assert.ok(lever.reloading, 'two rounds take two loads')
+  lever.update(0.02)
+  assert.equal(lever.loaded, gunSpec('mesa').magazine)
 })
 
 test('a shotgun throws its pellets inside its spread; aiming tightens it', () => {
   const save = createSave(memory())
-  save.deposit(300)
-  save.buy('shotgun')
-  const gun = createGunState('shotgun', save, createRandom(8))
+  save.deposit(1000)
+  save.buy('moraine')
+  const spec = gunSpec('moraine')
+  const gun = createGunState('moraine', save, createRandom(8))
   const shot = gun.fire(false)
-  assert.equal(shot.pellets.length, guns.shotgun.pellets)
-  const cone = guns.shotgun.spread * Math.PI / 180
+  assert.equal(shot.pellets.length, spec.pellets)
+  const cone = spec.spread * Math.PI / 180
   assert.ok(shot.pellets.every(p => Math.hypot(p.yaw, p.pitch) <= cone + 1e-9))
   gun.update(10)
   const aimed = gun.fire(true)
-  const tight = guns.shotgun.aimSpread * Math.PI / 180
+  const tight = spec.aimSpread * Math.PI / 180
   assert.ok(aimed.pellets.every(p => Math.hypot(p.yaw, p.pitch) <= tight + 1e-9))
 })
 
 test('an empty gun only clicks, and the keyboard needs no ammo', () => {
   const save = createSave(memory())
   save.deposit(100)
-  save.buy('pistol')
-  save.useAmmo('pistol', 1000)
-  const gun = createGunState('pistol', save)
+  save.buy('vale')
+  save.useAmmo('vale', 1000)
+  const gun = createGunState('vale', save)
   assert.deepEqual(gun.fire(), { empty: true })
   assert.equal(gun.reload(), false)
-  assert.ok(!('keyboard' in guns))
+  assert.equal(gunSpec('keyboard'), null)
 })
 
 test('shots hit the first monster on the line', () => {
@@ -236,11 +285,12 @@ test('shots hit the first monster on the line', () => {
   assert.equal(rayMonsters([near], { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: -1 }, 3), null, 'out of range')
 })
 
-test("the shop is an app on Cipe's PC with every gun's numbers and the three buttons", () => {
-  const source = readFileSync(new URL('../src/apps/shop.app.js', import.meta.url), 'utf8')
-  assert.match(source, /export default \{ title: 'Gun Shop', icon, mount/)
-  for (const part of ['shop-buy', 'shop-equip', 'shop-refill', 'shop-balance', 'shop-price', 'shop-damage', 'shop-rate', 'shop-ammo', 'gunPicture']) {
+test("the Armory on Cipe's PC is the gun shop, and the old Gun Shop is gone", () => {
+  const source = readFileSync(new URL('../src/apps/armory.app.js', import.meta.url), 'utf8')
+  assert.match(source, /export default \{ title: 'Armory', icon, mount/)
+  for (const part of ['save.buy', 'save.toggleEquip', 'save.buyAmmo', 'armory-balance', "'Price'", "'Damage'", "'Fire rate'", "'Ammo'", 'viewer.select']) {
     assert.ok(source.includes(part), part)
   }
+  assert.ok(!existsSync(new URL('../src/apps/shop.app.js', import.meta.url)))
   assert.ok(world.door.width === door.width && world.door.height === door.height, "the world's door is the doorway's size")
 })

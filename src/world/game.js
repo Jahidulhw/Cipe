@@ -449,7 +449,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (!controls.active() || busy()) return
     if (space === 'room') {
       // Guns stay quiet at home.
-      if (event.button === 0 && save.loadout.length && !controls.resting() && !items.item(items.holding)?.action && performance.now() > gunNote) {
+      if (event.button === 0 && save.loadout.length && !controls.resting() && performance.now() > gunNote) {
         gunNote = performance.now() + 4000
         hud.say("Guns don't fire inside the room.", 2)
       }
@@ -578,7 +578,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     holder.userData.flash.visible = true
     holder.userData.flash.rotation.z = w.rng() * Math.PI
     w.effects.flash(muzzle)
-    sounds.shot(gun.id)
+    sounds.shot(gun.spec.kick, gun.spec.mode === 'Bolt' || gun.spec.mode === 'Lever')
   }
 
   function pickUp() {
@@ -879,8 +879,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         if (wasReloading && !gun.reloading && gun.id === currentId()) sounds.loaded()
       }
       const gun = w.guns.get(currentId())
-      if (gun && w.trigger && (gun.spec.auto || !w.pulled)) {
-        w.pulled = true
+      if (gun && (gun.bursting || (w.trigger && (gun.spec.auto || !w.pulled)))) {
+        if (w.trigger) w.pulled = true
         fire(gun)
       }
 
