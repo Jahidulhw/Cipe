@@ -87,6 +87,9 @@
 .yt-title { padding: .75em 1.1em; font-weight: 600; }
 .yt-grid { flex: 1; min-height: 0; width: 100%; box-sizing: border-box; }
 .yt-video iframe { border: 0; }
+.yt-video p { max-width: 32em; margin: 0 1em .8em; }
+#pc .yt-open { background: #f03; padding: .5em 1.3em; border-radius: 2em; font-weight: 650; }
+#pc .yt-open:hover { background: #d90029; }
 .yt-watch.expanded .yt-caption { display: none; }
 .yt-video iframe.yt-docked {
   position: fixed;

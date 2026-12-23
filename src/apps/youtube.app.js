@@ -66,10 +66,22 @@ function mount(root, tools) {
     video.replaceChildren()
   }
 
-  function fail(request, message) {
+  // Say why, and offer the video on YouTube itself in the real browser.
+  function fail(request, message, id) {
     if (current !== request) return
     destroy()
-    video.textContent = message
+    const box = document.createElement('div')
+    const note = document.createElement('p')
+    note.textContent = message
+    box.append(note)
+    video.replaceChildren(box)
+    if (id) {
+      const open = document.createElement('button')
+      open.className = 'yt-open'
+      open.textContent = 'Watch on YouTube'
+      open.onclick = () => window.open('https://www.youtube.com/watch?v=' + id, '_blank', 'noopener')
+      box.append(open)
+    }
     full.hidden = true
   }
 
@@ -87,7 +99,7 @@ function mount(root, tools) {
   async function play(id) {
     destroy()
     const request = current = {}
-    const unavailable = () => fail(request, 'Couldn’t load YouTube. Check your connection and try again.')
+    const unavailable = () => fail(request, 'Couldn’t load YouTube. Check your connection and try again.', id)
     home.hidden = true
     watch.hidden = tools.hidden = full.hidden = false
     expand(false)
@@ -99,11 +111,17 @@ function mount(root, tools) {
     try {
       const YT = await youtubeAPI()
       if (request !== current) return
-      const slot = document.createElement('div')
-      video.replaceChildren(slot)
-      request.player = new YT.Player(slot, {
-        width: '100%', height: '100%', videoId: id,
-        playerVars: { origin: location.origin, playsinline: 1, controls: 1, fs: 0 },
+      // Build the frame ourselves so it always tells YouTube which site it is
+      // on. Without that (some embedded browsers strip it) YouTube refuses to play.
+      const frame = document.createElement('iframe')
+      const query = new URLSearchParams({ enablejsapi: 1, origin: location.origin, playsinline: 1, controls: 1, fs: 0, rel: 0 })
+      frame.src = 'https://www.youtube.com/embed/' + id + '?' + query
+      frame.referrerPolicy = 'strict-origin-when-cross-origin'
+      frame.allow = 'autoplay; encrypted-media; picture-in-picture'
+      frame.title = item.title
+      frame.width = frame.height = '100%'
+      video.replaceChildren(frame)
+      request.player = new YT.Player(frame, {
         events: {
           onReady({ target }) {
             if (request !== current) return
@@ -115,7 +133,17 @@ function mount(root, tools) {
           onStateChange() {
             if (request === current) update(session)
           },
-          onError() { fail(request, 'This video can’t be played here. Try another link.') },
+          onError({ data }) {
+            const why = {
+              2: 'YouTube didn’t recognise this video.',
+              5: 'This browser can’t play this video.',
+              100: 'This video was removed or made private.',
+              101: 'Cipe doesn’t allow this video to play outside YouTube.',
+              150: 'Cipe doesn’t allow this video to play outside YouTube.',
+              153: 'YouTube needs to know which site the player is on, and this browser hid it. Open the game in Chrome or Edge.',
+            }[data] ?? 'This video can’t be played here.'
+            fail(request, `${why} (error ${data})`, id)
+          },
         },
       })
     } catch {
