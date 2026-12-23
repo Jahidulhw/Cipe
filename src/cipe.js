@@ -1,4 +1,4 @@
-import { Group, MathUtils, Quaternion, Vector3 } from 'three'
+import { Group, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { avatar, furniture, player } from './config.js'
 import { angleDelta, createGait, joint } from './gait.js'
@@ -10,6 +10,32 @@ const forward = new Vector3(0, 0, 1)
 const scale = player.eyeHeight / avatar.eyeHeight
 const { clamp, damp, lerp, smoothstep } = MathUtils
 const armObstacles = [furniture.chair, furniture.bed, furniture.desk].map(footprint)
+
+// Fit the upper body once in the bind pose. Scaling across each arm's local
+// Y axis keeps its length, wrist and grip intact as the elbow bends.
+function fitBuild(model) {
+  const { chest, upperArm, forearm, shoulderIn, shoulderDrop } = avatar.build
+  const skeleton = model.getObjectByName('Sleeves').skeleton
+  const torso = new Matrix4().makeScale(chest, 1, 0.96)
+  const upper = new Matrix4().makeScale(upperArm, 1, upperArm)
+  const lower = new Matrix4().makeScale(forearm, 1, forearm)
+  // Clones of this rig can share their original inverse bind matrices.
+  const fitted = skeleton.boneInverses.map((inverse, index) => {
+    const { name } = skeleton.bones[index]
+    if (/^spine0[123]$/.test(name)) return inverse.clone().multiply(torso)
+    if (name.startsWith('upperarm')) return inverse.clone().premultiply(upper)
+    if (name.startsWith('lowerarm')) return inverse.clone().premultiply(lower)
+    return inverse
+  })
+  model.traverse(node => {
+    if (node.isSkinnedMesh) node.skeleton.boneInverses = fitted
+  })
+  for (const sign of [-1, 1]) {
+    const bone = model.getObjectByName(sign > 0 ? 'clavicleL' : 'clavicleR')
+    const offset = new Vector3(-sign * shoulderIn, -shoulderDrop, 0.012)
+    bone.position.add(offset.applyQuaternion(bone.parent.getWorldQuaternion(new Quaternion()).invert()))
+  }
+}
 
 // Raise the carried prop closer to the chest when the normal reach would
 // run into furniture. Use the same bend for both arms supporting the pillow.
@@ -48,7 +74,7 @@ function arm(model, suffix, sign) {
       -0.26 + low * 0.67 + close * 0.55, carry)
     // Fold the forearms over the knees, keeping the wrists above the armrests.
     rotation.setFromAxisAngle(side, arm - lean)
-    tuck.setFromAxisAngle(forward, -sign * (0.15 - 0.075 * seated + 0.15 * low + 0.05 * close * carry))
+    tuck.setFromAxisAngle(forward, -sign * (0.095 - 0.02 * seated + 0.205 * low + 0.05 * close * carry))
     shoulder(rotation.multiply(tuck))
     forearm.copy(rotation)
     const fold = lerp(-0.1 * Math.abs(swing) - low * 1.96 - seated * 0.93, -1.25 - low * 0.84 - close * 0.79, carry)
@@ -74,6 +100,7 @@ export function createCipe(model) {
     node.frustumCulled = false
   })
   model.updateMatrixWorld(true)
+  fitBuild(model)
   const gait = createGait(model, scale)
   const nod = hinge(model, 'neck01')
   const turn = hinge(model, 'neck02', up)

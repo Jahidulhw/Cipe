@@ -109,6 +109,7 @@ export const player = {
 // The model faces local +Z. Dimensions on the unscaled standing rig.
 export const avatar = {
   eyeHeight: 1.65, eyeForward: 0.135,
+  build: { chest: 0.91, upperArm: 0.79, forearm: 0.85, shoulderIn: 0.025, shoulderDrop: 0.016 },
   headPitch: 0.66, headTurn: 1.25,
   turnSpeed: 10, armEase: 12, breathe: 3.7, blink: 4.1,
   stride: 0.43, crouchStride: 0.29, stepHeight: 0.06, crouchBack: 0.15,
