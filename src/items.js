@@ -107,6 +107,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     const item = {
       id, name, object: pivot, scale, rigid, rest: rest.clone(), restBox, state: 'placed', fall: null,
       hold: {
+        pose: hold.pose,
         size: (hold.size ?? hands.size) / Math.max(size.x, size.y, size.z),
         turn: new Quaternion().setFromEuler(new Euler(...(hold.turn ?? [-1.1, 0.35, 0.5]))),
         offset: new Vector3(...(hold.offset ?? hands.offset)),
@@ -117,7 +118,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     pivot.removeFromParent()
     solids = null
     // Its home is where it settles when dropped onto its spot.
-    item.home = land(item, spot.x, spot.z, spot.yaw ?? 0, spot.top ?? room.height - 0.3, spot.on)
+    if (spot) item.home = land(item, spot.x, spot.z, spot.yaw ?? 0, spot.top ?? room.height - 0.3, spot.on)
     goHome(item)
     refresh()
     return item
@@ -132,8 +133,12 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     renderer.shadowMap.needsUpdate = true
   }
   function goHome(item) {
-    item.state = 'placed'
     item.fall = null
+    if (!item.home) {
+      item.state = 'stored'
+      return stow(item)
+    }
+    item.state = 'placed'
     pose(item, item.home.position, item.home.quaternion)
     drape(item, item.home.shape)
   }
@@ -196,6 +201,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
 
   // Keep the held item at the same spot on screen whatever the window shape.
   function place(item) {
+    if (item.hold.pose) return item.hold.pose(item, rig)
     const [x, y, depth] = item.hold.offset.toArray()
     const half = depth * Math.tan(camera.fov * Math.PI / 360)
     item.object.position.set(x * half * camera.aspect, y * half, -depth)
@@ -206,6 +212,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     if (slot < 0) return say('Hands full')
     slots[slot] = item
     selected = slot
+    item.fall = null
     stow(item)
     showHeld()
     refresh()
@@ -758,6 +765,28 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
 
   return {
     add,
+    // A locker item has a single identity, even after being thrown into the room.
+    equip(id) {
+      const item = items.find(i => i.id === id && !i.home)
+      if (!item) return false
+      const slot = slots.indexOf(item)
+      if (slot < 0) {
+        if (!slots.includes(null)) return false
+        pickUp(item)
+      } else if (selected !== slot) select(slot)
+      return true
+    },
+    store(id) {
+      const item = items.find(i => i.id === id && !i.home)
+      if (!item) return false
+      const slot = slots.indexOf(item)
+      if (slot >= 0) slots[slot] = null
+      if (slot === selected) selected = -1
+      goHome(item)
+      showHeld()
+      refresh()
+      return true
+    },
     select,
     cycle,
     aimDistance,

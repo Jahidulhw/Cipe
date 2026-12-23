@@ -449,7 +449,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (!controls.active() || busy()) return
     if (space === 'room') {
       // Guns stay quiet at home.
-      if (event.button === 0 && save.loadout.length && !controls.resting() && performance.now() > gunNote) {
+      if (event.button === 0 && save.loadout.length && !controls.resting() && !items.item(items.holding)?.action && performance.now() > gunNote) {
         gunNote = performance.now() + 4000
         hud.say("Guns don't fire inside the room.", 2)
       }

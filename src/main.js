@@ -11,6 +11,7 @@ import { addDecoy } from './models/decoy.js'
 import { createComputerView } from './computer.js'
 import { createDesktop } from './desktop.js'
 import { loadCipe } from './cipe.js'
+import { createFirearms } from './firearms/game.js'
 import { createViews } from './views.js'
 import { createJourney } from './world/game.js'
 
@@ -40,7 +41,8 @@ function resize() {
 resize()
 window.addEventListener('resize', resize)
 createRoom(scene)
-const desktop = await createDesktop(() => { needsRender = true }, leavePC)
+const services = {}
+const desktop = await createDesktop(() => { needsRender = true }, leavePC, services)
 const [screen, cipe] = await Promise.all([applySurfaces(scene, renderer, desktop.texture), loadCipe()])
 const computer = createComputerView(camera, screen)
 // Sitting in the chair faces the middle of the curved monitor.
@@ -59,9 +61,18 @@ const items = createItems({ scene, camera, renderer, grip: cipe.grip, heightMap:
 addPillow(items, scene)
 addDecoy(items)
 scene.add(cipe.model)
-const controls = createPlayer(camera, canvas, { surfaceAt, computer, onPause: desktop.pause })
+const controls = createPlayer(camera, canvas, { surfaceAt, computer, onPause(paused) {
+  desktop.pause(paused)
+  if (paused) firearms.cancel()
+} })
 // The bedroom door opens to the worlds beyond it.
 const journey = createJourney({ renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
+// Armory guns work at home. Beyond the door the journey has the mouse and keys.
+const homeControls = new Proxy(controls, {
+  get: (target, key) => key === 'active' ? () => target.active() && !journey.away : target[key],
+})
+const firearms = createFirearms({ scene, canvas, camera, items, controls: homeControls, grip: cipe.grip })
+services.armory = firearms.locker
 
 function leavePC() {
   if (!computer.using) return
@@ -101,7 +112,7 @@ document.addEventListener('wheel', event => {
 let previousTime = performance.now()
 let landing = false
 // Lets automated checks place the camera without pointer lock.
-if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, journey, render: () => { needsRender = true } }
+if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, journey, armory: firearms.locker, render: () => { needsRender = true } }
 
 renderer.setAnimationLoop(time => {
   const dt = Math.min((time - previousTime) / 1000, player.maxStepSeconds)
@@ -141,8 +152,9 @@ renderer.setAnimationLoop(time => {
   // Zooming the lens onto the PC leaves the body where it was.
   if (!computer.active) cipe.update(camera, controls, dt, items.holding)
   const view = views.cameraFor(controls, computer.active, dt, views.thirdPerson ? items.aimDistance() : undefined)
-  renderer.render(scene, view)
-  journey.drawDoorway(view)
-  if (!computer.active && view === camera) items.render()
+  const frame = firearms.update(dt, view)
+  renderer.render(scene, frame.view)
+  journey.drawDoorway(frame.view)
+  if (!computer.active && view === camera && !frame.scoped) items.render()
   needsRender = false
 })
