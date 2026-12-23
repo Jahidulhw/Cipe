@@ -23,30 +23,30 @@ def shirt(rig):
         a=(u-.5)*tau
         front=max(cos(a),0)**3
         z=.918+v*(.584-.098*front*v**7)+(.007*sin(a*4+.9)+.003*sin(9*a))*(1-v)**6
-        w,d,c=profile([(.91,.185,.128,-.031),(1.09,.177,.122,-.033),
-                       (1.3,.199,.133,-.03),(1.39,.196,.114,-.018),(1.51,.142,.07,-.012)],z)
-        t=smooth((v-.861)/.139)
-        w=mix(w,.078,t)
-        d=mix(d,.067+.023*front,t)
+        w,d,c=profile([(.91,.202,.14,-.034),(1.09,.193,.134,-.033),
+                       (1.3,.199,.133,-.03),(1.39,.196,.126,-.022),(1.51,.142,.086,-.012)],z)
+        t=smooth((v-.906)/.094)
+        w=mix(w,.079,t)
+        d=mix(d,.079+.016*front,t)
         c=mix(c,-.019,t)
         crease=(.003*cos(9*a+v*3)+.0035*sin(17*a+v*4))*(1-.74*front)
-        crease+=.008*(1-v)**3*sin(56*v+3*cos(2*a+.2))+.002*sin(v*33+2*sin(a*4))
+        crease+=.005*(1-v)**3*sin(49*v+3*cos(2*a+.2))+.002*sin(v*33+2*sin(a*4))
         p=ring(a,w+crease,d+crease,z,c)
         # Place the ink on the front only, in metres, independent of back length.
-        uv=(.5+p.x/.231,.5+(z-1.228)/.252) if abs(a)<1.45 else (.01,.01)
+        uv=(.5+p.x/.225,.5+(z-1.233)/.252) if abs(a)<1.45 else (.01,.01)
         return p,tuple(min(.99,max(.01,t)) for t in uv),torso(p)
     tee.grid(40,32,point,True)
     for t,r in [(1,.0038),(.981,.0015)]:
         neck.tube([point(i/56,t)[0] for i in range(56)],r,6,torso,True)
     tee.finish(rig)
     neck.finish(rig)
-    chain=Part('Chain',material('Silver',(186,175,159),.32,.89))
+    chain=Part('Chain',material('Silver',(206,197,181),.26,.91))
     path=[]
     for i in range(90):
         a=tau*i/90
         f=max(0,cos(a))
         path.append(ring(a,.071,.065+.042*f**4,1.51-.073*f**2,-.017))
-    chain.tube(path,.00155,6,{'neck01':.28,'spine01':.72},True)
+    chain.tube(path,lambda t:.0011+.00034*cos(89*pi*t),6,{'neck01':.28,'spine01':.72},True)
     chain.finish(rig)
 
 def cardigan(rig):
@@ -56,10 +56,10 @@ def cardigan(rig):
     coat=Part('Open cardigan',yarn)
     collar=Part('Shawl collar',binding)
     # Cross sections from thigh to neck. The front opening narrows towards the neck.
-    sections=[(.735,.222,.16,-.031,.445),(.91,.221,.16,-.03,.53),(1.09,.211,.151,-.032,.538),
-              (1.292,.222,.169,-.031,.49),(1.38,.24,.151,-.02,.418),
-              (1.446,.235,.117,-.01,.412),(1.475,.189,.103,-.009,.46),
-              (1.5,.112,.091,-.012,.69),(1.525,.084,.079,-.013,.96)]
+    sections=[(.735,.231,.169,-.031,.445),(.91,.227,.17,-.03,.53),(1.09,.221,.166,-.032,.538),
+              (1.292,.217,.159,-.031,.49),(1.38,.239,.15,-.02,.418),
+              (1.42,.235,.132,-.014,.41),(1.462,.183,.115,-.01,.46),
+              (1.496,.125,.095,-.012,.64),(1.525,.084,.079,-.013,.96)]
     def pattern(u,v):
         z=.735+.79*v
         w,d,c,gap=profile(sections,z)
@@ -69,7 +69,8 @@ def cardigan(rig):
         slope=.6*sin(a*2)+.48*sin(a*5+.3)
         fold=(.007*cos(12*a+2*v+slope)+.004*sin(18*a-3*v)+.004*sin(7*a+3*v))*(1-.7*v)
         # Cloth hangs in long flutes. Shorter tension folds from the armholes.
-        fold+=.005*sin(5*a+15*v)*bell((v-.78)/.16)
+        fold+=.005*sin(5*a+15*v)*bell((v-.78)/.16)+.003*sin(21*a+5*v+2*sin(4*a))
+        fold+=.005*bell((v-.955)/.05)
         for h in [.63,.72,.86]:
             k=(v-h+.08*cos(a*2+.18))/.033
             fold+=.009*(bell(k)-.9*bell(k+1.2))*abs(sin(a))**3
@@ -108,23 +109,23 @@ def cardigan(rig):
             return blend(b('upperarm01'),b('clavicle'),smooth((z-1.362)/.11)*.79)
         def sleeve(u,v):
             a=u*tau
-            z=.887+.585*v
+            z=.887+.558*v
             cx,cy,w,d=profile([(.887,.279,-.091,.043,.049),(.947,.28,-.079,.05,.052),
               (.975,.282,-.068,.062,.068),(1.084,.28,-.034,.07,.075),
-              (1.165,.274,-.003,.074,.082),(1.26,.254,-.009,.073,.084),
-              (1.35,.221,-.015,.085,.091),(1.416,.201,-.015,.078,.085),
-              (1.457,.193,-.009,.058,.066),(1.472,.179,-.008,.013,.02)],z)
+              (1.165,.274,-.003,.072,.08),(1.26,.254,-.009,.071,.084),
+              (1.35,.224,-.015,.081,.091),(1.397,.207,-.015,.079,.086),
+              (1.428,.194,-.009,.061,.069),(1.445,.168,-.008,.018,.027)],z)
             d1=.003*cos(6*a+v*7+s)+.003*sin(4*a-4*v)
-            for j,(h,tilt) in enumerate([(.139,.014),(.19,-.014),(.27,.034),(.394,.041),
-                                         (.46,-.049),(.5,.063),(.605,.07),(.778,.063)]):
-                k=(v-h+tilt*sin(a+j*.65+s*.36)+.012*sin(2*a+j))/.023
-                d1+=.012*(bell(k)-.77*bell(k+.99))*(.6+.4*cos(a*2+j))
+            for j,(h,tilt) in enumerate([(.153,.017),(.225,-.023),(.31,.052),(.415,.056),
+                                         (.47,-.064),(.565,.07),(.68,.08),(.812,.064)]):
+                k=(v-h+tilt*sin(a+j*.89+s*.6)+.015*sin(2*a+j))/.029
+                d1+=.009*(bell(k)-.8*bell(k+.99))*(.54+.46*cos(a*2+j))
             d1*=smooth((v-.093)/.057)*smooth((1-v)/.092)
             z+=.006*cos(a+.35)*(1-v)**5
             p=ring(a,w+d1,d+d1,z,cy)
             p.x+=s*cx
             return p,(u*2,v*3),arm(p)
-        sleeves.grid(24,40,sleeve,True)
+        sleeves.grid(28,56,sleeve,True)
         def cuff(u,v):
             p,t,g=sleeve(u,v*.107)
             return p+ring(u*tau,.002,.002,0),(u*4,v*.2),g
@@ -150,13 +151,8 @@ def trousers(rig,points,weights):
                 p[2]=max(0,p[2]+.0049)
                 mapping[i]=socks.vertex(p,weights[i])
         socks.face([mapping[i] for i in face],[(points[i][0]*7,(points[i][2]-points[i][1])*7) for i in face])
-    sock=socks.finish(rig)
-    sub=sock.modifiers.new('Heel rounding','SUBSURF')
-    sub.levels=sub.render_levels=1
-    bpy.context.view_layer.objects.active=sock
-    bpy.ops.object.modifier_move_up(modifier=sub.name)
-    bpy.ops.object.modifier_apply(modifier=sub.name)
-    legs=Part('Trousers',material('Cotton twill',(29,29,34),.78,normal='knit.png'))
+    subdivide(socks.finish(rig))
+    legs=Part('Trousers',material('Cotton twill',(37,36,41),.78,normal='knit.png'))
     hems=Part('Trouser seams',material('Welt',(33,32,36),.87))
     for s,side in [(1,'.L'),(-1,'.R')]:
         def leg(p):
@@ -172,12 +168,12 @@ def trousers(rig,points,weights):
             cx,cy,w,d=profile([(.105,.15,-.015,.057,.059),(.165,.148,-.009,.067,.073),
                 (.36,.136,-.004,.076,.082),(.51,.13,-.02,.074,.082),(.63,.12,-.027,.081,.093),
                 (.76,.104,-.033,.094,.112),(.845,.092,-.024,.105,.124),
-                (.947,.083,-.018,.107,.13),(1.002,.08,-.018,.09,.112)],z)
+                (.947,.083,-.01,.098,.112),(1.002,.08,-.01,.09,.107)],z)
             f=.0035*sin(7*a+6*v+s)+.002*cos(4*a-2*v)
             for i,h in enumerate([.047,.104,.174,.32,.394,.44,.486,.544,.704,.782]):
                 shift=.016+.022*min(1,h*5)
                 t=(v-h+shift*sin(a+.84*i+.21*s)+.007*sin(3*a+2*i))/.024
-                f+=.011*(bell(t)-.64*bell(t+1.15))*(.59+.41*cos(2*a+i+.3*s))
+                f+=.009*(bell(t)-.64*bell(t+1.15))*(.59+.41*cos(2*a+i+.3*s))
             p=ring(a,w+f,d+f,z+.009*cos(a)*(1-v)**5,cy)
             p.x+=s*cx
             return p,(u*2.4,v*4.2),leg(p)

@@ -8,10 +8,14 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from human import human
 from hair import hair
+from outfit import cardigan, shirt, trousers
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 rig, points, weights, bones = human()
 hair(rig)
+shirt(rig)
+cardigan(rig)
+trousers(rig, points, weights)
 assert len(rig.data.bones) == 163
 output = HERE.parents[1] / "public/models/cipe.glb"
 bpy.ops.export_scene.gltf(filepath=str(output), export_format='GLB',

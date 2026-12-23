@@ -88,28 +88,40 @@ def textile():
     write('knit.png', np.stack((128-4*dx,128+4*dy,254-0.09*(dx*dx+dy*dy)),axis=2))
 
 def print_tee():
-    # Three nested, hand-shaped tongues with a ripped ink halftone.
-    n=2048
-    y,x=np.mgrid[:n,:n]/n
-    u=(x-.5)*2
-    data=np.empty((n,n,3),dtype='float32')
-    data[:]=[24,23,26]
-    flecks=noise(n,n)+noise(n,310)*.9+noise(n,90)*.45
-    mask=np.zeros_like(u)
-    for layer,color in enumerate([[154,42,23],[232,83,29],[255,170,64],[255,217,142]]):
-        edge=.055*layer
-        field=np.zeros_like(u)-1
-        for i,(px,top,width) in enumerate([(-.75,.31,.14),(-.52,.12,.21),(-.27,.23,.14),(-.09,.028,.23),(.18,.19,.17),(.42,.10,.19),(.70,.26,.15)]):
-            t=(y-top-edge*1.55)/(.72-top)
-            shift=(.05+.03*sin(i*15))*np.sin(t*7+i*13+layer*.36)*np.maximum(0,1-t)
-            w=width*(.91-.12*layer)*(np.clip(t,0,1)**.55)*(.94+.25*np.sin(9*t+i))
-            field=np.maximum(field, np.minimum(t, w-abs(u-px*(1-.4*t**2)+shift)))
-        field=np.minimum(field, .91-y-u*u*.54-.045*np.sin(16*u+1.4*layer)-edge)
-        field=np.minimum(field, y-.025)
-        ink=(field+.009*flecks>0)&(flecks<2.12)&(y<.94)
-        data[ink]=color
-    data+=flecks[:,:,None]*1.25
-    write('flame.jpg',data,quality=95)
+    # Original three-ink flame. Cubic paths in a 100 x 100 design square.
+    n=1024
+    albedo=Image.new('RGB',(n,n),(24,23,26))
+    draw=ImageDraw.Draw(albedo)
+    def shape(color,start,*curves):
+        pts=[np.array(start)]
+        for curve in curves:
+            a=pts[-1]
+            b,c,d=np.reshape(curve,(3,2))
+            for t in np.linspace(0,1,40):
+                pts.append((1-t)**3*a+3*(1-t)**2*t*b+3*(1-t)*t*t*c+t**3*d)
+        draw.polygon([tuple(p*(n/100)) for p in pts],color)
+    ember=(189,49,35)
+    orange=(246,107,40)
+    gold=(255,197,101)
+    shape(ember,(47,94),(22,88,3,71,14,46),(15,58,26,60,22,48),
+          (17,33,30,26,28,19),(42,28,28,39,39,44),
+          (48,34,32,20,54,4),(48,22,71,24,61,41),(76,36,69,22,77,17),
+          (73,34,93,37,80,56),(87,55,88,47,92,46),(92,70,78,88,55,93),
+          (79,78,51,77,59,63),(36,76,56,86,47,94))
+    shape(orange,(41,88),(18,78,32,65,20,57),(26,56,28,61,32,62),
+          (35,55,24,48,29,37),(32,49,48,46,43,58),(58,47,40,42,49,24),
+          (47,36,63,41,55,53),(68,48,62,40,74,35),(68,45,85,48,69,65),
+          (75,65,78,60,81,58),(77,73,73,77,66,81),(77,64,54,65,64,53),
+          (48,60,46,68,45,76),(42,71,41,66,43,63),(32,69,34,81,41,88))
+    shape(gold,(41,80),(32,65,53,64,50,49),(61,59,37,67,41,80))
+    shape(gold,(70,71),(65,64,59,67,71,48),(68,57,78,56,70,71))
+    for x,y,k in [(15,32,1.2),(62,11,.87),(35,14,.62),(85,31,.75),(16,79,.6),(79,82,.55)]:
+        shape(orange,(x,y),(x+6*k,y+6*k,x,y+8*k,x,y+11*k),(x-5*k,y+4*k,x+2*k,y+4*k,x,y))
+    data=np.array(albedo,dtype='float32')
+    flecks=noise(n,n)+noise(n,225)*.72+noise(n,65)*.38
+    data[flecks>2.08]=[26,24,28]
+    data+=flecks[:,:,None]*1.35
+    write('flame.jpg',data,quality=94)
 
 if __name__=='__main__':
     complexion()

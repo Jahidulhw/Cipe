@@ -45,13 +45,20 @@ def standing(xyz,bones):
         lower=wrist-elbow
         e=shoulder+np.array([s*.076,.012,-.247])
         p=e+np.array([s*.005,-.081,-.252])
-        R1=orient(e-shoulder,[0,1,0])@orient(upper,[0,1,0]).T
-        R2=orient(p-e,[0,1,0])@orient(lower,[0,1,0]).T
-        R3=orient([-s*.1,-.22,-1],[s*.16,1,-.15])@orient(tip(3)-wrist,tip(5)-tip(2)).T
+        R1=orient(e-shoulder,[0,1,0])@orient(upper,[0,1,0]).T*np.linalg.norm(e-shoulder)/np.linalg.norm(upper)
+        R2=orient(p-e,[0,1,0])@orient(lower,[0,1,0]).T*np.linalg.norm(p-e)/np.linalg.norm(lower)
+        R3=orient([-s*.05,-.19,-1],[s*.34,1,-.1])@orient(tip(3)-wrist,tip(5)-tip(2)).T
         def move(v,part):
             if part=='upper':return shoulder+R1@(v-shoulder)
             if part=='lower':return e+R2@(v-elbow)
-            if part=='hand':return p+R3@(v-wrist)
+            if part=='hand':
+                q=R3@(v-wrist)
+                # Ease the splayed base fingers into a relaxed arc.
+                t=smooth((-q[2]-.067)/.135)
+                q[0]-=s*.022*t
+                q[1]*=1-.2*t
+                q[2]+=.011*t*t
+                return p+q
             q=v.copy()
             q[0]-=s*.05*max(0,min(1,(.94-v[2])/.87))
             return q
@@ -74,18 +81,27 @@ def standing(xyz,bones):
 
 def skin(rig,orig,points,uv,faces,weights):
     mat=material('Warm skin',(0,0,0),albedo='skin.jpg',normal='pores.png',variations=True)
-    part=Part('Face neck and hands',mat)
+    head=Part('Face and neck',mat)
+    hands=Part('Hands',mat)
     lookup={}
     for face in faces:
         centre=sum(orig[i] for i,t in face)/len(face)
         x,y,z=centre
         if not ((z>1.375 and abs(x)<.141) or (abs(x)>.443 and y<-.174)):continue
+        part=head if z>1.375 else hands
         ids=[]
         for i,t in face:
             if i not in lookup:lookup[i]=part.vertex(points[i],weights[i])
             ids.append(lookup[i])
         part.face(ids,[uv[t] for i,t in face])
-    skin_obj=part.finish(rig)
+    gloves=hands.finish(rig)
+    subdivide(gloves)
+    # Keep the extra topology around lids and lips, simplify the fingers.
+    dec=gloves.modifiers.new('Hand detail','DECIMATE')
+    dec.ratio=.44
+    bpy.ops.object.modifier_move_up(modifier=dec.name)
+    bpy.ops.object.modifier_apply(modifier=dec.name)
+    skin_obj=head.finish(rig)
     subdivide(skin_obj)
     mesh=skin_obj.data
     return BVHTree.FromPolygons([v.co for v in mesh.vertices],[f.vertices[:] for f in mesh.polygons])
