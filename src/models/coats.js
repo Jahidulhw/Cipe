@@ -49,7 +49,9 @@ export function addCoats(scene) {
     wire(doorFace, brass, 0.006, [[x,1.916,0.051],[x,1.882,0.079],[x,1.875,0.113],[x,1.919,0.136]], 12)
     oval(doorFace, brass, x, 1.921, 0.137, 0.022, 0.022, 0.022)
   }
-  contact(doorFace, 0, 1.25, 0.026, door.width - 0.04, 1.35, 0.45, true)
+  // The coats' shade stays on the leaf, inside its edges, so it swings with the door.
+  const shadeTop = door.height - 0.01, shadeBottom = 0.5
+  contact(doorFace, 0, (shadeTop + shadeBottom) / 2, 0.026, (door.width - 0.02) / 1.36, (shadeTop - shadeBottom) / 1.36, 0.45, true)
   // A messy, mostly black pile over most of the door. Only a sliver of
   // the blue puffer shows near the hooks. Hems end about 0.55 to 0.7 off the floor.
   const edge = door.width/2 - 0.012

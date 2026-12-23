@@ -25,6 +25,14 @@ export const door = {
   knobHeight: 0.96,
   knobInset: 0.075,
   knobDepth: 0.095,
+  hingeDepth: 0.042, // hinge pins in front of the wall, on the corner side
+  // Opening into the room stops before the coats meet the corner wall.
+  open: 1.0, // radians
+  swing: 1.6, // radians per second
+  reach: 1.8, // m from the eyes to the door in view
+  wall: 0.12, // thickness of the wall at the doorway
+  // The hall behind the door: depth away from the room, length along the wall.
+  hall: { depth: 1.1, length: 2.6, height: 2.5, paint: '#b9b0a3', floor: '#6b4f38' },
   // Between the door and the bed, just under the door end of the shelves,
   // with an outlet below it.
   switchZ: 0.006,

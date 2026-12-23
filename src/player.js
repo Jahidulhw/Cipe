@@ -3,7 +3,6 @@ import { door, furniture, player, room, sleep, windowCover } from './config.js'
 
 const halfWidth = room.width / 2
 const halfDepth = room.depth / 2
-const knobZ = door.z + door.width / 2 - door.knobInset
 // Convert each model's local dimensions to a world footprint after rotation.
 export function footprint({ x, z, w, d, yaw = 0, depthScale = 1, scale = 1 }) {
   const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw))
@@ -14,7 +13,10 @@ export function footprint({ x, z, w, d, yaw = 0, depthScale = 1, scale = 1 }) {
 
 const shelves = footprint(furniture.shelves)
 const bed = footprint(furniture.bed)
-const coats = { x: -halfWidth + 0.165, z: door.z, w: 0.33, d: door.width }
+// The door with its coats: a box that turns about Y (angle) as the door
+// opens. Closed it covers the coats along the wall. The door moves it.
+const coats = { x: -halfWidth + 0.165, z: door.z, w: 0.33, d: door.width, angle: 0 }
+export const doorSolid = coats
 
 // Distances along the open side are measured from the headboard. Using
 // separate boxes keeps the tucked-in end by the switch accessible.
@@ -53,7 +55,6 @@ export const furnishings = [...floorSolids, shelves]
 // radius rounds the exposed corners so diagonal movement slides past them.
 const obstacles = [
   { side: -1, z: door.z, width: door.width + 2 * door.casing, depth: door.casingDepth },
-  { side: -1, z: knobZ, width: 0.06, depth: door.knobDepth },
   {
     side: 1, z: windowCover.z, width: windowCover.width + 2 * windowCover.overlap,
     depth: windowCover.rodDepth + windowCover.foldDepth,
@@ -75,21 +76,28 @@ export function constrain(position, solids = []) {
     position.x -= box.side * dx * push
     position.z += Math.sign(position.z - box.z) * dz * push
   }
-  for (const { x, z, w, d } of solids) {
-    const dx = position.x - MathUtils.clamp(position.x, x - w / 2, x + w / 2)
-    const dz = position.z - MathUtils.clamp(position.z, z - d / 2, z + d / 2)
+  for (const { x, z, w, d, angle = 0 } of solids) {
+    // Work in the box's own axes, so a turned box (the open door) pushes too.
+    const c = Math.cos(angle), s = Math.sin(angle)
+    const rx = position.x - x, rz = position.z - z
+    const lx = rx * c + rz * s, lz = -rx * s + rz * c
+    const dx = lx - MathUtils.clamp(lx, -w / 2, w / 2)
+    const dz = lz - MathUtils.clamp(lz, -d / 2, d / 2)
     const length = Math.hypot(dx, dz)
     if (length >= player.radius) continue
+    let px = 0, pz = 0
     if (!length) {
       // Recover a spawn inside a solid by finding its nearest face.
-      const gapX = w / 2 - Math.abs(position.x - x)
-      const gapZ = d / 2 - Math.abs(position.z - z)
-      if (gapX < gapZ) position.x += (Math.sign(position.x - x) || 1) * (gapX + player.radius)
-      else position.z += (Math.sign(position.z - z) || 1) * (gapZ + player.radius)
+      const gapX = w / 2 - Math.abs(lx)
+      const gapZ = d / 2 - Math.abs(lz)
+      if (gapX < gapZ) px = (Math.sign(lx) || 1) * (gapX + player.radius)
+      else pz = (Math.sign(lz) || 1) * (gapZ + player.radius)
     } else {
-      position.x += dx * (player.radius / length - 1)
-      position.z += dz * (player.radius / length - 1)
+      px = dx * (player.radius / length - 1)
+      pz = dz * (player.radius / length - 1)
     }
+    position.x += px * c - pz * s
+    position.z += px * s + pz * c
   }
 }
 

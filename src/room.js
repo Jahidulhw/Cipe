@@ -56,7 +56,16 @@ function createWall(scene, side, w, x, z, rotation) {
   wall.name = side
   wall.rotation.y = rotation
   const panels = panelLayout(w, side)
-  plane(wall, paint(room.paint), w, railY, 0, railY / 2, 0).name = 'plaster'
+  const plaster = paint(room.paint)
+  if (side === 'left') {
+    // Around the doorway: either side of it, and above it up to the rail.
+    const left = -door.z - door.width / 2, right = -door.z + door.width / 2
+    plane(wall, plaster, left + w / 2, railY, (left - w / 2) / 2, railY / 2, 0).name = 'plaster'
+    plane(wall, plaster, w / 2 - right, railY, (right + w / 2) / 2, railY / 2, 0).name = 'plaster'
+    plane(wall, plaster, door.width, railY - door.height, -door.z, (railY + door.height) / 2, 0).name = 'plaster'
+  } else {
+    plane(wall, plaster, w, railY, 0, railY / 2, 0).name = 'plaster'
+  }
   plane(wall, paint(room.band), w, room.creamBand, 0, railY + room.creamBand / 2, 0).name = 'plaster'
 
   const trim = paint(room.paint, { roughness: 0.59 })

@@ -23,7 +23,7 @@ export const views = {
 
 export function projectionFor(object) {
   for (let node = object; node; node = node.parent) {
-    if (node.name === 'hardware' || node.name === 'fixture') return null
+    if (node.name === 'hardware' || node.name === 'fixture' || node.name === 'hall') return null
     if (Object.hasOwn(views, node.name)) return node.name
   }
   return null

@@ -13,13 +13,19 @@ export function createDoor(wall) {
   const surround = w + casing * 2
   const top = h + casing
 
-  box(root, paint('#624435'), w + 0.03, h + 0.01, 0.008, 0, h / 2 + 0.005, 0.005)
+  addDoorway(root, trim)
   frame(root, trim, surround, top, [
     [0, 0], [0, 0.041], [0.005, casingDepth], [0.014, casingDepth],
     [0.02, 0.044], [0.026, 0.04], [casing - 0.015, 0.039],
     [casing - 0.012, 0.043], [casing - 0.008, 0.043],
     [casing - 0.004, 0.038], [casing - 0.004, 0.006],
   ], 0, top / 2, 0, true)
+
+  // The leaf swings into the room on hinges at the corner side, which is
+  // wall-local -X (world +Z), turning about the hinge pins.
+  const hinge = group(root, -w / 2, 0, door.hingeDepth)
+  hinge.name = 'doorLeaf'
+  const leaf = group(hinge, w / 2, 0, -door.hingeDepth)
 
   // Rails and stiles surround four inset panels with beveled fields.
   const stile = 0.109
@@ -53,22 +59,36 @@ export function createDoor(wall) {
       hole.lineTo(x - panelW / 2, high)
       hole.closePath()
       slab.holes.push(hole)
-      plane(root, recess, panelW, height, x, center, 0.009)
-      frame(root, white, panelW, height, panelProfile, x, center)
-      plane(root, field, panelW - 0.072, height - 0.072, x, center, 0.018)
+      plane(leaf, recess, panelW, height, x, center, 0.009)
+      frame(leaf, white, panelW, height, panelProfile, x, center)
+      plane(leaf, field, panelW - 0.072, height - 0.072, x, center, 0.018)
     }
   }
   const finish = paint('#f9f7f0', { roughness: 0.48 })
-  place(root, new Mesh(new ShapeGeometry(slab), finish), 0, 0, face)
+  place(leaf, new Mesh(new ShapeGeometry(slab), finish), 0, 0, face)
+  // The hall side is plain, and the edges close the leaf once it is open.
+  const back = plane(leaf, finish, w, h - 0.009, 0, (h + 0.009) / 2, -face)
+  back.rotation.y = Math.PI
+  const edge = paint('#ece7dc', { roughness: 0.55 })
+  for (const side of [-1, 1]) box(leaf, edge, 0.012, h - 0.009, thickness - 0.002, side * (w / 2 - 0.006), (h + 0.009) / 2, 0)
+  box(leaf, edge, w - 0.024, 0.012, thickness - 0.002, 0, h - 0.006, 0)
 
   for (const y of [0.22, 1.01, 1.8]) {
     turned(root, brass, [
       [0, -0.047], [0.008, -0.047], [0.008, 0.047], [0, 0.047],
-    ], w / 2, y, 0.042, 24).name = 'hardware'
+    ], -w / 2, y, door.hingeDepth, 24).name = 'hardware'
   }
-  const knob = group(root, -w / 2 + door.knobInset, door.knobHeight, face)
+  // Knobs on both faces at the free edge, on the bed side.
+  for (const side of [1, -1]) addKnob(leaf, side, dark, brass)
+
+  addBedsideFixtures(wall)
+}
+
+function addKnob(leaf, side, dark, brass) {
+  const face = door.thickness / 2
+  const knob = group(leaf, door.width / 2 - door.knobInset, door.knobHeight, side * face)
   knob.name = 'hardware'
-  knob.rotation.x = Math.PI / 2
+  knob.rotation.x = side * Math.PI / 2
   turned(knob, dark, [[0.035, 0], [0.035, 0.004], [0, 0.004]], 0, 0, 0)
   turned(knob, brass, [
     [0.033, 0.003], [0.033, 0.006], [0.03, 0.009], [0.021, 0.009],
@@ -77,8 +97,44 @@ export function createDoor(wall) {
     [0.025, 0.061], [0.017, 0.067], [0.009, door.knobDepth - face], [0, door.knobDepth - face],
   ], 0, 0, 0, 64)
   box(knob, dark, 0.003, 0.001, 0.01, 0, door.knobDepth - face, 0)
+}
 
-  addBedsideFixtures(wall)
+// The opening through the wall: lined jambs and head, and the hall beyond,
+// dim and plain, seen only when the door is open.
+function addDoorway(root, trim) {
+  const { width: w, height: h, wall: depth } = door
+  // Lit live rather than by the wall's baked light, which only covers the room.
+  const opening = group(root)
+  opening.name = 'hall'
+  const lining = paint(room.woodwork, { roughness: 0.6 })
+  for (const side of [-1, 1]) {
+    const jamb = plane(opening, lining, depth, h, side * w / 2, h / 2, -depth / 2)
+    jamb.rotation.y = -side * Math.PI / 2
+  }
+  const head = plane(opening, lining, w, depth, 0, h, -depth / 2)
+  head.rotation.x = Math.PI / 2
+  const { depth: hallDepth, length, height, paint: wallPaint, floor: floorPaint } = door.hall
+  const hall = group(opening, 0, 0, -depth)
+  const walls = paint(wallPaint, { roughness: 0.85 })
+  // The hall side of the bedroom wall, around the opening.
+  const sideWidth = (length - w) / 2
+  for (const side of [-1, 1]) {
+    const piece = plane(hall, walls, sideWidth, height, side * (w + sideWidth) / 2, height / 2, 0)
+    piece.rotation.y = Math.PI
+  }
+  plane(hall, walls, w, height - h, 0, (height + h) / 2, 0).rotation.y = Math.PI
+  // The far wall, both ends, the floor and the ceiling.
+  plane(hall, walls, length, height, 0, height / 2, -hallDepth)
+  for (const side of [-1, 1]) {
+    const end = plane(hall, walls, hallDepth, height, side * length / 2, height / 2, -hallDepth / 2)
+    end.rotation.y = -side * Math.PI / 2
+  }
+  const floor = plane(hall, paint(floorPaint, { roughness: 0.7 }), length, hallDepth, 0, 0, -hallDepth / 2)
+  floor.rotation.x = -Math.PI / 2
+  const ceiling = plane(hall, walls, length, hallDepth, 0, height, -hallDepth / 2)
+  ceiling.rotation.x = Math.PI / 2
+  // Skirting along the far wall.
+  box(hall, trim, length, 0.08, 0.012, 0, 0.04, -hallDepth + 0.006)
 }
 
 function addBedsideFixtures(wall) {
@@ -150,4 +206,74 @@ function addBedsideFixtures(wall) {
   tag.rotation.z = 0.38
   box(tag, plastic, 0.011, 0.034, 0.011, 0, 0, 0, 0.003)
   box(tag, plastic, 0.044, 0.032, 0.001, 0.021, 0, 0.004).rotation.y = -0.21
+}
+
+// Opening and closing the door with E. The coats hang on it and swing with
+// it, and its box moves for the player and for thrown items. Opening into
+// someone standing in the way pushes them aside.
+export function createDoorControl(scene, { solid, obstacle, renderer }) {
+  const hinge = scene.getObjectByName('doorLeaf')
+  const coats = scene.getObjectByName('addCoats')
+  if (coats) hinge.attach(coats)
+  // The hinge pins in world space. Closed, the leaf runs from them towards -Z.
+  const pin = { x: -room.width / 2 + door.hingeDepth, z: door.z + door.width / 2 }
+  // Across the leaf from the pins: from the wall face out to the coats.
+  const back = -door.hingeDepth
+  const front = solid.x + solid.w / 2 - pin.x
+  const closed = { bottom: obstacle?.bottom }
+  let angle = 0
+  let target = 0
+
+  // The door's box at the current angle: centre, size and turn.
+  function move() {
+    const along = { x: Math.sin(angle), z: -Math.cos(angle) }
+    const normal = { x: Math.cos(angle), z: Math.sin(angle) }
+    const middle = (back + front) / 2
+    solid.x = pin.x + along.x * door.width / 2 + normal.x * middle
+    solid.z = pin.z + along.z * door.width / 2 + normal.z * middle
+    solid.w = front - back
+    solid.angle = angle
+    if (!obstacle) return
+    // Thrown items see the box that holds the turned leaf and coats.
+    const halfX = Math.abs(normal.x) * (front - back) / 2 + Math.abs(along.x) * door.width / 2
+    const halfZ = Math.abs(normal.z) * (front - back) / 2 + Math.abs(along.z) * door.width / 2
+    Object.assign(obstacle, { x: solid.x, z: solid.z, w: 2 * halfX, d: 2 * halfZ, bottom: angle > 0.02 ? 0 : closed.bottom })
+  }
+
+  // Whether the view falls on the door within reach.
+  function inView(camera) {
+    const eye = camera.position
+    const look = camera.getWorldDirection(new Vector3())
+    const normal = new Vector3(Math.cos(angle), 0, Math.sin(angle))
+    const along = new Vector3(Math.sin(angle), 0, -Math.cos(angle))
+    const origin = new Vector3(pin.x, 0, pin.z)
+    const facing = look.dot(normal)
+    if (Math.abs(facing) < 1e-4) return false
+    const t = origin.clone().sub(eye).dot(normal) / facing
+    if (t <= 0 || t > door.reach) return false
+    const hit = eye.clone().addScaledVector(look, t)
+    const s = hit.clone().sub(origin).dot(along)
+    return s > 0 && s < door.width && hit.y > 0 && hit.y < door.height
+  }
+
+  return {
+    inView,
+    get open() { return target > 0 },
+    toggle() { target = target > 0 ? 0 : door.open },
+    update(dt) {
+      if (angle === target) return
+      const step = door.swing * dt
+      angle = Math.abs(target - angle) <= step ? target : angle + Math.sign(target - angle) * step
+      hinge.rotation.y = -angle
+      move()
+      if (renderer) renderer.shadowMap.needsUpdate = true
+    },
+    // Straight to open or closed, for checks and a restarted round.
+    set(open) {
+      target = angle = open ? door.open : 0
+      hinge.rotation.y = -angle
+      move()
+      if (renderer) renderer.shadowMap.needsUpdate = true
+    },
+  }
 }

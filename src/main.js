@@ -2,9 +2,10 @@ import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Raycaster, Scen
 import { furniture, hands, lighting, player } from './config.js'
 import { createRoom } from './room.js'
 import { applySurfaces } from './surfaces.js'
-import { createPlayer } from './player.js'
+import { createPlayer, doorSolid } from './player.js'
+import { createDoorControl } from './door.js'
 import { createCeilingLight } from './lights.js'
-import { createHeightMap, createItems } from './items.js'
+import { createHeightMap, createItems, obstacles } from './items.js'
 import { addPillow } from './pillow.js'
 import { addDecoy } from './models/decoy.js'
 
@@ -43,6 +44,7 @@ function surfaceAt(x, z) {
 }
 const controls = createPlayer(camera, canvas, { surfaceAt })
 const ceilingLight = createCeilingLight(scene)
+const doorway = createDoorControl(scene, { solid: doorSolid, obstacle: obstacles.find(box => box.name === 'coats'), renderer })
 const items = createItems({ scene, camera, renderer, heightMap: createHeightMap(renderer, scene) })
 addPillow(items, scene)
 addDecoy(items)
@@ -57,6 +59,7 @@ document.addEventListener('keydown', event => {
   if (event.code !== 'KeyE') return
   if (controls.lying()) controls.getUp()
   else if (ceilingLight.reachable(camera)) ceilingLight.set(!ceilingLight.on)
+  else if (doorway.inView(camera)) doorway.toggle()
   else if (controls.canLieDown()) controls.lieDown()
 })
 document.addEventListener('wheel', event => {
@@ -65,7 +68,7 @@ document.addEventListener('wheel', event => {
 let previousTime = performance.now()
 let landing = false
 // Lets automated checks place the camera without pointer lock.
-if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, render: () => { needsRender = true } }
+if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, render: () => { needsRender = true } }
 
 renderer.setAnimationLoop(time => {
   const dt = Math.min((time - previousTime) / 1000, player.maxStepSeconds)
@@ -73,7 +76,11 @@ renderer.setAnimationLoop(time => {
   if (!controls.active() && !needsRender) return
   controls.update(dt)
   if (controls.active()) ceilingLight.update(dt)
-  const bedPrompt = controls.lying() ? 'Get up' : controls.canLieDown() && !ceilingLight.reachable(camera) ? 'Lie down' : ''
+  doorway.update(dt)
+  const bedPrompt = controls.lying() ? 'Get up'
+    : ceilingLight.reachable(camera) ? ''
+    : doorway.inView(camera) ? (doorway.open ? 'Close door' : 'Open door')
+    : controls.canLieDown() ? 'Lie down' : ''
   items.update(dt, { lightOn: ceilingLight.on, active: controls.active(), prompt: bedPrompt })
   // A thrown item that comes down by the head lifts it on top.
   if (landing && !items.moving) controls.settleHead()

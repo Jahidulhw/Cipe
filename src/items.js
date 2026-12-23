@@ -20,7 +20,8 @@ function onDresser(name, { x = 0, z, w, d, h, yaw = 0 }) {
     x: dresser.x + c * x + s * z, z: dresser.z - s * x + c * z, w, d, yaw: dresser.yaw + yaw,
   }) }
 }
-const obstacles = [
+// The door moves the coats entry as it swings.
+export const obstacles = [
   ...Object.entries(throwing.tops).map(([name, top]) => ({ name, ...plan(furniture[name]), bottom: 0, top })),
   onDresser('mirror', dresser.mirror),
   onDresser('books', dresser.books),
