@@ -11,13 +11,13 @@ import { createShelfRecord } from '../src/world/shelf.js'
 
 const seeds = [1, 2, 3, 17, 99, 1234, 98765, 424242]
 
-test('every layout is 80 m square with cover, a clear door and a reachable hidden figure', () => {
+test('Aero Bay is 200 m square with buildings and trees, a clear door and a reachable hidden figure', () => {
   for (const seed of seeds) {
     const layout = createLayout(seed)
-    assert.equal(world.size, 80)
-    const cover = layout.boxes.slice(4).filter(box => box.kind !== 'door')
+    assert.equal(world.size, 200)
+    const cover = layout.boxes.filter(box => box.kind !== 'door')
     assert.ok(cover.length > 60, `seed ${seed}: only ${cover.length} pieces of cover`)
-    assert.ok(cover.some(box => box.kind === 'wall') && cover.some(box => box.kind === 'low'))
+    assert.ok(cover.some(box => box.kind === 'pane') && cover.some(box => box.kind === 'trunk'))
     for (const box of cover) {
       const dx = Math.max(0, Math.abs(layout.door.x - box.x) - box.w / 2)
       const dz = Math.max(0, Math.abs(layout.door.z - box.z) - box.d / 2)

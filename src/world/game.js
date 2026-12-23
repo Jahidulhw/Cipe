@@ -1,7 +1,9 @@
 import { BoxGeometry, CylinderGeometry, Frustum, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Plane, Quaternion, Vector3 } from 'three'
-import { aiming, coins as coinSpec, combat, door as roomDoor, journey, player, portal, room, stamina as staminaSpec, trophies, world } from '../config.js'
+import { aiming, bay, coins as coinSpec, combat, door as roomDoor, journey, player, portal, room, stamina as staminaSpec, trophies, world } from '../config.js'
 import { setGround } from '../gait.js'
 import { setDoorway } from '../player.js'
+import { lowGraphics } from './bay/index.js'
+import { elevation, groundRay, limit, speedAt } from './bay/terrain.js'
 import { createLayout, sightHeight } from './layout.js'
 import { createRun } from './run.js'
 import { createHorde, hiddenFrom } from './monsters.js'
@@ -57,6 +59,14 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   follow.layers.enable(1) // Cipe's body is drawn on layer 1, like the room's shoulder view.
   const roomFollow = follow.clone()
   const keys = new Set()
+  let homePixelRatio
+  function worldResolution(away) {
+    if (!lowGraphics) return
+    if (away) homePixelRatio = renderer.getPixelRatio()
+    const ratio = away ? Math.min(homePixelRatio, bay.low.pixelRatio) : homePixelRatio
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
+  }
+
   const roomFar = camera.far
   const baseFov = camera.fov
   const leaf = roomScene.getObjectByName('doorLeaf')
@@ -104,7 +114,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const seed = (Math.random() * 2 ** 31) >>> 0
     const layout = createLayout(seed, level)
     await pause()
-    const built = buildWorld(layout)
+    const built = await buildWorld(layout, renderer, pause)
     const link = createLink({ x: layout.door.x, z: layout.door.z, yaw: layout.door.yaw })
     const toWorld = new Matrix4().fromArray(link.matrix())
     const toRoom = new Matrix4().fromArray(link.matrix(true))
@@ -159,6 +169,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function updateHome(dt) {
     stepFade(dt)
     hud.update(dt)
+    if (doorway.angle > 0) w?.built.animateBay(dt)
     shakeHandle(dt)
     const aimed = controls.active() && !controls.resting() && doorway.inView(camera) && !busy()
     if (holding && aimed && keys.has('KeyE') && !doorway.open) {
@@ -223,6 +234,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     items.update(0, { active: false })
     w.built.scene.add(cipe.model)
     setGround({ floor: toe => collide(toe, 0.075, w.layout.boxes, w.layout.half), speed: staminaSpec.dodgeSpeed })
+    worldResolution(true)
     camera.far = world.far
     camera.updateProjectionMatrix()
     refreshSlots()
@@ -244,6 +256,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     detachWeapon()
     setAim(false)
     setGround(null)
+    worldResolution(false)
     camera.far = roomFar
     camera.fov = baseFov
     camera.updateProjectionMatrix()
@@ -278,6 +291,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       detachWeapon()
       setAim(false)
       setGround(null)
+      worldResolution(false)
       camera.far = roomFar
       camera.fov = baseFov
       camera.updateProjectionMatrix()
@@ -438,10 +452,10 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const view = viewNow()
     view.getWorldDirection(toward)
     let distance = rayBoxes(w.layout.boxes, view.position, toward, 60)
-    if (toward.y < -1e-3) distance = Math.min(distance, -view.position.y / toward.y)
+    distance = groundRay(view.position, toward, distance)
     aimPoint.copy(view.position).addScaledVector(toward, distance)
     keyboard.getWorldPosition(from)
-    from.y = Math.max(from.y, 1.1)
+    from.y = Math.max(from.y, elevation(from.x, from.z) + 1.1)
     // A straight line at the can's speed, lifted to cancel the drop.
     const { speed, gravity } = combat.can
     const time = Math.max(0.05, aimPoint.distanceTo(from) / speed)
@@ -483,7 +497,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       shotDirection.copy(toward).addScaledVector(right, Math.tan(pellet.yaw)).addScaledVector(up, Math.tan(pellet.pitch)).normalize()
       start.copy(view.position).addScaledVector(shotDirection, skip)
       let distance = Math.min(gun.spec.range, rayBoxes(w.layout.boxes, start, shotDirection, gun.spec.range))
-      if (shotDirection.y < -1e-4) distance = Math.min(distance, -start.y / shotDirection.y)
+      distance = groundRay(start, shotDirection, distance)
       const hit = rayMonsters(w.horde.list, start, shotDirection, distance)
       if (hit) {
         distance = hit.distance
@@ -584,7 +598,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     boomDirection.divideScalar(length)
     const hit = boomBlock(boomDirection, length + spec.margin)
     if (hit < length + spec.margin) desired.copy(pivot).addScaledVector(boomDirection, Math.max(0.3, hit - spec.margin))
-    desired.y = Math.max(desired.y, 0.35)
+    desired.y = Math.max(desired.y, elevation(desired.x, desired.z) + 0.35)
     if (w.boomReady) w.boom.lerp(desired, 1 - Math.exp(-spec.ease * dt))
     else w.boom.copy(desired)
     // Never let the smoothing drag the lens behind cover.
@@ -604,8 +618,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     view.updateMatrixWorld()
     projection.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse)
     frustum.setFromProjectionMatrix(projection)
-    const inView = (x, y, z) => frustum.containsPoint(probe.set(x, y, z))
-    const hidden = hiddenFrom(camera.position, w.layout.boxes, inView, sightHeight)
+    const inView = (x, y, z) => frustum.containsPoint(probe.set(x, elevation(x, z) + y, z))
+    const opaque = w.layout.boxes.filter(box => box.kind !== 'pane')
+    const hidden = hiddenFrom(camera.position, opaque, inView, sightHeight)
     return (x, z, height) => !hidden(x, z, height)
   }
 
@@ -686,6 +701,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
   function update(dt) {
     stepFade(dt)
+    // Blackout can finish here and unload the bay during this frame.
+    if (space === 'room') return drawHome()
     hud.update(dt)
     doorway.update(dt)
     const { layout, built, run, horde } = w
@@ -711,6 +728,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         vx = input.x * speed
         vz = input.z * speed
       }
+      const pace = speedAt(camera.position.x, camera.position.z)
+      vx *= pace
+      vz *= pace
       vx += w.push.x
       vz += w.push.z
       const fadePush = Math.exp(-combat.pushDecay * dt)
@@ -729,6 +749,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         const at = local(doorFrame, camera.position)
         const inOpening = Math.abs(at.ahead) < 0.6 && Math.abs(at.across) < opening.width / 2
         collide(camera.position, inOpening ? portal.squeeze : player.radius, layout.boxes, layout.half)
+        limit(camera.position, player.radius)
         // The back of the door is a solid panel: no way in from behind.
         const was = local(doorFrame, last), now = local(doorFrame, camera.position)
         if (was.ahead < 0 && now.ahead >= -0.15 && Math.abs(now.across) < opening.width / 2 + player.radius) {
@@ -736,7 +757,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
           camera.position.z = last.z
         }
       }
-      camera.position.y = player.eyeHeight
+      camera.position.y = elevation(camera.position.x, camera.position.z) + player.eyeHeight
       const turnSpeed = player.keyboardLookSpeed * dt
       camera.rotation.y -= (keys.has('ArrowRight') - keys.has('ArrowLeft')) * turnSpeed
       camera.rotation.x = clamp(camera.rotation.x - (keys.has('ArrowDown') - keys.has('ArrowUp')) * turnSpeed, -1.4, 1.4)
@@ -779,7 +800,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         if (w.swing.time >= combat.swing.time) w.swing = null
       }
       for (const can of [...w.cans]) {
-        const hit = stepCan(can, dt, horde.list, layout.boxes)
+        const hit = stepCan(can, dt, horde.list, layout.boxes, elevation)
         can.mesh.position.set(can.x, can.y, can.z)
         can.mesh.rotation.x += dt * 14
         if (!hit) continue
@@ -814,7 +835,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
           const step = Math.min(d, coinSpec.magnetSpeed * dt * (1.3 - d / coinSpec.magnet))
           pile.x += dx / d * step
           pile.z += dz / d * step
-          pile.mesh.position.set(pile.x, 0, pile.z)
+          pile.mesh.position.set(pile.x, built.coinHeight(pile.x, pile.z), pile.z)
         }
       }
     }
@@ -829,7 +850,12 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     }
 
     // Cipe holds his weapon up. A swing twists him towards the aim and sweeps it across.
+    // The rig solves its gait on a local floor at zero, independent of altitude.
+    const floorY = elevation(camera.position.x, camera.position.z)
+    camera.position.y = player.eyeHeight
     cipe.update(camera, controls, dt, 'keyboard')
+    camera.position.y += floorY
+    cipe.model.position.y += floorY
     const aimFacing = camera.rotation.y + Math.PI
     const id = currentId()
     if (id !== 'keyboard') {

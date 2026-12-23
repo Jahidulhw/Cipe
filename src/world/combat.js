@@ -48,7 +48,7 @@ export function swingTargets(origin, yaw, list, boxes) {
 // One thrown can: { x, y, z, vx, vy, vz, age }. Moves it, and returns
 // { monster } or { box: true } or { ground: true } when it hits something,
 // else null. Gone when age passes its life.
-export function stepCan(can, dt, list, boxes) {
+export function stepCan(can, dt, list, boxes, ground = () => 0) {
   const { gravity, radius, life } = combat.can
   can.age += dt
   can.vy -= gravity * dt
@@ -58,14 +58,14 @@ export function stepCan(can, dt, list, boxes) {
     can.y += can.vy * dt / steps
     can.z += can.vz * dt / steps
     for (const m of list) {
-      if (can.y < 0 || can.y > m.spec.height + radius) continue
+      if (can.y < (m.y ?? 0) || can.y > (m.y ?? 0) + m.spec.height + radius) continue
       if (Math.hypot(can.x - m.x, can.z - m.z) < m.spec.radius + radius) return { monster: m }
     }
     for (const box of boxes) {
-      if (can.y < box.h + radius && Math.abs(can.x - box.x) < box.w / 2 + radius &&
+      if (can.y < (box.y ?? 0) + box.h + radius && Math.abs(can.x - box.x) < box.w / 2 + radius &&
         Math.abs(can.z - box.z) < box.d / 2 + radius) return { box: true }
     }
-    if (can.y <= radius) return { ground: true }
+    if (can.y <= ground(can.x, can.z) + radius) return { ground: true }
   }
   return can.age > life ? { ground: true } : null
 }
@@ -87,7 +87,7 @@ export function rayMonsters(list, origin, direction, maxDistance) {
     if (at > maxDistance || (best && at >= best.distance)) continue
     if (c > 0 && t < 0) continue
     const y = origin.y + direction.y * at
-    if (y < 0 || y > m.spec.height) continue
+    if (y < (m.y ?? 0) || y > (m.y ?? 0) + m.spec.height) continue
     best = { monster: m, distance: at }
   }
   return best

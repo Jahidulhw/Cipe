@@ -267,7 +267,7 @@ export const seat = {
   look: [1.9, 1.15, 0.15], // the middle of the main monitor
 }
 
-// Phase A: the door opens to a random test world. Metres, seconds, m/s.
+// Trips through the bedroom door. Metres, seconds, m/s.
 export const journey = {
   hold: 0.6, // seconds of holding E on the bedroom door before it swings open
   fade: 0.45, // seconds to fade to black when waking up in bed
@@ -303,7 +303,14 @@ export const bay = {
   garden: { name: 'Sunleaf Terraces', x: -40, z: -13, radius: 9, y: -5.8 },
   hall: { name: 'Tide Hall', x: 24, z: -9, w: 16, d: 14, height: 6, entry: 5, y: -6.45 },
   wind: { name: 'Windward Point', x: 55, z: -23 },
+  domes: [[-60, -43, 10], [-77, -36, 7], [-73, -53, 6]],
+  get turbines() { return [[this.wind.x, this.wind.z, 25], [73, -36, 21], [81, -13, 17], [-77, 28, 24]] },
+  rim: 94, terrainStep: 0.625, terrainSize: 240,
+  skylineSeed: 1384, plantSeed: 17112, skySeed: 182,
   trees: 113, palms: 26, grassRange: 34, grassCount: 97000,
+  low: { grassRange: 21, grassCount: 28000, pixelRatio: 1, terrainStep: 1 },
+  sun: [0.54, 0.52, -0.84],
+  skyline: { x: -8, z: -145, height: 82, radius: 10, towers: 52 },
 }
 
 export const stamina = {

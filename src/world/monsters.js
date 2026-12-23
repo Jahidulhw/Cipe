@@ -5,7 +5,7 @@ import { collide, flowField, nextStep, segmentClear } from './space.js'
 // look with sync(monster) and remove(); the logic runs without it in tests.
 export function createHorde({ layout, rng, health = 1, makeBody = () => null }) {
   const list = []
-  const { grid, boxes, half } = layout
+  const { grid, boxes, half, terrain } = layout
   // Monsters also keep out of the doorway home.
   const solid = layout.keepOut ? [...boxes, layout.keepOut] : boxes
   let field = null
@@ -32,9 +32,10 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
       if (Math.abs(x) > half - 2 || Math.abs(z) > half - 2) continue
       const cell = grid.index(x, z)
       if (grid.blocked[cell] || !Number.isFinite(layout.reach[cell])) continue
+      if (terrain && terrain.edge(x, z) < spec.radius) continue
       if (visible(x, z, spec.height)) continue
       const monster = {
-        type, spec, x, z, facing: angle + Math.PI,
+        type, spec, x, z, y: terrain?.elevation(x, z) ?? 0, facing: angle + Math.PI,
         health: spec.health * health, maxHealth: spec.health * health,
         cooldown: spec.cooldown * 0.5, flash: 0, pushX: 0, pushZ: 0, dead: false,
       }
@@ -88,6 +89,10 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
       m.pushX *= fade
       m.pushZ *= fade
       collide(m, m.spec.radius, solid, half)
+      if (terrain) {
+        terrain.limit(m, m.spec.radius)
+        m.y = terrain.elevation(m.x, m.z)
+      }
       if (distance > 1e-6) m.facing = Math.atan2(player.x - m.x, player.z - m.z)
       if (distance < reach && m.cooldown <= 0) {
         m.cooldown = m.spec.cooldown

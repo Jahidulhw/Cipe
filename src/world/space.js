@@ -61,8 +61,8 @@ export function rayBoxes(boxes, origin, direction, maxDistance = Infinity) {
   let best = maxDistance
   for (const box of boxes) {
     let near = 0, far = best
-    const lows = [box.x - box.w / 2, 0, box.z - box.d / 2]
-    const highs = [box.x + box.w / 2, box.h, box.z + box.d / 2]
+    const lows = [box.x - box.w / 2, box.y ?? 0, box.z - box.d / 2]
+    const highs = [box.x + box.w / 2, (box.y ?? 0) + box.h, box.z + box.d / 2]
     const from = [origin.x, origin.y, origin.z], along = [direction.x, direction.y, direction.z]
     let hit = true
     for (let i = 0; i < 3 && hit; i++) {

@@ -1,10 +1,10 @@
 import {
-  BackSide, BoxGeometry, CapsuleGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry,
-  DirectionalLight, DoubleSide, Fog, GridHelper, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh,
-  MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, PointLight, Quaternion, Scene, SphereGeometry, Vector3,
+  BoxGeometry, CapsuleGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry,
+  DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, PointLight, Scene, SphereGeometry,
 } from 'three'
-import { combat, monsters, trophies, world } from '../config.js'
-import { createRandom } from './random.js'
+import { bay as settings, combat, monsters, trophies, world } from '../config.js'
+import { buildBay } from './bay/index.js'
+import { elevation, surface, coast } from './bay/terrain.js'
 
 // One of Cipe's figures as plain shapes: a base, a body and a head.
 export function createFigure(color, height = trophies.height) {
@@ -22,7 +22,6 @@ export function createFigure(color, height = trophies.height) {
   return figure
 }
 
-const unitBox = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0)
 const shadowGeometry = new CircleGeometry(1, 20).rotateX(-Math.PI / 2)
 const shadowMaterial = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false })
 
@@ -36,73 +35,40 @@ export function blobShadow(radius) {
 }
 
 // The Three.js scene for a layout. dispose() frees everything it made.
-export function buildWorld(layout) {
+export async function buildWorld(layout, renderer, pause) {
   const scene = new Scene()
   scene.name = 'world'
-  // A dome rather than a background colour: seen through the bedroom
-  // doorway, only the part inside the doorway may be drawn.
-  scene.fog = new Fog(world.sky, ...world.fog)
-  const sky = new Mesh(new SphereGeometry(world.far * 0.6, 24, 12),
-    new MeshBasicMaterial({ color: world.sky, side: BackSide, fog: false, depthWrite: false }))
-  sky.name = 'sky'
-  sky.renderOrder = -10
-  sky.frustumCulled = false
-  sky.onBeforeRender = (renderer, scene, camera) => {
-    sky.position.setFromMatrixPosition(camera.matrixWorld)
-    sky.updateMatrixWorld()
-  }
-  scene.add(sky)
-  scene.add(new HemisphereLight('#f2f6ff', '#5d5a55', 2.2))
-  const sun = new DirectionalLight('#fff2dc', 1.6)
-  sun.position.set(30, 50, 20)
-  scene.add(sun)
-
-  const floor = new Mesh(new PlaneGeometry(world.size, world.size), new MeshLambertMaterial({ color: world.floor }))
-  floor.rotation.x = -Math.PI / 2
-  scene.add(floor)
-  const grid = new GridHelper(world.size, world.size / 2, world.grid, world.grid)
-  grid.position.y = 0.005
-  scene.add(grid)
-
-  // One instanced mesh per kind of cover keeps the draw calls to a handful.
-  const rng = createRandom(layout.seed ^ 0x5bd1e995)
-  const matrix = new Matrix4(), tint = new Color()
-  for (const kind of ['wall', 'block', 'low']) {
-    const boxes = layout.boxes.filter(box => box.kind === kind)
-    const mesh = new InstancedMesh(unitBox, new MeshLambertMaterial({ color: '#ffffff' }), boxes.length)
-    boxes.forEach((box, i) => {
-      matrix.compose(new Vector3(box.x, 0, box.z), new Quaternion(), new Vector3(box.w, box.h, box.d))
-      mesh.setMatrixAt(i, matrix)
-      const base = kind === 'wall' ? world.wall : world.cover
-      mesh.setColorAt(i, tint.set(base).offsetHSL(0, 0, (rng() - 0.5) * 0.12 - (kind === 'low' ? 0.08 : 0)))
-    })
-    mesh.name = kind
-    scene.add(mesh)
-  }
-
+  const bay = await buildBay(scene, layout, renderer, pause)
   const door = createWorldDoor(layout.door)
   scene.add(door.root)
 
   const figure = createFigure(trophies.colors[0], 0.55)
-  figure.position.set(layout.figure.x, 0.25, layout.figure.z)
+  const baseY = elevation(layout.figure.x, layout.figure.z)
+  figure.position.set(layout.figure.x, baseY + 0.25, layout.figure.z)
   const figureShadow = blobShadow(0.3)
-  figureShadow.position.set(layout.figure.x, 0.01, layout.figure.z)
+  figureShadow.position.set(layout.figure.x, baseY + 0.01, layout.figure.z)
   scene.add(figure, figureShadow)
+
+  // Keep short stacks visible in the meadow and above the waterline.
+  function coinHeight(x, z) {
+    const grass = surface(x, z) > 0 && z - coast(x) > 9
+    return Math.max(settings.sea, elevation(x, z) + (grass ? 0.18 : 0.045))
+  }
 
   // Coins lying about, and coins dropped by monsters.
   const loot = layout.loot.map(({ x, z, value }) => {
     const mesh = createCoins(value)
-    mesh.position.set(x, 0, z)
+    mesh.position.set(x, coinHeight(x, z), z)
     scene.add(mesh)
     return { x, z, value, mesh }
   })
 
   let time = 0
   return {
-    scene, door, figure, loot,
+    scene, door, figure, loot, coinHeight, animateBay: bay.update,
     drop(x, z, value) {
       const mesh = createCoins(value)
-      mesh.position.set(x, 0, z)
+      mesh.position.set(x, coinHeight(x, z), z)
       scene.add(mesh)
       const pile = { x, z, value, mesh }
       loot.push(pile)
@@ -128,13 +94,16 @@ export function buildWorld(layout) {
     // near: the camera's distance to the door, to fade the beam up close.
     update(dt, urgent, near = Infinity, open = 1) {
       time += dt
+      bay.update(dt)
       figure.rotation.y += dt * 1.2
-      figure.position.y = 0.25 + Math.sin(time * 2.4) * 0.08
+      figure.position.y = baseY + 0.25 + Math.sin(time * 2.4) * 0.08
       for (const pile of loot) pile.mesh.rotation.y += dt * 1.5
       door.update(time, urgent, near, open)
     },
     dispose() {
+      bay.dispose()
       scene.traverse(node => {
+        if (node.isInstancedMesh) node.dispose()
         if (node.geometry && !shared.has(node.geometry)) node.geometry.dispose()
         if (node.material && !sharedMaterials.has(node.material)) node.material.dispose()
       })
@@ -144,7 +113,7 @@ export function buildWorld(layout) {
 }
 
 // Geometry shared by every world stays loaded when one is unloaded.
-const shared = new Set([unitBox, shadowGeometry])
+const shared = new Set([shadowGeometry])
 const sharedMaterials = new Set([shadowMaterial])
 
 // The way home: a glowing purple frame around an open doorway that shows
@@ -280,7 +249,7 @@ export function createMonsterBody(scene) {
     let bob = Math.random() * 10
     return {
       sync(m) {
-        root.position.set(m.x, 0, m.z)
+        root.position.set(m.x, m.y, m.z)
         root.rotation.y = m.facing
         // White flash and a squash when hit.
         const k = m.flash / combat.flash
