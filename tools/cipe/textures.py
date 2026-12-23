@@ -36,11 +36,13 @@ def complexion():
     def spot(u, v, w, h):
         return np.exp(-((a-u)/w)**2 - ((xx-v)/h)**2)
     face = skinmap[780:1340,1440:2048]
-    face -= (spot(72,281,49,28)+spot(70,255,44,16))[:,:,None]*[10,13,10]
+    face += spot(70,294,39,20)[:,:,None]*[13,9,10]
+    face -= spot(70,255,44,16)[:,:,None]*[10,13,10]
+    face -= spot(56,237,33,8)[:,:,None]*[43,38,31]
     face -= spot(99,326,45,32)[:,:,None]*[2,9,6]
     face += spot(0,422,44,24)[:,:,None]*[4,0,5]
     shadow = spot(24,384,28,13)+spot(46,403,13,15)+spot(5,514,58,25)+.45*spot(0,466,14,9)
-    face -= shadow[:,:,None]*[34,25,18]
+    face -= shadow[:,:,None]*[42,30,23]
     rough[780:1340,1440:2048] -= 34*spot(0,330,42,48)+24*spot(0,424,50,24)+20*spot(0,204,85,44)
     # Irregular dimples at texel scale. V increases up the image in Blender.
     pores = np.minimum(noise(n,n)+.28*noise(n,780),-.35)

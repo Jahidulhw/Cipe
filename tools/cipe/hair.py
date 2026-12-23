@@ -16,7 +16,7 @@ def spline(path, t):
 def hair(rig):
     rng=random.Random(247)
     rand=rng.uniform
-    mat=material('Black strands',(0,0,0),.56,albedo='hair.png',normal='strand.png',alpha=True)
+    mat=material('Black strands',(0,0,0),.59,albedo='hair.png',normal='strand.png',alpha=True)
     # A depth-writing cutout avoids layer sorting artifacts in glTF viewers.
     nodes=mat.node_tree.nodes
     links=mat.node_tree.links
@@ -77,7 +77,7 @@ def hair(rig):
             x=sin(a)
             y=cos(a)
             h=rand(-8,13)+layer*3
-            end=rand(-15,14)+layer*28+17*abs(x)
+            end=rand(-29,-9)+layer*25+13*abs(x)
             sweep=rand(-14,14)
             bend=rand(-13,13)
             lock([(x*32,-42+y*46,248+h*.5),
@@ -86,7 +86,7 @@ def hair(rig):
                   (x*97,-37+y*107,161+h),
                   (x*94+sweep*.4,-27+y*93+h*.28,112+.26*end),
                   (x*86+sweep,-21+y*77+h*.5,61+.48*end),
-                  (x*99+sweep+bend,-18+y*87+rand(-13,18),end)],
+                  (x*108+sweep+bend,-18+y*92+rand(-13,18),end)],
                  rand(23,37),rng.randint(layer,min(7,layer+2)))
     for s in (-1,1):
         # Crown and sides. The root line runs front to back and wanders off
@@ -117,15 +117,15 @@ def hair(rig):
             for i in range(count):
                 q=(i+rand(.02,.98))/count
                 h=layer*3.6+rand(-4,3)
-                x=4+rand(-4,4)
+                x=9+rand(-4,4)
                 long=1 if s<0 else 0
                 edge=rand(-8,8)
                 end=138-65*q-18*long+rand(-13,15)+layer*6
                 lock([(x,-129+32*q,241+11*q+h),
-                      (x+s*(10+21*q),-150+27*q,240+12*q+h),
-                      (x+s*(18+35*q),-165+19*q-h*.6,215+16*q+h),
-                      (s*(36+36*q+edge*.32),-169+25*q-h*.63,190+14*q+h),
-                      (s*(57+33*q+edge*.6),-159+34*q-h*.5,166+12*q+h),
+                      (x+s*(10+21*q),-150+27*q,234+12*q+h),
+                      (x+s*(16+35*q),-165+19*q-h*.6,206+16*q+h),
+                      (s*(34+36*q+edge*.32),-169+25*q-h*.63,185+14*q+h),
+                      (s*(56+33*q+edge*.6),-159+34*q-h*.5,166+12*q+h),
                       (s*(65+22*q+edge),-142+41*q-h*.5,(end+167)*.5),
                       (s*(60+24*q+edge),-127+44*q+rand(-10,7),end)],
                      rand(14,27),min(7,layer+rng.randint(0,3)),.5)
@@ -157,5 +157,25 @@ def hair(rig):
                   (s*77*q,67-33*q,194),
                   (s*85*q,67-42*q,126+rand(-21,34))],
                  rand(20,30),rng.randint(1,6))
+        for i in range(13):
+            q=i/12
+            x=s*(40+45*q)
+            y=46-92*q
+            lock([(x,y,166),(x*1.05,y+7,123),
+                  (x*1.04,y+rand(1,15),70),(x*1.01,y+6,29),
+                  (x*1.2,y+rand(7,20),rand(-29,6))],
+                 rand(19,26),rng.randint(1,4))
+        # Isolated curls, with an asymmetric sweep over the edge of the brow.
+        for i in range(13):
+            q=i/12
+            h=rand(-6,4)
+            x=rand(5,13)
+            lock([(x,-145,227+h),
+                  (x+s*(4+8*q),-170,209+12*q+h),
+                  (x+s*(14+16*q),-179,193+9*q+h),
+                  (x+s*(27+17*q),-175,179+9*q+h),
+                  (x+s*(42+15*q),-165,163+15*q+h),
+                  (x+s*(53+11*q),-151,rand(131,156))],
+                 rand(6,11),rng.choice([4,6,7]),.72)
     hair.finish(rig)
     loose.finish(rig)

@@ -116,7 +116,10 @@ def eyes(rig,points):
     eye=Part('Brown eyes',material('Iris and sclera',(0,0,0),.24,albedo='brown.png'))
     coat=material('Tear film',(42,37,35),.065)
     coat.use_backface_culling=True
-    coat.node_tree.nodes.get('Principled BSDF').inputs['Alpha'].default_value=.12
+    film=coat.node_tree.nodes.get('Principled BSDF')
+    film.inputs['Alpha'].default_value=.19
+    film.inputs['Coat Weight'].default_value=.85
+    film.inputs['Coat Roughness'].default_value=.08
     cornea=Part('Corneas',coat)
     coords=[]
     for row in lines:
@@ -141,10 +144,27 @@ def eyes(rig,points):
     eye.finish(rig)
     cornea.finish(rig)
 
+def mouth(rig):
+    # A recessed oral shadow and the exposed rims of the upper incisors.
+    inside=Part('Mouth interior',material('Mucosa',(51,21,23),.58))
+    inside.grid(12,3,lambda u,v:(((u-.5)*.054,-.144+.025*(u-.5)**2,
+                1.568+v*.027),(u,v),{'jaw':.5,'head':.5}))
+    inside.finish(rig)
+    teeth=Part('Upper incisors',material('Enamel in shadow',(149,123,105),.36))
+    for s in [-1,1]:
+        for i in range(3):
+            def surface(u,v):
+                x=.008*i+.008*u
+                p=(s*x,-.151+.021*(x/.036)**2+.00037*cos(tau*u),
+                   1.5804+.009*v+.00036*cos(tau*u)+.00065*i+.00028*s)
+                return p,(u,v),None
+            teeth.grid(6,2,surface,flip=s<0)
+    teeth.finish(rig)
+
 def facial_hair(rig,tree,points):
     rand=random.Random(535)
-    brows=Part('Brows and lashes',material('Brow hair',(37,30,28),.68))
-    beard=Part('Facial hair',material('Umber stubble',(65,46,39),.75))
+    brows=Part('Brows and lashes',material('Brow hair',(44,34,31),.66))
+    beard=Part('Facial hair',material('Umber stubble',(72,51,44),.75))
     def tuft(part,x,z,dx,dz,rise,width,bone='head'):
         pos,normal,idx,distance=tree.ray_cast((x,-.3,z),(0,1,0))
         if pos is None:return
@@ -156,23 +176,23 @@ def facial_hair(rig,tree,points):
         part.face([part.vertex(p,g) for p in [pos-cross,pos+cross,pos+direction+normal*rise]])
     for s in [-1,1]:
         side='.L' if s==1 else '.R'
-        for i in range(650):
+        for i in range(780):
             t=rand.random()
-            x=.010+.042*t+rand.gauss(0,.001)
-            z=1.672+.0033*t-.005*smooth((t-.63)/.45)+s*.00075+rand.gauss(0,.00165)*(1.06-.53*t)
-            tuft(brows,s*x,z,s*rand.uniform(.003,.007)*(.49+.6*t),
-                 .0035*(1-t)**3-.003*t**4+rand.uniform(-.0008,.0008),.00045,.00031,'oculi01'+side if t<.55 else 'oculi02'+side)
-        for i in range(365):
+            x=.010+.042*t+rand.gauss(0,.00135)
+            z=1.671+.004*t-.005*smooth((t-.63)/.45)+s*.00086+rand.gauss(0,.00172)*(1.06-.53*t)
+            tuft(brows,s*x,z,s*rand.uniform(.0025,.006)*(.53+.6*t),
+                 .0024*(1-t)**3-.0025*t**4+rand.uniform(-.00065,.00065),.00034,.00021,'oculi01'+side if t<.55 else 'oculi02'+side)
+        for i in range(465):
             t=rand.random()
             x=.001+.026*t
-            z=1.599-.009*t*t+rand.gauss(0,.0015)
-            tuft(beard,s*x,z,s*(.0005+.0019*t),-rand.uniform(.001,.0045),.0005,.00009)
+            z=1.600-.010*t*t+rand.gauss(0,.0019)
+            tuft(beard,s*x,z,s*(.00055+.0017*t),-rand.uniform(.001,.0038),.0004,.000075)
         for i in range(615):
             t=rand.random()
-            x=.038*t
-            z=1.536+rand.gauss(.002,.005)+.005*t
-            if i<60:z=1.561+rand.gauss(0,.0023); x*=.24
-            tuft(beard,s*x,z,s*rand.uniform(-.0007,.0012),-rand.uniform(.001,.0034),.0011,.000125,'jaw')
+            x=.041*t
+            z=1.536+rand.gauss(.0008,.0056)+.005*t
+            if i<48:z=1.559+rand.gauss(0,.0023); x*=.23
+            tuft(beard,s*x,z,s*rand.uniform(-.0007,.0012),-rand.uniform(.001,.0034),.0011,.0001,'jaw')
         upper=[points[i+(6784 if s==1 else 0)] for i in [63,60,57,54,1,0,6,9,12,15,18]]
         for a,b in zip(upper,upper[1:]):
             for k in range(6):
@@ -190,5 +210,6 @@ def human():
     rig=skeleton(bones)
     tree=skin(rig,orig,points,uv,faces,weights)
     eyes(rig,points)
+    mouth(rig)
     facial_hair(rig,tree,points)
     return rig,points,weights,bones

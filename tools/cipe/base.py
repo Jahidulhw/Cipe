@@ -41,10 +41,10 @@ def base():
         'head-oval': .39, 'head-fat-incr': .22, 'head-scale-horiz-incr': .12,
         'head-scale-vert-incr': .12, 'chin-width-decr': .23, 'chin-prominent-decr': .16,
         'chin-height-incr': .16, 'eyebrows-trans-down': .28,
-        'nose-scale-vert-incr': .20, 'nose-point-width-incr': .24,
-        'nose-scale-depth-decr': .115, 'nose-width1-decr': .12, 'nose-point-up': .12,
-        'nose-nostrils-width-incr': .10, 'nose-base-down': .09,
-        'mouth-scale-horiz-incr': .045, 'mouth-lowerlip-volume-incr': .36,
+        'nose-scale-vert-incr': .06, 'nose-point-width-incr': .29,
+        'nose-scale-depth-decr': .125, 'nose-width1-decr': .10, 'nose-point-up': .16,
+        'nose-nostrils-width-incr': .135, 'nose-trans-up': .095,
+        'mouth-scale-horiz-decr': .045, 'mouth-lowerlip-volume-incr': .32,
         'mouth-upperlip-height-incr': .19, 'mouth-angles-up': .14,
         'mouth-lowerlip-height-incr': .12, 'mouth-trans-backward': .11,
         'neck-scale-horiz-incr': .12, 'torso-scale-horiz-incr': .24,
@@ -75,7 +75,9 @@ def base():
     for sign in [-1,1]:
         points[:, 2] -= .0009*falloff(sign*.044, 1.657, .013, .011)
         points[:, 1] -= .0016*falloff(sign*.033, 1.643, .021, .009)
-    points[:, 0] += .003*x/.06*falloff(0, 1.583, .095, .039)
+    points[:, 0] += .006*x/.06*falloff(0, 1.586, .095, .04)
+    points[:, 1] -= .002*falloff(0, 1.581, .065, .04)
+    points[:, 2] += .0012*falloff(0, 1.616, .018, .014)
     rig = json.loads((RIG/'rig.default.json').read_text())
     def joint(info):
         if 'cube_name' in info:
@@ -92,5 +94,13 @@ def base():
         if bone in rig:
             for index, weight in values:
                 weights[index][bone] = weight
+    # Part the lips at rest, fading the change out before the corners.
+    # The two loops nearly touch, so position alone cannot distinguish them.
+    for i in body:
+        lower=weights[i].get('oris01',0)
+        upper=weights[i].get('oris05',0)
+        amount=np.exp(-(x[i]/.017)**2-((z[i]-1.581)/.016)**2)
+        points[i,2]+=amount*(.00125*upper-.005*lower)
+        points[i,1]+=amount*.0012*lower
     return points, tex, faces, groups, rig, weights
 

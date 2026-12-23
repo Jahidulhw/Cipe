@@ -60,12 +60,12 @@ def headset(rig):
                 return (1 if x>=0 else -1)*abs(x)**.55
             offset=bend+thickness*radius(cos(b))
             return ((.117+offset)*sin(a),y0+depth*radius(sin(b))-.006*cos(a),
-                    1.669+(.135+offset)*cos(a)),(u,v),None
+                    1.669+(.132+offset)*cos(a)),(u,v),None
         part.grid(16,42,point,True)
     arch(plastic,.017,.0035,0,1.415)
     arch(rubber,.016,.006,-.008,1.18)
     for s in (-1,1):
-        trim.tube([(.117*sin(a),y0+s*.017-.006*cos(a),1.669+.135*cos(a))
+        trim.tube([(.117*sin(a),y0+s*.017-.006*cos(a),1.669+.132*cos(a))
                    for a in (j*.057 for j in range(-24,25))],.00085,6)
 
     # Off-axis mic leaves the lips visible in the front view.
