@@ -24,7 +24,7 @@ export const views = {
 export function projectionFor(object) {
   for (let node = object; node; node = node.parent) {
     // The door leaf moves, so the wall's baked light (with its shadows) can't stay on it.
-    if (['hardware', 'fixture', 'hall', 'doorLeaf'].includes(node.name)) return null
+    if (['hardware', 'fixture', 'hall', 'doorLeaf', 'doorCasing'].includes(node.name)) return null
     if (Object.hasOwn(views, node.name)) return node.name
   }
   return null

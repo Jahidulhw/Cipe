@@ -14,7 +14,10 @@ export function createDoor(wall) {
   const top = h + casing
 
   addDoorway(root, trim)
-  frame(root, trim, surround, top, [
+  // The casing is lit live too: the wall's baked light still holds the old hinges.
+  const casingRoot = group(root)
+  casingRoot.name = 'doorCasing'
+  frame(casingRoot, trim, surround, top, [
     [0, 0], [0, 0.041], [0.005, casingDepth], [0.014, casingDepth],
     [0.02, 0.044], [0.026, 0.04], [casing - 0.015, 0.039],
     [casing - 0.012, 0.043], [casing - 0.008, 0.043],
@@ -107,12 +110,15 @@ function addDoorway(root, trim) {
   const opening = group(root)
   opening.name = 'hall'
   const lining = paint(room.woodwork, { roughness: 0.6 })
+  // Solid linings, running a little under the casing so no seam shows at the wall.
+  const lip = 0.01, solid = 0.02
   for (const side of [-1, 1]) {
-    const jamb = plane(opening, lining, depth, h, side * w / 2, h / 2, -depth / 2)
-    jamb.rotation.y = -side * Math.PI / 2
+    box(opening, lining, solid, h + solid, depth + lip, side * (w / 2 + solid / 2), (h + solid) / 2, (lip - depth) / 2)
   }
-  const head = plane(opening, lining, w, depth, 0, h, -depth / 2)
-  head.rotation.x = Math.PI / 2
+  box(opening, lining, w + 2 * solid, solid, depth + lip, 0, h + solid / 2, (lip - depth) / 2)
+  // The floor through the thickness of the wall.
+  const threshold = plane(opening, paint(door.hall.floor, { roughness: 0.7 }), w, depth, 0, 0.001, -depth / 2)
+  threshold.rotation.x = -Math.PI / 2
   const { depth: hallDepth, length, height, paint: wallPaint, floor: floorPaint } = door.hall
   const hall = group(opening, 0, 0, -depth)
   const walls = paint(wallPaint, { roughness: 0.85 })
@@ -215,6 +221,8 @@ export function createDoorControl(scene, { solid, obstacle, renderer }) {
   const hinge = scene.getObjectByName('doorLeaf')
   const coats = scene.getObjectByName('addCoats')
   if (coats) hinge.attach(coats)
+  // Shadows from the room would fall through the wall onto the hall.
+  scene.getObjectByName('hall')?.traverse(mesh => { if (mesh.isMesh) mesh.receiveShadow = false })
   // The hinge pins in world space. Closed, the leaf runs from them towards -Z.
   const pin = { x: -room.width / 2 + door.hingeDepth, z: door.z + door.width / 2 }
   // Across the leaf from the pins: from the wall face out to the coats.
