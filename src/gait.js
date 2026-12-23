@@ -5,6 +5,12 @@ import { constrain, floorSolids } from './player.js'
 const up = new Vector3(0, 1, 0)
 const forward = new Vector3(0, 0, 1)
 const { clamp, lerp, smoothstep } = MathUtils
+// Where the feet may land and how fast the body can move before a jump
+// counts as a teleport. The worlds beyond the door replace the room's.
+const roomGround = { floor: toe => constrain(toe, floorSolids, 0.075), speed: player.speed }
+let ground = roomGround
+export function setGround(next) { ground = next ?? roomGround }
+
 export const angleDelta = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 
 // Apply a rotation expressed in the rig's rest axes. The two halves of a
@@ -66,7 +72,7 @@ export function createGait(model, scale) {
   function update(eye, dt, low, rest, restYaw) {
     const pos = eye.position
     velocity.subVectors(pos, last).setY(0)
-    const reset = !initialized || velocity.length() > player.speed * player.maxStepSeconds * 2
+    const reset = !initialized || velocity.length() > ground.speed * player.maxStepSeconds * 2
     last.copy(pos)
     if (reset || rest > 0) velocity.setScalar(0)
     const speed = dt > 0 ? velocity.length() / dt : 0
@@ -118,7 +124,7 @@ export function createGait(model, scale) {
       // Leave room for the toes, even on the final step into the bed frame.
       const tx = Math.sin(leg.yaw) * 0.14, tz = Math.cos(leg.yaw) * 0.14
       toe.set(leg.planted.x + tx, 0, leg.planted.z + tz)
-      constrain(toe, floorSolids, 0.075)
+      ground.floor(toe)
       leg.planted.set(toe.x - tx, 0, toe.z - tz)
     }
     initialized = true

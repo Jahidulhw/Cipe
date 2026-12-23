@@ -1,0 +1,71 @@
+import { combat, stamina as spec } from '../config.js'
+import { segmentClear } from './space.js'
+
+// Sprinting drains stamina continuously, a dodge takes a lump. It comes back
+// after a short rest.
+export function createStamina() {
+  let value = spec.max
+  let rest = 0
+  return {
+    get value() { return value },
+    // Returns whether the player may sprint this frame.
+    update(dt, wantsSprint) {
+      const sprinting = wantsSprint && value > 0
+      if (sprinting) {
+        value = Math.max(0, value - spec.sprint * dt)
+        rest = 0
+      } else if ((rest += dt) >= spec.delay) value = Math.min(spec.max, value + spec.regen * dt)
+      return sprinting
+    },
+    spend(amount) {
+      if (value < amount) return false
+      value -= amount
+      rest = 0
+      return true
+    },
+    reset() { value = spec.max; rest = 0 },
+  }
+}
+
+// Monsters within the swing's range and arc in front of (x, z), facing
+// along yaw (Cipe's camera convention: yaw 0 looks towards -Z), with
+// nothing tall in between.
+export function swingTargets(origin, yaw, list, boxes) {
+  const { range, arc } = combat.swing
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw)
+  const half = arc * Math.PI / 360
+  return list.filter(m => {
+    const dx = m.x - origin.x, dz = m.z - origin.z
+    const distance = Math.hypot(dx, dz)
+    if (distance - m.spec.radius > range) return false
+    if (distance < m.spec.radius + 0.3) return true
+    const angle = Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fz) / distance)))
+    return angle <= half + Math.atan(m.spec.radius / distance) &&
+      segmentClear(boxes, origin.x, origin.z, m.x, m.z, 0, 0.3)
+  })
+}
+
+// One thrown can: { x, y, z, vx, vy, vz, age }. Moves it, and returns
+// { monster } or { box: true } or { ground: true } when it hits something,
+// else null. Gone when age passes its life.
+export function stepCan(can, dt, list, boxes) {
+  const { gravity, radius, life } = combat.can
+  can.age += dt
+  can.vy -= gravity * dt
+  const steps = Math.max(1, Math.ceil(Math.hypot(can.vx, can.vy, can.vz) * dt / radius))
+  for (let i = 0; i < steps; i++) {
+    can.x += can.vx * dt / steps
+    can.y += can.vy * dt / steps
+    can.z += can.vz * dt / steps
+    for (const m of list) {
+      if (can.y < 0 || can.y > m.spec.height + radius) continue
+      if (Math.hypot(can.x - m.x, can.z - m.z) < m.spec.radius + radius) return { monster: m }
+    }
+    for (const box of boxes) {
+      if (can.y < box.h + radius && Math.abs(can.x - box.x) < box.w / 2 + radius &&
+        Math.abs(can.z - box.z) < box.d / 2 + radius) return { box: true }
+    }
+    if (can.y <= radius) return { ground: true }
+  }
+  return can.age > life ? { ground: true } : null
+}

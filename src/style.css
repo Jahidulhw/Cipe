@@ -176,3 +176,51 @@ kbd:last-child {
 #prompt kbd:empty { display: none; }
 .playing #toast.shown { bottom: calc(3vh + 124px); padding-left: 12px; }
 .drag-look #look-hint { bottom: calc(3vh + 80px); }
+
+/* The run beyond the door. */
+#run { position: fixed; inset: 0; pointer-events: none; font-weight: 650; }
+#run > div:not(.run-fade):not(.run-hurt) { display: none; }
+.playing #run .run-info, .playing #run .run-message.shown, .playing #run .run-prompt.shown { display: flex; }
+.playing.in-world #run .run-bars, .playing.in-world #run .run-home.shown { display: flex; }
+.run-info {
+  position: absolute; top: 18px; left: 18px; gap: 8px;
+}
+.run-info span, .run-home, .run-prompt, .run-message {
+  padding: 6px 12px; border-radius: 10px; background: #201b28d0; border: 1px solid #ffffff26;
+}
+.run-door-number:empty { display: none; }
+.run-carry { display: none; color: #ffe27a; }
+.run-carry.shown { display: inline; }
+.run-home {
+  position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+  align-items: center; gap: 12px; font-size: 22px; color: #e6d2ff;
+}
+.run-home.urgent { color: #ff8a8a; animation: run-pulse 0.6s infinite alternate; }
+.run-arrow { display: grid; place-items: center; color: #c58bff; }
+.run-distance { font-size: 15px; opacity: 0.8; }
+@keyframes run-pulse { to { background: #4a1820e0; } }
+.run-bars {
+  position: absolute; left: 18px; bottom: 22px; flex-direction: column; gap: 7px; width: 240px;
+}
+.run-bar { height: 12px; border-radius: 7px; background: #00000070; border: 1px solid #ffffff30; overflow: hidden; }
+.run-bar i { display: block; height: 100%; width: 100%; border-radius: inherit; }
+.run-health i { background: linear-gradient(90deg, #e0473c, #ff7a5c); }
+.run-stamina i { background: linear-gradient(90deg, #47b0e0, #8ee6ff); }
+.run-prompt {
+  position: absolute; top: calc(50% + 26px); left: 50%; transform: translateX(-50%);
+  align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 280px;
+}
+.run-hold { display: none; flex-basis: 100%; height: 5px; border-radius: 3px; background: #ffffff25; overflow: hidden; }
+.run-prompt.holding .run-hold { display: block; }
+.run-hold i { display: block; height: 100%; width: 0; background: #c58bff; }
+.run-message {
+  position: absolute; top: 24%; left: 50%; transform: translateX(-50%);
+  font-size: 20px; text-align: center; max-width: 70vw;
+}
+.run-hurt {
+  position: absolute; inset: 0; opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 45%, #d01818c0 100%);
+}
+.run-fade { position: absolute; inset: 0; background: #07050b; opacity: 0; }
+/* The room's own prompt is replaced by the run's while beyond the door. */
+.in-world #hotbar, .in-world #prompt, .in-world #toast { display: none !important; }

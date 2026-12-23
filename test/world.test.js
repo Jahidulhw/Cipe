@@ -1,0 +1,197 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { combat, journey, monsters, stamina as staminaSpec, trophies, world } from '../src/config.js'
+import { createLayout, difficulty, navPad, sightHeight } from '../src/world/layout.js'
+import { createRun } from '../src/world/run.js'
+import { createHorde, hiddenFrom } from '../src/world/monsters.js'
+import { createStamina, stepCan, swingTargets } from '../src/world/combat.js'
+import { createRandom } from '../src/world/random.js'
+import { collide, createGrid, flowField, segmentClear } from '../src/world/space.js'
+import { createShelfRecord } from '../src/world/shelf.js'
+
+const seeds = [1, 2, 3, 17, 99, 1234, 98765, 424242]
+
+test('every layout is 80 m square with cover, a clear door and a reachable hidden figure', () => {
+  for (const seed of seeds) {
+    const layout = createLayout(seed)
+    assert.equal(world.size, 80)
+    const cover = layout.boxes.slice(4)
+    assert.ok(cover.length > 60, `seed ${seed}: only ${cover.length} pieces of cover`)
+    assert.ok(cover.some(box => box.kind === 'wall') && cover.some(box => box.kind === 'low'))
+    for (const box of cover) {
+      const dx = Math.max(0, Math.abs(layout.door.x - box.x) - box.w / 2)
+      const dz = Math.max(0, Math.abs(layout.door.z - box.z) - box.d / 2)
+      assert.ok(Math.hypot(dx, dz) >= world.clear - 1e-9, `seed ${seed}: cover too close to the door`)
+    }
+    const { figure, door, spawn, grid } = layout
+    assert.ok(Math.hypot(figure.x - door.x, figure.z - door.z) >= world.figureDistance)
+    assert.ok(Number.isFinite(layout.reach[grid.index(figure.x, figure.z)]), `seed ${seed}: figure unreachable`)
+    assert.ok(!segmentClear(layout.boxes, spawn.x, spawn.z, figure.x, figure.z, 0, sightHeight),
+      `seed ${seed}: the figure can be seen from the door`)
+  }
+})
+
+test('a seed rebuilds the same layout and the next door gets a new one', () => {
+  assert.deepEqual(createLayout(5).boxes, createLayout(5).boxes)
+  assert.notDeepEqual(createLayout(5).boxes, createLayout(6).boxes)
+})
+
+test('each door is slightly harder', () => {
+  const [a, b, c] = [0, 1, 2].map(difficulty)
+  assert.equal(a.quiet, journey.quiet)
+  assert.ok(b.quiet < a.quiet && c.quiet < b.quiet)
+  assert.ok(b.health > a.health && b.speed > a.speed && b.spawn < a.spawn)
+  assert.equal(difficulty(100).quiet, journey.harder.minQuiet)
+})
+
+test('60 quiet seconds, then monsters while the door closes over 75', () => {
+  const run = createRun(0)
+  const events = []
+  let alive = 0
+  for (let t = 0; t < 200; t += 0.1) {
+    for (const event of run.update(0.1, alive)) {
+      events.push([event, Math.round(run.time * 10) / 10])
+      if (event === 'spawn') alive++
+    }
+  }
+  const hunt = events.find(([e]) => e === 'hunt')
+  assert.ok(Math.abs(hunt[1] - 60) < 0.11, `hunt at ${hunt[1]}`)
+  assert.ok(events.filter(([e]) => e === 'spawn').every(([, t]) => t > 60))
+  const closed = events.find(([e]) => e === 'closed')
+  assert.ok(Math.abs(closed[1] - 135) < 0.11, `closed at ${closed[1]}`)
+  assert.equal(alive, monsters.max, 'never more than 12')
+  assert.equal(events.at(-1)[0], 'closed')
+})
+
+test('a long pause never releases a burst of monsters', () => {
+  const run = createRun(0)
+  run.update(59.9)
+  const spawns = []
+  spawns.push(...run.update(30, 0))
+  for (let i = 0; i < 60; i++) spawns.push(...run.update(1 / 60, 1))
+  assert.ok(spawns.filter(e => e === 'spawn').length <= 1)
+})
+
+test('monsters get faster over the hunt', () => {
+  const run = createRun(0)
+  run.update(60)
+  const start = run.speed
+  run.update(40)
+  assert.ok(run.speed > start)
+  run.update(36)
+  assert.ok(Math.abs(run.speed - (1 + monsters.rampSpeed)) < 1e-9)
+})
+
+function wallLayout() {
+  // A long wall between the monster and the player, open at the ends.
+  const boxes = [{ x: 0, z: 0, w: 20, d: 0.6, h: 3 }]
+  const grid = createGrid(boxes, 80, 1, navPad)
+  return { boxes, grid, half: 40, reach: flowField(grid, 0, -5) }
+}
+
+test('monsters go around a wall to reach the player', () => {
+  const layout = wallLayout()
+  const horde = createHorde({ layout, rng: createRandom(3) })
+  for (const type of ['runner', 'brute']) {
+    horde.clear()
+    const m = horde.spawn({ x: 0, z: 10 }, () => false, type)
+    m.x = 0; m.z = 4
+    let hurt = 0, crossed = false
+    for (let i = 0; i < 60 * 30 && !hurt; i++) {
+      horde.update(1 / 60, { player: { x: 0, z: -5 }, hurt: () => hurt++ })
+      assert.ok(!(Math.abs(m.x) < 10 && Math.abs(m.z) < 0.3 + m.spec.radius - 0.01), `${type} went through the wall`)
+      if (m.z < 0) crossed = true
+    }
+    assert.ok(crossed && hurt, `${type} never reached the player`)
+  }
+})
+
+test('runners are fast and weak, brutes slow and tough', () => {
+  const { runner, brute } = monsters.types
+  assert.ok(runner.speed > brute.speed && runner.health < brute.health)
+  assert.ok(runner.speed < world.sprint, 'sprinting outruns even a runner at first')
+})
+
+test('monsters only appear out of sight and out of reach of the player', () => {
+  const layout = createLayout(7)
+  const horde = createHorde({ layout, rng: createRandom(9) })
+  const eye = { x: layout.spawn.x, z: layout.spawn.z }
+  // A camera looking along -Z with a 90 degree view.
+  const inView = (x, y, z) => z < eye.z && Math.abs(x - eye.x) < eye.z - z
+  const visible = (x, z, h) => !hiddenFrom(eye, layout.boxes, inView, sightHeight)(x, z, h)
+  for (let i = 0; i < 40; i++) {
+    const m = horde.spawn(eye, visible)
+    if (!m) continue
+    const distance = Math.hypot(m.x - eye.x, m.z - eye.z)
+    assert.ok(distance >= monsters.spawn.distance[0] - 1e-9)
+    assert.ok(!visible(m.x, m.z, m.spec.height))
+    assert.ok(!layout.grid.blocked[layout.grid.index(m.x, m.z)])
+  }
+  assert.ok(horde.list.length > 20)
+})
+
+test('hits knock monsters back, tough ones less, and kill them', () => {
+  const layout = wallLayout()
+  const horde = createHorde({ layout, rng: createRandom(1) })
+  const runner = horde.spawn({ x: 0, z: 10 }, () => false, 'runner')
+  const brute = horde.spawn({ x: 0, z: 10 }, () => false, 'brute')
+  horde.hit(runner, 1, 1, 0, 10)
+  horde.hit(brute, 1, 1, 0, 10)
+  assert.ok(runner.pushX > brute.pushX && brute.pushX > 0)
+  assert.equal(runner.flash, combat.flash)
+  assert.equal(horde.hit(runner, 1000, 1, 0, 1), true)
+  assert.ok(!horde.list.includes(runner))
+})
+
+test('the keyboard swing hits in front, not behind or through walls', () => {
+  const spec = monsters.types.runner
+  const at = (x, z) => ({ x, z, spec })
+  const ahead = at(0, -1.5), behind = at(0, 1.5), far = at(0, -5), walled = at(1.5, -1.5)
+  const boxes = [{ x: 1.2, z: -1.2, w: 0.2, d: 2, h: 2 }]
+  const hits = swingTargets({ x: 0, z: 0 }, 0, [ahead, behind, far, walled], boxes)
+  assert.deepEqual(hits, [ahead])
+})
+
+test('a thrown can hits a monster in its path', () => {
+  const m = { x: 0, z: -8, spec: monsters.types.brute }
+  const can = { x: 0, y: 1.3, z: 0, vx: 0, vy: 0, vz: -combat.can.speed, age: 0 }
+  let result = null
+  for (let i = 0; i < 120 && !result; i++) result = stepCan(can, 1 / 60, [m], [])
+  assert.equal(result.monster, m)
+})
+
+test('sprint and dodge use stamina, which comes back after a rest', () => {
+  const stamina = createStamina()
+  assert.equal(stamina.update(1, true), true)
+  assert.ok(Math.abs(stamina.value - (staminaSpec.max - staminaSpec.sprint)) < 1e-9)
+  for (let i = 0; i < 10; i++) stamina.update(1, true)
+  assert.equal(stamina.value, 0)
+  assert.equal(stamina.update(0.1, true), false)
+  assert.equal(stamina.spend(staminaSpec.dodge), false)
+  for (let i = 0; i < 100; i++) stamina.update(0.1, false)
+  assert.equal(stamina.value, staminaSpec.max)
+  assert.equal(stamina.spend(staminaSpec.dodge), true)
+})
+
+test('the player is pushed out of cover and kept on the floor', () => {
+  const p = { x: 0.1, z: 0 }
+  collide(p, 0.3, [{ x: 0, z: 0, w: 2, d: 2, h: 1 }], 40)
+  assert.ok(Math.abs(p.x - 1.3) < 1e-9)
+  const q = { x: 50, z: -50 }
+  collide(q, 0.3, [], 40)
+  assert.deepEqual(q, { x: 39.7, z: -39.7 })
+})
+
+test('saved figures stay on the shelf across visits', () => {
+  const store = new Map()
+  const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
+  const shelf = createShelfRecord(storage)
+  assert.equal(shelf.count, 0)
+  assert.equal(shelf.add(), 0)
+  assert.equal(shelf.add(), 1)
+  assert.equal(createShelfRecord(storage).count, 2)
+  for (let i = 2; i < trophies.total; i++) shelf.add()
+  assert.equal(shelf.add(), -1)
+  assert.ok(createShelfRecord(storage).full)
+  assert.equal(createShelfRecord(null).count, 0)
+})

@@ -266,3 +266,80 @@ export const seat = {
   back: 0.05, // eyes this far behind the middle of the seat, over the hips
   look: [1.9, 1.15, 0.15], // the middle of the main monitor
 }
+
+// Phase A: the door opens to a random test world. Metres, seconds, m/s.
+export const journey = {
+  hold: 1.2, // seconds of holding E on the bedroom door to open it
+  fade: 0.45, // seconds to fade to black and back
+  quiet: 60, // seconds before the first monsters
+  closing: 75, // seconds the door takes to close once they appear
+  enterRadius: 1.1, // walking this close to the glowing door goes home
+  pickup: 1.6, // reach for the hidden figure
+  // Each door after the first: shorter quiet time, more monster health and
+  // speed, more frequent spawns.
+  harder: { quiet: -4, minQuiet: 35, health: 0.15, speed: 0.06, spawn: 0.9 },
+  // Waking up in bed: standing beside it first, so getting up lands here.
+  wake: { x: -0.55, z: 0.35, yaw: Math.PI / 2 },
+}
+
+export const world = {
+  size: 80, // the square floor
+  cell: 1, // navigation grid
+  wallHeight: 3,
+  boundary: 0.6, // thickness of the outer walls
+  // Long walls, single blocks and low cover, placed at random.
+  walls: { count: 22, length: [6, 18], thickness: 0.6, height: 3 },
+  blocks: { count: 45, size: [1.2, 3.5], height: [1.2, 2.6] },
+  low: { count: 35, size: [0.8, 2], height: [0.5, 0.95] },
+  clear: 6, // open ground around the door
+  arrive: 4.5, // arriving this far in front of the door, clear of the camera boom
+  figureDistance: 26, // the figure hides at least this far from the door
+  door: { width: 1.4, height: 2.4, glow: '#b45cff', beam: 40 },
+  floor: '#7b7f86', grid: '#6a6e75', cover: '#9aa0a8', wall: '#8b9098',
+  sky: '#c7d3e0', fog: [45, 120],
+  far: 150, // camera far plane in the world
+  walk: 3.6, sprint: 6.4, crouch: 1.8,
+  camera: { back: 3.4, lift: 0.55, shoulder: 0.55, ease: 14, margin: 0.25 },
+}
+
+export const stamina = {
+  max: 100,
+  regen: 28, // per second, after the delay
+  delay: 0.7,
+  sprint: 24, // per second while sprinting
+  dodge: 32, // per dodge
+  dodgeTime: 0.32, dodgeSpeed: 12, dodgeCooldown: 0.45,
+  safe: 0.28, // seconds of a dodge where monsters cannot hurt
+}
+
+export const combat = {
+  health: 100,
+  hurtSafe: 0.6, // seconds without damage after being hit
+  playerPush: 4, // m/s knockback on the player when hit
+  swing: { time: 0.42, hitAt: 0.13, cooldown: 0.5, range: 2.3, arc: 110, damage: 34, push: 7 },
+  can: { speed: 24, gravity: 6, cooldown: 0.55, radius: 0.12, damage: 18, push: 4, life: 2.5 },
+  flash: 0.12, // seconds a hit monster glows
+  pushDecay: 7, // how fast knockback fades
+}
+
+export const monsters = {
+  max: 12,
+  spawn: { first: 1.5, every: [3.2, 1.1], distance: [16, 32], tries: 40 }, // every: start and end interval
+  ramp: 75, // seconds for speed to reach its peak
+  rampSpeed: 0.7, // extra share of speed at the peak
+  path: 0.25, // seconds between path updates
+  separation: 0.9,
+  // Fast and weak, slow and tough.
+  types: {
+    runner: { share: 0.65, health: 30, speed: 3.4, radius: 0.35, height: 1.1, damage: 9, cooldown: 0.9, reach: 0.35, color: '#e0473c' },
+    brute: { share: 0.35, health: 120, speed: 1.9, radius: 0.65, height: 2.1, damage: 22, cooldown: 1.6, reach: 0.45, color: '#3f6b3a' },
+  },
+}
+
+// Figures brought home sit on top of the wall shelves.
+export const trophies = {
+  total: 8, // filling the shelf wins (later phase)
+  height: 0.13,
+  colors: ['#ffd23f', '#5ad1ff', '#ff6fb5', '#7bed7b', '#ff9a3c', '#b48cff', '#ffffff', '#ff4d4d'],
+  storageKey: 'cipe.shelf',
+}

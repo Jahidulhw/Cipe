@@ -12,6 +12,7 @@ import { createComputerView } from './computer.js'
 import { createDesktop } from './desktop.js'
 import { loadCipe } from './cipe.js'
 import { createViews } from './views.js'
+import { createJourney } from './world/game.js'
 
 const canvas = document.querySelector('canvas')
 const renderer = new WebGLRenderer({ canvas, antialias: true })
@@ -58,6 +59,8 @@ addPillow(items, scene)
 addDecoy(items)
 scene.add(cipe.model)
 const controls = createPlayer(camera, canvas, { surfaceAt, computer, onPause: desktop.pause })
+// The bedroom door opens to the worlds beyond it.
+const journey = createJourney({ roomScene: scene, camera, cipe, controls, items, doorway, canvas })
 
 function leavePC() {
   if (!computer.using) return
@@ -72,6 +75,8 @@ document.addEventListener('keydown', event => {
     return leavePC()
   }
   if (event.repeat || !controls.active()) return
+  // Beyond the door the journey handles the keys.
+  if (journey.away || journey.busy) return
   if (event.code === 'KeyV') return views.toggle()
   const slot = /^Digit([1-9])$/.exec(event.code)?.[1] - 1
   if (slot < hands.slots) items.select(slot)
@@ -85,7 +90,7 @@ document.addEventListener('keydown', event => {
     controls.switchMouse()
   } else if (controls.resting()) controls.getUp()
   else if (ceilingLight.reachable(camera)) ceilingLight.set(!ceilingLight.on)
-  else if (doorway.inView(camera)) doorway.toggle()
+  else if (doorway.inView(camera)) journey.startHold()
   else if (controls.canSit()) controls.sitDown(screenMiddle)
   else if (controls.canLieDown()) controls.lieDown()
 })
@@ -95,7 +100,7 @@ document.addEventListener('wheel', event => {
 let previousTime = performance.now()
 let landing = false
 // Lets automated checks place the camera without pointer lock.
-if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, render: () => { needsRender = true } }
+if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, journey, render: () => { needsRender = true } }
 
 renderer.setAnimationLoop(time => {
   const dt = Math.min((time - previousTime) / 1000, player.maxStepSeconds)
@@ -103,17 +108,24 @@ renderer.setAnimationLoop(time => {
   // At the PC the view is fixed. The browser composites the windows and
   // video, so only redraw the room for a resize, clock tick or falling item.
   if (!needsRender && (!controls.playing() || (computer.focused && !items.moving))) return
+  if (journey.away) {
+    const view = journey.update(controls.playing() ? dt : 0)
+    renderer.render(view.scene, view.camera)
+    needsRender = false
+    return
+  }
   doorway.update(dt)
   if (computer.active) {
     const bounds = computer.update(controls.playing() ? dt : 0)
     desktop.update(computer.focused, bounds)
     if (!computer.active) document.body.classList.remove('at-pc')
   } else controls.update(dt)
+  journey.updateHome(controls.playing() ? dt : 0)
   if (controls.playing()) ceilingLight.update(dt)
   const prompt = controls.active() && computer.inView() ? 'E: Use computer'
     : controls.resting() ? 'Get up'
     : ceilingLight.reachable(camera) ? ''
-    : doorway.inView(camera) ? (doorway.open ? 'Close door' : 'Open door')
+    : doorway.inView(camera) ? ''
     : controls.canSit() ? 'Sit down'
     : controls.canLieDown() ? 'Lie down' : ''
   items.update(dt, { lightOn: ceilingLight.on, active: controls.active(), prompt })
