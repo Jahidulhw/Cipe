@@ -164,6 +164,13 @@ export const posters = [
   { design: 'rider', x: room.width / 2 - 2.15, y: 1.50, w: 0.35, h: 0.28 },
 ]
 
+export const computer = {
+  reach: 2, ease: 0.52, distance: 0.52, // metres, seconds, metres from the panel centre
+  frame: 0.95, // fraction of the viewport occupied by the glass
+  quiet: 0.15, // fraction of the chosen volume while walking around
+  loadTimeout: 15000,
+}
+
 // Carrying props: reach, the hotbar and the pose of an item in the player's hands.
 export const hands = {
   reach: 2, // metres from the eye to pick up or set down

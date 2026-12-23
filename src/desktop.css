@@ -1,0 +1,87 @@
+/* The overlay occupies the unobstructed rectangle inside the curved panel.
+   Keep it untransformed so a playing iframe can dock to the viewport. */
+#pc {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  visibility: hidden;
+  container-type: inline-size;
+  color: #f4f4f7;
+  font: 500 14px "Segoe UI", sans-serif;
+}
+#pc.open { visibility: visible; }
+#pc [hidden] { display: none; }
+#pc button {
+  justify-content: center;
+  width: auto;
+  padding: 0 .8em;
+  gap: .5em;
+  border-radius: .45em;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+}
+#pc button:hover, #pc button:focus-visible { background-color: #ffffff20; }
+#pc button:focus-visible { outline: 2px solid #9684ec; outline-offset: -2px; }
+.at-pc :is(#hotbar, #prompt, #toast, #look-hint, #reticle) { display: none !important; }
+.at-pc canvas { cursor: default; }
+.pc-area { position: absolute; inset: 0 0 6.8%; font-size: clamp(12px, 1.18cqw, 21px); }
+#pc .pc-shortcut {
+  position: absolute;
+  left: 1.1%;
+  width: 8.1%;
+  height: 16%;
+  padding: 0;
+}
+#pc .pc-shortcut:is(:hover,:focus-visible) { background: #937cf221; box-shadow: inset 0 0 0 1px #806dc576; }
+#pc .pc-leave, .pc-tasks {
+  position: absolute;
+  height: 6.8%;
+  bottom: 0;
+  font-size: clamp(11px, 1.18cqw, 22px);
+  align-items: center;
+}
+#pc .pc-leave { right: 13%; bottom: -2.2%; }
+.pc-leave kbd { font-size: .79em; height: 1.45em; margin: 0; }
+.pc-tasks { display: flex; left: 12%; bottom: -2.7%; gap: .35em; }
+#pc .pc-tasks button { height: 90%; font-weight: 600; }
+.pc-tasks button::before { content: ""; width: .52em; height: .52em; background: #b9a6ff; border-radius: 50%; }
+.pc-tasks .minimized::before { background: #858393; }
+.pc-window {
+  position: absolute;
+  --width: 63%;
+  --height: 94%;
+  top: calc((100% - var(--height)) * var(--y, .5));
+  left: calc((100% - var(--width)) * var(--x, .5));
+  width: var(--width);
+  height: var(--height);
+  border-radius: .8em;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #101012;
+  box-shadow: 0 .6em 2.2em #0006, 0 0 0 1px #ffffff38;
+}
+.pc-window.maximized { inset: 0; width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
+.pc-window header, .pc-tools { display: flex; align-items: stretch; }
+.pc-window header {
+  cursor: move;
+  touch-action: none;
+  flex: none;
+  height: 2.5em;
+  background: #25252c;
+  border-bottom: 1px solid #ffffff10;
+}
+.maximized header { cursor: default; }
+.pc-window header strong { margin: auto auto auto 1.2em; font-size: .94em; }
+#pc .pc-window header > button { border-radius: 0; width: 3.2em; position: relative; }
+#pc .pc-close:hover { background: #d33146; }
+.pc-min::before, .pc-close::before, .pc-close::after { content: ""; width: .9em; height: 1.5px; background: currentColor; }
+.pc-close::before, .pc-close::after { position: absolute; transform: rotate(45deg); }
+.pc-close::after { transform: rotate(-45deg); }
+.pc-max::before { content: ""; width: .75em; height: .7em; border: 1.4px solid; border-radius: 1px; }
+.maximized .pc-max::before { box-shadow: 2px -2px #25252c, 3px -3px currentColor; }
+.pc-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+@container (width < 880px) {
+  .pc-window { --width: 86%; }
+}

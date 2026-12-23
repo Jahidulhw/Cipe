@@ -142,7 +142,7 @@ export function walk(position, yaw, right, forward, distance, solids) {
 
 // surfaceAt(x, z) gives the top of whatever lies on the bed there, so the
 // eyes never end up inside the bedding or a pillow.
-export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h } = {}) {
+export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h, computer, onPause } = {}) {
   camera.position.set(-halfWidth + player.startInset, player.eyeHeight, door.z)
   camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
 
@@ -154,26 +154,37 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   const locked = () => document.pointerLockElement === canvas
   let playing = false
   let drag = null
-  const active = () => playing
+  const active = () => playing && !computer?.active
 
   function setPlaying(value) {
     playing = value
     keys.clear()
     drag = null
     document.body.classList.toggle('playing', playing)
-    document.body.classList.toggle('drag-look', playing && !locked())
+    document.body.classList.toggle('drag-look', playing && !locked() && !computer?.using)
     if (!playing) label.textContent = 'Click to resume'
+    onPause?.(!playing)
   }
 
-  function enter() {
-    if (playing) return
-    // Keep the room usable even when the browser denies mouse capture.
-    setPlaying(true)
+  function captureMouse() {
+    if (locked() || computer?.using) return
     try {
       canvas.requestPointerLock?.()?.catch(() => {})
     } catch {
       // Some browsers throw synchronously when embedded.
     }
+  }
+
+  function enter() {
+    if (!playing) setPlaying(true)
+    captureMouse()
+  }
+
+  function switchMouse() {
+    setPlaying(playing)
+    if (computer.using) {
+      if (locked()) document.exitPointerLock()
+    } else if (playing) captureMouse()
   }
 
   function pause() {
@@ -184,11 +195,21 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   canvas.addEventListener('click', enter)
   button.addEventListener('click', enter)
   document.addEventListener('pointerlockchange', () => {
-    if (locked() && !playing) document.exitPointerLock()
-    else setPlaying(locked())
+    if (locked() && (!playing || computer?.using)) document.exitPointerLock()
+    else if (!computer?.active || locked()) setPlaying(locked())
   })
   window.addEventListener('blur', () => {
+    // Clicking YouTube moves focus to a child browsing context. Keep Escape
+    // with the game once the click has reached the cross-origin player.
+    if (document.activeElement?.tagName === 'IFRAME' && document.hasFocus()) {
+      const frame = document.activeElement
+      setTimeout(() => frame.blur(), 0)
+      return
+    }
     if (playing) pause()
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && playing) pause()
   })
 
   // Lying down: where the eyes are, how the head is turned, and the
@@ -258,10 +279,10 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   }
 
   document.addEventListener('mousemove', event => {
-    if (playing && locked()) look(event.movementX || 0, event.movementY || 0)
+    if (active() && locked()) look(event.movementX || 0, event.movementY || 0)
   })
   canvas.addEventListener('pointerdown', event => {
-    if (!playing || locked() || event.button !== 0) return
+    if (!active() || locked() || event.button !== 0) return
     canvas.setPointerCapture(event.pointerId)
     drag = event
   })
@@ -273,7 +294,7 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   canvas.addEventListener('lostpointercapture', () => { drag = null })
 
   document.addEventListener('keydown', event => {
-    if (!active()) return
+    if (!active() || event.repeat) return
     if (event.code === 'Escape') return pause()
     if (event.code.startsWith('Arrow')) event.preventDefault()
     keys.add(event.code)
@@ -313,7 +334,7 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   }
 
   return {
-    update, active, lieDown, getUp, settleHead,
+    update, active, lieDown, getUp, settleHead, switchMouse, playing: () => playing,
     lying: () => Boolean(lying || move),
     // Whether E on the bed would lie down now.
     canLieDown: () => !lying && !move && bedInView(camera.position, camera.getWorldDirection(new Vector3())),

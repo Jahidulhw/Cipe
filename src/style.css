@@ -173,5 +173,6 @@ kbd:last-child {
   white-space: nowrap;
 }
 .playing #prompt.shown { top: calc(50% + 26px); }
+#prompt kbd:empty { display: none; }
 .playing #toast.shown { bottom: calc(3vh + 124px); padding-left: 12px; }
 .drag-look #look-hint { bottom: calc(3vh + 80px); }

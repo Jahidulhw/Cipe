@@ -4,7 +4,7 @@ import { black, block, cylinder, group, metal, noise, paint, printed, rubber, sh
 import { board } from './finishes.js'
 import { lacquer, rim } from './deskFinish.js'
 
-// An original misty alpine valley, repeated in the capture preview.
+// An original misty alpine valley in the capture preview.
 function valley(ctx, x, y, w, h, dusk) {
   const rand = noise(dusk ? 748 : 898)
   ctx.save()
@@ -72,7 +72,9 @@ function valley(ctx, x, y, w, h, dusk) {
 }
 
 function screen(mixer) {
-  const map = printed(mixer ? 1440 : 1728, 810, (ctx, w, h) => {
+  // A distinct material survives batching and identifies just the curved glass.
+  if (!mixer) return new MeshBasicMaterial({ name: 'PC screen', toneMapped: false })
+  const map = printed(1440, 810, (ctx, w, h) => {
     const rand = noise(391)
     const grey = '#aeafba', white = '#eceefa', pink = '#fc577a', blue = '#658dfc'
     const rect = (color,x,y,a,b) => {
@@ -90,95 +92,49 @@ function screen(mixer) {
       ctx.arc(x,y,r,0,Math.PI*2)
       ctx.fill()
     }
-    rect('#15161c',0,0,w,h)
-    if (!mixer) {
-      rect('#2a2a34',0,0,w,34)
-      rect('#1d1d26',0,34,w,43)
-      for (const [i, tab] of ['Live channels','Creator dashboard','Music queue','Stream settings'].entries()) {
-        rect(i ? '#2f2f39' : '#1d1d26',6+i*236,5,230,30)
-        dot(24+i*236,20,6,i%2 ? blue : pink)
-        text(tab,38+i*236,25)
-        text('×',209+i*236,25)
-      }
-      text('←      →      ↻',17,61)
-      rect('#343441',134,40,w-300,30)
-      text('  ▣    /    channels    /    following',145,61)
-      text('☰',26,120,grey,23)
-      text('On air',83,121,white,25)
-      rect('#32333b',576,91,636,44)
-      text('Search streams',598,119,grey,19)
-      dot(w-46,112,20,'#be8497')
-      const channels = ['Following','Browse','Library','Saved','Recently watched','Music','Games','Travel','Art and design','Just chatting','Science','Photography','Outdoors','Settings']
-      channels.forEach((name,i) => {
-        const y = 192 + i * 41
-        if (!i) rect('#353641',15,y-26,226,39)
-        dot(41,y-6,9,i < 5 ? '#c3c3cb' : ['#cc8762','#73a5ab','#8973bb'][i%3])
-        dot(41,y-6,5,'#21212b')
-        text(name,74,y,white,17)
-      })
-      text('Live now',287,197,white,31)
-      for (const [i,label] of ['All','Recommended','Recently live','Music','Adventure','Cooperative'].entries()) {
-        const x = 295 + i * 161
-        rect(i ? '#303039' : '#f0eff3',x,222,149,34)
-        text(label,x+14,245,i ? white : '#191923',16)
-      }
-      for (let i = 0; i < 2; i++) {
-        const x = 294 + i * 694
-        valley(ctx,x,281,665,365,i)
-        rect('#161621',x,640,665,7)
-        rect(pink,x,640,431-i*284,7)
-        rect('#d93857',x+12,294,60,27)
-        text('●  LIVE',x+19,313,white,14)
-        dot(x+26,686,24,i ? '#ab758c' : '#628189')
-        text(i ? 'Last light at the summit   •   Co-op' : 'Crossing the valley   /   Chapter 04',x+71,683,white,21)
-        text(i ? 'Aster   •   742 watching' : 'Northbound   •   2,531 watching',x+71,713,grey,17)
-        text('•••',x+618,683)
-      }
-    } else {
-      rect('#262a38',0,0,w,h)
-      rect('#161923',0,0,w,27)
-      text('Studio     File     Edit     View     Profile     Sources     Tools     Help',12,19,white)
-      for (const [x,width,title] of [[6,258,'Activity'],[272,835,'Program'],[1115,318,'Stream chat']]) {
-        rect('#191d28',x,37,width,449)
-        text(title,x+13,61,white,17)
-      }
-      valley(ctx,325,74,731,401,false)
-      for (let i=0;i<16;i++) {
-        const y=91+24*i
-        const color=['#84ddaf','#a891ea','#ecbe6e','#e88b9e'][i%4]
-        dot(30,y-4,7,color)
-        text(['Follow','Subscription','Message','New viewer'][i%4],49,y,color)
-        rect('#999ead',151,y-9,42+rand()*48,6)
-        text(['misty','rainy','skyline','bluejay'][i%4],1131,y,color)
-        rect('#b8c1d3',1200,y-9,43+rand()*169,7)
-      }
-      const panels = [['Scenes',165],['Sources',236],['Audio mixer',364],['Transitions',267],['Controls',366]]
-      let x=8
-      for (const [j,[title,width]] of panels.entries()) {
-        rect('#383f54',x,496,width,264)
-        rect('#222837',x,496,width,35)
-        text(title,x+12,519,white,17)
-        if (j === 2) {
-          for (let i=0;i<3;i++) {
-            const y=550+i*71
-            text(['Desktop','Microphone','Alerts'][i],x+12,y)
-            for(let k=0;k<48;k++) rect(k>43 ? '#dc5f73' : k>35 ? '#ead35e' : k>29-i*6 ? '#39865e' : '#60ef96',x+13+k*7,y+9,6,11)
-            rect('#222935',x+16,y+31,width-47,4)
-            rect('#bec3d8',x+273-i*34,y+26,10,14)
-          }
-        } else {
-          const rows = [['Live','Starting','Break','Ending'],['Display capture','Camera','Alerts','Chat','Sound'],
-            [],['Fade','Duration     300 ms'],['Stop streaming','Start recording','Preview','Settings','Exit']]
-          rows[j].forEach((name,i) => {
-            const y=541+i*42
-            rect(i === 0 ? blue : '#474e66',x+10,y,width-20,34)
-            text(name,x+23,y+22,white)
-          })
-        }
-        x += width+7
-      }
-      text('●    LIVE      01:42:08          60 fps         6,000 kb/s',1090,786,'#68eea4')
+    rect('#262a38',0,0,w,h)
+    rect('#161923',0,0,w,27)
+    text('Studio     File     Edit     View     Profile     Sources     Tools     Help',12,19,white)
+    for (const [x,width,title] of [[6,258,'Activity'],[272,835,'Program'],[1115,318,'Stream chat']]) {
+      rect('#191d28',x,37,width,449)
+      text(title,x+13,61,white,17)
     }
+    valley(ctx,325,74,731,401,false)
+    for (let i=0;i<16;i++) {
+      const y=91+24*i
+      const color=['#84ddaf','#a891ea','#ecbe6e','#e88b9e'][i%4]
+      dot(30,y-4,7,color)
+      text(['Follow','Subscription','Message','New viewer'][i%4],49,y,color)
+      rect('#999ead',151,y-9,42+rand()*48,6)
+      text(['misty','rainy','skyline','bluejay'][i%4],1131,y,color)
+      rect('#b8c1d3',1200,y-9,43+rand()*169,7)
+    }
+    const panels = [['Scenes',165],['Sources',236],['Audio mixer',364],['Transitions',267],['Controls',366]]
+    let x=8
+    for (const [j,[title,width]] of panels.entries()) {
+      rect('#383f54',x,496,width,264)
+      rect('#222837',x,496,width,35)
+      text(title,x+12,519,white,17)
+      if (j === 2) {
+        for (let i=0;i<3;i++) {
+          const y=550+i*71
+          text(['Desktop','Microphone','Alerts'][i],x+12,y)
+          for(let k=0;k<48;k++) rect(k>43 ? '#dc5f73' : k>35 ? '#ead35e' : k>29-i*6 ? '#39865e' : '#60ef96',x+13+k*7,y+9,6,11)
+          rect('#222935',x+16,y+31,width-47,4)
+          rect('#bec3d8',x+273-i*34,y+26,10,14)
+        }
+      } else {
+        const rows = [['Live','Starting','Break','Ending'],['Display capture','Camera','Alerts','Chat','Sound'],
+          [],['Fade','Duration     300 ms'],['Stop streaming','Start recording','Preview','Settings','Exit']]
+        rows[j].forEach((name,i) => {
+          const y=541+i*42
+          rect(i === 0 ? blue : '#474e66',x+10,y,width-20,34)
+          text(name,x+23,y+22,white)
+        })
+      }
+      x += width+7
+    }
+    text('●    LIVE      01:42:08          60 fps         6,000 kb/s',1090,786,'#68eea4')
     rect('#12141d',0,793,w,17)
     for (let i=0;i<15;i++) rect([blue,white,pink,grey][i%4],16+i*29,796,11,11)
   })

@@ -1,0 +1,84 @@
+.yt-home, .yt-watch {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  color-scheme: dark;
+}
+.yt-home form { display: flex; align-items: center; padding: .7em 1.2em .55em; }
+.yt-home strong { font-size: 1.4em; letter-spacing: -.045em; margin-right: auto; }
+.yt-home input {
+  box-sizing: border-box;
+  width: 54%;
+  padding: .5em 1.2em;
+  border-radius: 2em 0 0 2em;
+  border: 1px solid #414147;
+  background: #19191d;
+  font: inherit;
+  user-select: text;
+}
+.yt-home input:focus { outline: 1px solid #bba3ff; }
+#pc .yt-home form button {
+  background: #f03;
+  padding-inline: 1.4em;
+  align-self: stretch;
+  font-weight: 650;
+  border-radius: 0 2em 2em 0;
+}
+#pc .yt-home form button:hover { background: #d90029; }
+.yt-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .6em 1em;
+  padding: .35em 1.2em .7em;
+  max-width: 65cqw;
+  margin-inline: auto;
+  align-content: start;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+#pc .yt-grid button {
+  padding: 0;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: start;
+  text-align: left;
+  font-weight: 600;
+  font-size: .9em;
+  line-height: 1.3;
+}
+#pc .yt-grid button:hover { background: none; color: #dccfff; }
+.yt-grid img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: .7em;
+  object-fit: contain;
+  background: #232327;
+}
+.yt-grid button:hover img { outline: 2px solid #f4f4f7; }
+.yt-video {
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  min-height: 0;
+  flex: 1;
+  background: #080808;
+  text-align: center;
+}
+.yt-title { padding: .75em 1.1em; font-weight: 600; }
+.yt-video iframe { border: 0; }
+.yt-watch.expanded .yt-title { display: none; }
+.yt-video iframe.yt-docked {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  width: clamp(200px, 24vw, 356px);
+  height: 200px;
+  visibility: visible;
+  box-shadow: 0 4px 20px #0007;
+}
+@container (width < 880px) {
+  .yt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; }
+  .yt-home form { padding: .65em 1em; }
+  .yt-title { padding: .4em .75em; }
+}

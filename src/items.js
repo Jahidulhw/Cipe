@@ -872,6 +872,7 @@ export function createItemUi(root = document.body) {
       })
     },
     prompt(text) {
+      prompt.querySelector('kbd').textContent = text.startsWith('E:') ? '' : 'E'
       prompt.querySelector('span').textContent = text
       prompt.classList.toggle('shown', Boolean(text))
     },

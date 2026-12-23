@@ -102,7 +102,7 @@ function paperLighting(map, view) {
   return light
 }
 
-export async function applySurfaces(scene, renderer) {
+export async function applySurfaces(scene, renderer, desktop) {
   const maps = {}
   // Neutralize the blue dye in the source linen before tinting the fabric.
   const linenTint = new Color(windowCover.fabric).multiply(new Color(3.6, 2.92, 2.33))
@@ -128,8 +128,13 @@ export async function applySurfaces(scene, renderer) {
   const paperLight = paperLighting(maps[wall.name], views[wall.name])
   for (const poster of posters) hangPoster(wall, artwork, poster)
   furnish(scene, walnut, shelfLight, await loadBed(walnut, weave), deskLight, dresserLight)
+  let screen
   scene.updateMatrixWorld(true)
   scene.traverse(mesh => {
+    if (mesh.material?.name === 'PC screen') {
+      screen = mesh
+      mesh.material.map = desktop
+    }
     if (!mesh.isMesh || !mesh.material.isMeshStandardMaterial) return
     const mat = mesh.material
     mesh.receiveShadow = !mat.transparent
@@ -175,4 +180,5 @@ export async function applySurfaces(scene, renderer) {
   probe.update(renderer, scene)
   scene.environment = target.texture
   scene.environmentIntensity = lighting.reflection
+  return screen
 }

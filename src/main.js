@@ -8,6 +8,8 @@ import { createCeilingLight } from './lights.js'
 import { createHeightMap, createItems, obstacles } from './items.js'
 import { addPillow } from './pillow.js'
 import { addDecoy } from './models/decoy.js'
+import { createComputerView } from './computer.js'
+import { createDesktop } from './desktop.js'
 
 const canvas = document.querySelector('canvas')
 const renderer = new WebGLRenderer({ canvas, antialias: true })
@@ -34,7 +36,9 @@ function resize() {
 resize()
 window.addEventListener('resize', resize)
 createRoom(scene)
-await applySurfaces(scene, renderer)
+const desktop = await createDesktop(() => { needsRender = true }, leavePC)
+const screen = await applySurfaces(scene, renderer, desktop.texture)
+const computer = createComputerView(camera, screen)
 // The top of whatever lies on the bed at (x, z), pillows included, for lying down.
 const bedRay = new Raycaster()
 function surfaceAt(x, z) {
@@ -42,23 +46,37 @@ function surfaceAt(x, z) {
   const hit = bedRay.intersectObjects(scene.children, true).find(hit => hit.object.visible)
   return hit ? hit.point.y : furniture.bed.h
 }
-const controls = createPlayer(camera, canvas, { surfaceAt })
+const controls = createPlayer(camera, canvas, { surfaceAt, computer, onPause: desktop.pause })
 const ceilingLight = createCeilingLight(scene)
 const doorway = createDoorControl(scene, { solid: doorSolid, obstacle: obstacles.find(box => box.name === 'coats'), renderer })
 const items = createItems({ scene, camera, renderer, heightMap: createHeightMap(renderer, scene) })
 addPillow(items, scene)
 addDecoy(items)
+
+function leavePC() {
+  if (!computer.using) return
+  computer.leave()
+  desktop.update(false)
+  controls.switchMouse()
+}
+
 document.addEventListener('keydown', event => {
+  if (event.code === 'Escape' && !event.repeat && computer.using && controls.playing()) {
+    event.preventDefault()
+    return leavePC()
+  }
   if (event.repeat || !controls.active()) return
   const slot = /^Digit([1-9])$/.exec(event.code)?.[1] - 1
   if (slot < hands.slots) items.select(slot)
   if (event.code === 'KeyQ') items.drop()
-  // E picks up the item in view first, otherwise it works the light switch,
-  // gets up out of bed, or lies down on it.
+  // Pick up a loose item before interacting with the furniture behind it.
   if (event.code === 'KeyE' && items.interact()) return controls.settleHead()
   if (event.code !== 'KeyE') return
   if (controls.lying()) controls.getUp()
-  else if (ceilingLight.reachable(camera)) ceilingLight.set(!ceilingLight.on)
+  else if (computer.enter()) {
+    document.body.classList.add('at-pc')
+    controls.switchMouse()
+  } else if (ceilingLight.reachable(camera)) ceilingLight.set(!ceilingLight.on)
   else if (doorway.inView(camera)) doorway.toggle()
   else if (controls.canLieDown()) controls.lieDown()
 })
@@ -73,19 +91,26 @@ if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight
 renderer.setAnimationLoop(time => {
   const dt = Math.min((time - previousTime) / 1000, player.maxStepSeconds)
   previousTime = time
-  if (!controls.active() && !needsRender) return
-  controls.update(dt)
-  if (controls.active()) ceilingLight.update(dt)
+  // At the PC the view is fixed. The browser composites the windows and
+  // video, so only redraw the room for a resize, clock tick or falling item.
+  if (!needsRender && (!controls.playing() || (computer.focused && !items.moving))) return
+  if (computer.active) {
+    const bounds = computer.update(controls.playing() ? dt : 0)
+    desktop.update(computer.focused, bounds)
+    if (!computer.active) document.body.classList.remove('at-pc')
+  } else controls.update(dt)
+  if (controls.playing()) ceilingLight.update(dt)
   doorway.update(dt)
-  const bedPrompt = controls.lying() ? 'Get up'
+  const prompt = controls.lying() ? 'Get up'
+    : controls.active() && computer.inView() ? 'E: Use computer'
     : ceilingLight.reachable(camera) ? ''
     : doorway.inView(camera) ? (doorway.open ? 'Close door' : 'Open door')
     : controls.canLieDown() ? 'Lie down' : ''
-  items.update(dt, { lightOn: ceilingLight.on, active: controls.active(), prompt: bedPrompt })
+  items.update(dt, { lightOn: ceilingLight.on, active: controls.active(), prompt })
   // A thrown item that comes down by the head lifts it on top.
   if (landing && !items.moving) controls.settleHead()
   landing = items.moving
   renderer.render(scene, camera)
-  items.render()
+  if (!computer.active) items.render()
   needsRender = false
 })
