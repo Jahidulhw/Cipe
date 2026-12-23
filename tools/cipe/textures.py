@@ -60,25 +60,25 @@ def locks():
     N = 2048
     atlas = Image.new('RGBA',(N,N),(21,18,18,0))
     draw = ImageDraw.Draw(atlas)
-    for j,count in enumerate([425,340,295,255,198,139,91,42]):
+    for j,count in enumerate([310,245,198,148,108,76,48,22]):
         for i in range(count):
             off = rand.uniform(-1,1)
             start = rand.uniform(-.08,.06)
-            end = rand.uniform(.78,.996)-abs(off)**2*rand.uniform(.03,.26)
+            end = rand.uniform(.65,.999)-abs(off)**2*rand.uniform(.02,.17)
             phase, slope = rand.random()*6, rand.uniform(-.11,.11)
-            glow = rand.choice([0,1,2,5,8,11]) + rand.gauss(0,2)
-            l = round(18+glow+4*cos(off*18))
+            glow = rand.choice([0,1,2,5,11,17,23]) + rand.gauss(0,3)
+            l = round(14+glow+4*cos(off*18))
             path=[]
             for k in range(51):
                 t=k/50
                 h=start+(end-start)*t
-                x=off*(.73+.17*sin(t*pi)-.28*t**4)+.06*sin(phase+7*t)+slope*(t-.45)
+                x=off*(.72+.14*sin(t*pi)-.07*t**4)+.09*sin(phase+7*t)+slope*(t-.45)
                 path.append((j*256+128+121*x,N*h))
-            draw.line(path, (l+2,l,l+1,rand.randrange(170,256)),width=rand.choice([1,2,2,3]))
+            draw.line(path, (l+2,l,l+1,rand.randrange(160,256)),width=rand.choice([1,1,2,2,3]))
     atlas.save(WORK/'hair.png')
     pixels=np.asarray(atlas).astype('float32')
-    dx=np.gradient(pixels[:,:,0]*.3+pixels[:,:,3]*.022,axis=1)
-    write('strand.png', np.stack((128+dx*5,128+dx*0,254-dx**2*.1),axis=2))
+    dx=np.gradient(pixels[:,:,0]*.5+pixels[:,:,3]*.027,axis=1)
+    write('strand.png', np.stack((128+dx*9,128+dx*0,254-dx**2*.36),axis=2))
 
 def textile():
     n = 512
