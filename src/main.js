@@ -10,6 +10,8 @@ import { addPillow } from './pillow.js'
 import { addDecoy } from './models/decoy.js'
 import { createComputerView } from './computer.js'
 import { createDesktop } from './desktop.js'
+import { loadCipe } from './cipe.js'
+import { createViews } from './views.js'
 
 const canvas = document.querySelector('canvas')
 const renderer = new WebGLRenderer({ canvas, antialias: true })
@@ -37,7 +39,7 @@ resize()
 window.addEventListener('resize', resize)
 createRoom(scene)
 const desktop = await createDesktop(() => { needsRender = true }, leavePC)
-const screen = await applySurfaces(scene, renderer, desktop.texture)
+const [screen, cipe] = await Promise.all([applySurfaces(scene, renderer, desktop.texture), loadCipe()])
 const computer = createComputerView(camera, screen)
 // Sitting in the chair faces the middle of the curved monitor.
 const screenMiddle = new Box3().setFromObject(screen, true).getCenter(new Vector3()).toArray()
@@ -48,12 +50,14 @@ function surfaceAt(x, z) {
   const hit = bedRay.intersectObjects(scene.children, true).find(hit => hit.object.visible)
   return hit ? hit.point.y : furniture.bed.h
 }
-const controls = createPlayer(camera, canvas, { surfaceAt, computer, onPause: desktop.pause })
+const views = createViews(camera, obstacles)
 const ceilingLight = createCeilingLight(scene)
 const doorway = createDoorControl(scene, { solid: doorSolid, obstacle: obstacles.find(box => box.name === 'coats'), renderer })
 const items = createItems({ scene, camera, renderer, heightMap: createHeightMap(renderer, scene) })
 addPillow(items, scene)
 addDecoy(items)
+scene.add(cipe.model)
+const controls = createPlayer(camera, canvas, { surfaceAt, computer, onPause: desktop.pause })
 
 function leavePC() {
   if (!computer.using) return
@@ -68,6 +72,7 @@ document.addEventListener('keydown', event => {
     return leavePC()
   }
   if (event.repeat || !controls.active()) return
+  if (event.code === 'KeyV') return views.toggle()
   const slot = /^Digit([1-9])$/.exec(event.code)?.[1] - 1
   if (slot < hands.slots) items.select(slot)
   if (event.code === 'KeyQ') items.drop()
@@ -90,7 +95,7 @@ document.addEventListener('wheel', event => {
 let previousTime = performance.now()
 let landing = false
 // Lets automated checks place the camera without pointer lock.
-if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, render: () => { needsRender = true } }
+if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, render: () => { needsRender = true } }
 
 renderer.setAnimationLoop(time => {
   const dt = Math.min((time - previousTime) / 1000, player.maxStepSeconds)
@@ -115,7 +120,9 @@ renderer.setAnimationLoop(time => {
   // A thrown item that comes down by the head lifts it on top.
   if (landing && !items.moving) controls.settleHead()
   landing = items.moving
-  renderer.render(scene, camera)
+  cipe.update(camera, controls, computer.active)
+  const view = views.cameraFor(controls, computer.active)
+  renderer.render(scene, view)
   if (!computer.active) items.render()
   needsRender = false
 })

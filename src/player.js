@@ -384,6 +384,8 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     // In bed or the chair, or on the way in or out.
     resting: () => Boolean(lying || move),
     seated: () => lying?.kind === 'chair',
+    get changingPose() { return Boolean(move) },
+    get bedPose() { return lying?.kind === 'bed' ? lying : null },
     // Whether E on the bed would lie down now.
     canLieDown: () => !lying && !move && bedInView(camera.position, camera.getWorldDirection(new Vector3())),
     canSit: () => !lying && !move && chairInView(camera.position, camera.getWorldDirection(new Vector3())),

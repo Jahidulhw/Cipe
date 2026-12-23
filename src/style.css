@@ -89,7 +89,7 @@ kbd:last-child {
 .playing #controls { display: none; }
 .playing #reticle { display: block; }
 
-@media (max-width: 590px) {
+@media (max-width: 950px) {
   #controls {
     flex-wrap: wrap;
     width: 290px;

@@ -65,7 +65,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     for (const item of items) item.object.traverse(mesh => own.add(mesh))
     solids = []
     scene.traverse(mesh => {
-      if (!mesh.isMesh || own.has(mesh) || !mesh.visible) return
+      if (!mesh.isMesh || own.has(mesh) || !mesh.visible || !ray.layers.test(mesh.layers)) return
       if (mesh.material.transparent || mesh.material.isMeshBasicMaterial) return
       solids.push(mesh)
     })

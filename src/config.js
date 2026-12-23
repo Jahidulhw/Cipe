@@ -106,6 +106,16 @@ export const player = {
   maxStepSeconds: 0.05,
 }
 
+// The model faces local +Z. The view and collision centre remain at the player's eyes.
+export const avatar = {
+  eyeHeight: 1.65, eyeForward: 0.135, hipHeight: 0.939, ankleHeight: 0.073,
+  headPitch: 0.66, headTurn: 1.25,
+  camera: {
+    back: 1.28, shoulder: 0.46, lift: 0.24, focus: 1.45,
+    margin: 0.095, minDistance: 0.38, bedHeight: 2.1,
+  },
+}
+
 // World centres, with width and depth in the model's local axes.
 // The desktop depth clears the curtain. Its contents use real metres.
 // A scale shrinks a whole piece, contents included.
@@ -128,6 +138,7 @@ export const furniture = {
   },
   desk: {
     x: wallX - 0.35, z: 0.15, w: 1.5, d: 0.7, h: 0.75, yaw: -Math.PI / 2, depthScale: 0.82,
+    monitorHeight: 0.68,
     // Local X runs left to right when seated. Positive Z points towards the chair.
     tray: { x: 0.012, w: 0.858, d: 0.312, drop: 0.113, extension: 0.214 },
     shelf: { x: -0.024, z: -0.103, w: 0.986, d: 0.201, height: 0.555 },
