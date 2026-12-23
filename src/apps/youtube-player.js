@@ -1,26 +1,5 @@
 import { computer } from '../config.js'
 
-const validId = /^[\w-]{11}$/
-export function videoId(input) {
-  const text = input.trim()
-  if (validId.test(text)) return text
-  let url
-  try {
-    url = new URL(/^https?:\/\//i.test(text) ? text : 'https://' + text)
-  } catch {
-    return null
-  }
-  const host = url.hostname.replace(/^www\./, '')
-  const [, route, pathId] = url.pathname.split('/')
-  let id
-  if (host === 'youtu.be') id = route
-  else if (/^(?:(?:m|music|gaming)\.)?youtube(?:-nocookie)?\.com$/.test(host)) {
-    if (route === 'watch') id = url.searchParams.get('v')
-    else if (['embed', 'live', 'shorts', 'v'].includes(route)) id = pathId
-  }
-  return validId.test(id ?? '') ? id : null
-}
-
 let loading
 export function youtubeAPI() {
   if (window.YT?.Player) return Promise.resolve(window.YT)

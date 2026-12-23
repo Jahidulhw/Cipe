@@ -1,31 +1,27 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { playback, videoId } from '../src/apps/youtube-player.js'
-import { videos } from '../src/apps/youtube-videos.js'
+import { readFile } from 'node:fs/promises'
+import { playback } from '../src/apps/youtube-player.js'
+import { channel, tabs, videos } from '../src/apps/youtube-videos.js'
 import { computer } from '../src/config.js'
 
-test('the editable home grid has unique YouTube IDs and titles', () => {
+const validId = /^[\w-]{11}$/
+
+test('the app holds every video on Cipe\'s channel, each once, with a valid ID and a title', () => {
+  assert.equal(channel.handle, '@cipewastaken')
+  assert.equal(tabs.videos.length + tabs.live.length + tabs.shorts.length, 1019, 'the channel lists 1,019 videos')
+  assert.equal(videos.length, 1019)
   assert.equal(new Set(videos.map(video => video.id)).size, videos.length)
   for (const { id, title } of videos) {
-    assert.equal(videoId(id), id)
-    assert.ok(title.trim())
+    assert.ok(validId.test(id), id)
+    assert.ok(title.trim(), id)
   }
 })
 
-test('pasted YouTube links yield only a video ID, never a supplied player URL', () => {
-  const id = '1bC_D-fGh90'
-  for (const link of [
-    'https://www.youtube.com/watch?list=123&v=' + id + '&t=43s',
-    'https://m.youtube.com/watch?v=' + id, 'music.youtube.com/watch?v=' + id,
-    ' https://youtu.be/' + id + '?si=abc ', 'www.youtube.com/shorts/' + id,
-    'https://youtube.com/live/' + id + '#t=1m', 'https://www.youtube-nocookie.com/embed/' + id,
-    'https://youtube.com/embed/' + id, id,
-  ]) assert.equal(videoId(link), id, link)
-  for (const link of [
-    '', 'not a link', 'youtube.com/playlist?list=' + id, 'youtu.be/tooshort',
-    'https://youtube.com.attacker.example/watch?v=' + id, 'https://notyoutube.com/watch?v=' + id,
-    'https://youtube.com/watch?v=' + id + '7', 'https://youtu.be/abcd%22efghi',
-  ]) assert.equal(videoId(link), null, link)
+test('only his channel plays: no link box, and titles go in as text, never markup', async () => {
+  const source = await readFile(new URL('../src/apps/youtube.app.js', import.meta.url), 'utf8')
+  assert.ok(!/paste|videoId\(/i.test(source), 'no way to play another video')
+  assert.ok(!/innerHTML\s*=\s*[^\s`]/.test(source), 'no markup built from data')
 })
 
 function player(state, volume = 80) {

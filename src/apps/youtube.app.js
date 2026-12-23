@@ -1,6 +1,6 @@
 import { computer } from '../config.js'
-import { videos } from './youtube-videos.js'
-import { playback, videoId, youtubeAPI } from './youtube-player.js'
+import { channel, tabs, videos } from './youtube-videos.js'
+import { playback, youtubeAPI } from './youtube-player.js'
 import './youtube.css'
 
 const icon = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80">
@@ -8,18 +8,33 @@ const icon = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.
   <path d="M33 28 54 40 33 52Z" fill="white"/></svg>`)
 
 function mount(root, tools) {
+  // Only Cipe's channel: his page, his tabs, and only his videos play.
   root.innerHTML = `
     <div class="yt-home">
-      <form>
-        <strong>Home</strong>
-        <input aria-label="YouTube link" placeholder="Paste a YouTube link" autocomplete="off" spellcheck="false" required>
-        <button>Play</button>
-      </form>
+      <div class="yt-channel">
+        <img class="yt-avatar" alt="">
+        <div>
+          <h1></h1>
+          <p class="yt-stats"></p>
+          <p class="yt-blurb"></p>
+        </div>
+      </div>
+      <nav class="yt-tabs">
+        <button data-tab="videos">Videos</button>
+        <button data-tab="live">Live</button>
+        <button data-tab="shorts">Shorts</button>
+        <button data-tab="about">About</button>
+        <input type="search" aria-label="Search Cipe's channel" placeholder="Search" autocomplete="off" spellcheck="false">
+      </nav>
       <div class="yt-grid"></div>
+      <div class="yt-about" hidden></div>
     </div>
     <div class="yt-watch" hidden>
       <div class="yt-video"></div>
-      <span class="yt-title"></span>
+      <div class="yt-caption">
+        <span class="yt-title"></span>
+        <span class="yt-byline"></span>
+      </div>
     </div>`
   tools.innerHTML = `<button class="yt-back">← Back</button><button class="yt-full">Fullscreen</button>`
   tools.hidden = true
@@ -27,7 +42,10 @@ function mount(root, tools) {
   const watch = root.querySelector('.yt-watch')
   const video = watch.querySelector('.yt-video')
   const title = watch.querySelector('.yt-title')
-  const input = home.querySelector('input')
+  const byline = watch.querySelector('.yt-byline')
+  const grid = home.querySelector('.yt-grid')
+  const about = home.querySelector('.yt-about')
+  const search = home.querySelector('input')
   const full = tools.querySelector('.yt-full')
   let session, current
 
@@ -73,7 +91,9 @@ function mount(root, tools) {
     home.hidden = true
     watch.hidden = tools.hidden = full.hidden = false
     expand(false)
-    title.textContent = videos.find(item => item.id === id)?.title ?? 'YouTube'
+    const item = videos.find(video => video.id === id)
+    title.textContent = item.title
+    byline.textContent = [channel.name, item.views, item.published].filter(Boolean).join(' • ')
     video.textContent = 'Loading video…'
     request.timer = setTimeout(unavailable, computer.loadTimeout)
     try {
@@ -103,26 +123,65 @@ function mount(root, tools) {
     }
   }
 
-  for (const { id, title } of videos) {
-    const tile = document.createElement('button')
+  // The channel header, all as text so nothing in a title can become markup.
+  const avatar = home.querySelector('.yt-avatar')
+  avatar.src = channel.avatar
+  avatar.onerror = () => { avatar.onerror = null; avatar.src = icon }
+  home.querySelector('h1').textContent = channel.name
+  home.querySelector('.yt-stats').textContent = [channel.handle, channel.subscribers, channel.videoCount].join(' • ')
+  home.querySelector('.yt-blurb').textContent = channel.description.split('\n')[0]
+
+  const line = (tag, text, className) => {
+    const element = document.createElement(tag)
+    element.textContent = text
+    if (className) element.className = className
+    return element
+  }
+  about.append(
+    line('h2', 'Description'), line('p', channel.description, 'yt-description'),
+    line('h2', 'Links'), ...channel.links.map(link => line('p', link.title + ': ' + link.url)),
+    line('h2', 'More info'),
+    ...[channel.handle, channel.subscribers, channel.videoCount, channel.views, channel.joined, channel.country]
+      .map(text => line('p', text)),
+  )
+
+  function tile([id, name, views, published, length], short) {
+    const button = document.createElement('button')
+    if (short) button.classList.add('yt-short')
+    const thumb = line('span', '', 'yt-thumb')
     const image = new Image()
     image.alt = ''
+    image.loading = 'lazy'
     image.src = 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'
     image.onerror = () => { image.onerror = null; image.src = icon }
-    tile.append(image, title)
-    tile.onclick = () => play(id)
-    home.querySelector('.yt-grid').append(tile)
+    thumb.append(image)
+    if (length) thumb.append(line('span', short ? 'Short' : length, 'yt-length'))
+    button.append(thumb, line('span', name, 'yt-name'), line('span', [views, published].filter(Boolean).join(' • '), 'yt-meta'))
+    button.onclick = () => play(id)
+    return button
   }
-  input.oninput = () => input.setCustomValidity('')
-  home.querySelector('form').onsubmit = event => {
-    event.preventDefault()
-    const id = videoId(input.value)
-    if (id) play(id)
-    else {
-      input.setCustomValidity('Paste a valid YouTube video link.')
-      input.reportValidity()
-    }
+
+  let tab = 'videos'
+  function show(next = tab) {
+    tab = next
+    for (const button of home.querySelectorAll('[data-tab]')) button.classList.toggle('active', button.dataset.tab === tab)
+    const query = search.value.trim().toLowerCase()
+    about.hidden = tab !== 'about' || Boolean(query)
+    grid.hidden = !about.hidden
+    if (grid.hidden) return
+    // A search looks through every upload, stream and Short.
+    const list = query
+      ? Object.entries(tabs).flatMap(([name, rows]) => rows.filter(row => row[1].toLowerCase().includes(query)).map(row => [row, name]))
+      : tabs[tab].map(row => [row, tab])
+    grid.replaceChildren(...list.map(([row, name]) => tile(row, name === 'shorts')))
+    if (!list.length) grid.append(line('p', 'No results on this channel', 'yt-empty'))
+    grid.scrollTop = 0
   }
+  for (const button of home.querySelectorAll('[data-tab]')) {
+    button.onclick = () => { search.value = ''; show(button.dataset.tab) }
+  }
+  search.oninput = () => show()
+  show()
   return { update, destroy }
 }
 

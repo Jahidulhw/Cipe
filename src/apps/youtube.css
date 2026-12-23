@@ -5,27 +5,46 @@
   min-height: 0;
   color-scheme: dark;
 }
-.yt-home form { display: flex; align-items: center; padding: .7em 1.2em .55em; }
-.yt-home strong { font-size: 1.4em; letter-spacing: -.045em; margin-right: auto; }
-.yt-home input {
-  box-sizing: border-box;
-  width: 54%;
-  padding: .5em 1.2em;
-  border-radius: 2em 0 0 2em;
+.yt-channel, .yt-tabs { flex-shrink: 0; }
+.yt-channel { display: flex; align-items: center; gap: 1.2em; padding: 1em 1.6em .6em; }
+.yt-avatar { width: 5.5em; height: 5.5em; border-radius: 50%; object-fit: cover; background: #232327; }
+.yt-channel h1 { margin: 0; font-size: 1.9em; letter-spacing: -.03em; }
+.yt-stats, .yt-blurb { margin: .25em 0 0; color: #aaaab2; font-size: .9em; }
+.yt-tabs { display: flex; align-items: center; gap: .3em; padding: 0 1.4em; border-bottom: 1px solid #33333a; }
+#pc .yt-tabs button { background: none; border-radius: 0; padding: .65em .9em; font-weight: 600; color: #aaaab2; border-bottom: 2px solid transparent; }
+#pc .yt-tabs button:hover { color: #f4f4f7; background: none; }
+#pc .yt-tabs button.active { color: #f4f4f7; border-bottom-color: #f4f4f7; }
+.yt-tabs input {
+  margin-left: auto;
+  width: 30%;
+  padding: .4em 1em;
+  border-radius: 2em;
   border: 1px solid #414147;
   background: #19191d;
   font: inherit;
   user-select: text;
 }
-.yt-home input:focus { outline: 1px solid #bba3ff; }
-#pc .yt-home form button {
-  background: #f03;
-  padding-inline: 1.4em;
-  align-self: stretch;
-  font-weight: 650;
-  border-radius: 0 2em 2em 0;
+.yt-tabs input:focus { outline: 1px solid #bba3ff; }
+.yt-about { padding: .6em 1.6em 1em; overflow-y: auto; }
+.yt-about h2 { font-size: 1.05em; margin: .9em 0 .3em; }
+.yt-about p { margin: .2em 0; color: #cfcfd6; }
+.yt-description { white-space: pre-line; }
+.yt-empty { grid-column: 1 / -1; color: #aaaab2; }
+.yt-thumb { position: relative; display: block; }
+.yt-length {
+  position: absolute;
+  right: .4em;
+  bottom: .4em;
+  padding: .05em .35em;
+  border-radius: .3em;
+  background: #000c;
+  font-size: .8em;
 }
-#pc .yt-home form button:hover { background: #d90029; }
+.yt-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: .35em; }
+.yt-meta { color: #aaaab2; font-weight: 400; font-size: .9em; }
+.yt-caption { display: flex; flex-direction: column; padding: .6em 1.1em; }
+.yt-caption .yt-title { padding: 0; }
+.yt-byline { color: #aaaab2; font-size: .9em; }
 .yt-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -66,8 +85,9 @@
   text-align: center;
 }
 .yt-title { padding: .75em 1.1em; font-weight: 600; }
+.yt-grid { flex: 1; min-height: 0; width: 100%; box-sizing: border-box; }
 .yt-video iframe { border: 0; }
-.yt-watch.expanded .yt-title { display: none; }
+.yt-watch.expanded .yt-caption { display: none; }
 .yt-video iframe.yt-docked {
   position: fixed;
   top: 16px;
@@ -79,6 +99,6 @@
 }
 @container (width < 880px) {
   .yt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; }
-  .yt-home form { padding: .65em 1em; }
-  .yt-title { padding: .4em .75em; }
+  .yt-channel { padding: .6em 1em .4em; }
+  .yt-caption { padding: .4em .75em; }
 }
