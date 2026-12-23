@@ -1,3 +1,12 @@
+# Standing character
+
+Cipe uses [MakeHuman Community](https://www.makehumancommunity.org/) assets released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+* MPFB data supplies the hm08 base, clothing helper, morph targets and the full Default skeleton and weights.
+* The MakeHuman system assets supply the young_caucasian_male and young_caucasian_male2 skin maps, high-poly eyes and brown eye map.
+
+The source packs stay in the local build cache. The reference photos guide proportions and appearance only.
+
 # Room materials
 
 The following surface maps are included locally under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
