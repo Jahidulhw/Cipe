@@ -5,5 +5,3 @@ dist/
 reference/
 __pycache__/
 
-# Local-only artwork, never committed
-public/materials/printed-cotton.webp
