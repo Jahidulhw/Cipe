@@ -177,5 +177,11 @@ def hair(rig):
                   (x+s*(42+15*q),-165,163+15*q+h),
                   (x+s*(53+11*q),-151,rand(131,156))],
                  rand(6,11),rng.choice([4,6,7]),.72)
+        # Close the roots at the crown without covering the part itself.
+        for i in range(8):
+            y=-116+12*i
+            lock([(s*2,y,249+12*i/8),(s*15,y+6,261+13*i/8),
+                  (s*40,y+9,256+11*i/8),(s*75,y,228),
+                  (s*88,y-4,186),(s*91,y,144)],29,rng.choice([0,1]))
     hair.finish(rig)
     loose.finish(rig)

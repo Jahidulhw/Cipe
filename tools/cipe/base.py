@@ -100,7 +100,7 @@ def base():
         lower=weights[i].get('oris01',0)
         upper=weights[i].get('oris05',0)
         amount=np.exp(-(x[i]/.017)**2-((z[i]-1.581)/.016)**2)
-        points[i,2]+=amount*(.00125*upper-.005*lower)
+        points[i,2]+=amount*(.00135*upper-.0042*lower)
         points[i,1]+=amount*.0012*lower
     return points, tex, faces, groups, rig, weights
 

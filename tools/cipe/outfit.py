@@ -58,13 +58,14 @@ def cardigan(rig):
     # Cross sections from thigh to neck. The front opening narrows towards the neck.
     sections=[(.735,.231,.169,-.031,.445),(.91,.227,.17,-.03,.53),(1.09,.221,.166,-.032,.538),
               (1.292,.217,.159,-.031,.49),(1.38,.239,.15,-.02,.418),
-              (1.42,.235,.132,-.014,.41),(1.462,.183,.115,-.01,.46),
-              (1.496,.125,.095,-.012,.64),(1.525,.084,.079,-.013,.96)]
+              (1.42,.235,.132,-.014,.41),(1.462,.189,.114,-.01,.46),
+              (1.496,.127,.095,-.012,.64),(1.525,.082,.076,-.013,.86)]
     def pattern(u,v):
         z=.735+.79*v
         w,d,c,gap=profile(sections,z)
         a=mix(gap,tau-gap,u)+.019*sin(7*v+.7)*(1-v)
-        z-=max(cos(a),0)*(.033*(1-v)**4+.02*v**7)
+        z-=max(cos(a),0)*(.033*(1-v)**4+.028*v**7)
+        z-=.014*abs(sin(a))**3*bell((v-.92)/.073)
         z+=(.008*sin(4*a)+.004*sin(7*a+1))*(1-v)**4
         slope=.6*sin(a*2)+.48*sin(a*5+.3)
         fold=(.007*cos(12*a+2*v+slope)+.004*sin(18*a-3*v)+.004*sin(7*a+3*v))*(1-.7*v)
@@ -74,6 +75,7 @@ def cardigan(rig):
         for h in [.63,.72,.86]:
             k=(v-h+.08*cos(a*2+.18))/.033
             fold+=.009*(bell(k)-.9*bell(k+1.2))*abs(sin(a))**3
+        fold*=1-.8*smooth((v-.91)/.09)
         p=ring(a,w+fold,d+fold,z,c)
         return p,(u*4.4,v*3.6),torso(p)
     coat.grid(60,47,pattern)
@@ -81,18 +83,28 @@ def cardigan(rig):
         def lapel(u,v):
             t=u if s==1 else 1-u
             roll=smooth((v-.394)/.48)
-            width=.018+.046*roll
+            turn=smooth((v-.856)/.144)
+            width=.018+.046*roll+.023*turn
             p,_,g=pattern((0 if s==1 else 1)+s*t*width/1.06,v)
-            p.y-=(.004+.017*roll+.017*sin(pi*t)*roll+.003*sin(pi*t))
-            p.x-=s*(.004+.018*roll)*(1-t)
-            p.z+=.008*t*roll
+            p.y-=(.004+.017*roll+.017*sin(pi*t)*roll+.003*sin(pi*t))*(1-.86*turn)
+            p.x-=s*(.004+.018*roll)*(1-t)*(1-turn)
+            p.x+=s*.012*turn*sin(pi*t)
+            p.z+=.008*t*roll+.006*turn*sin(pi*t)
             return p,(t*.45,v*4),g
-        collar.grid(8,38,lapel)
+        collar.grid(9,47,lapel)
         for t in [0,1]:
             seam.tube([lapel(t,i/44)[0] for i in range(45)],.0023,5,torso)
         seam.tube([pattern((.075 if s==1 else .925)+s*.052*i/20,.203+.105*i/20)[0]
                    for i in range(21)],.006,7,torso)
-    for v in [0,.028,1]:
+    def neckline(u,v):
+        # Fold the top edge over and ease it into the inside of the collar.
+        p,_,g=pattern(u,1)
+        a=.86+(tau-1.72)*u
+        fold=.007*sin(v*pi)
+        p+=ring(a,fold,fold,.002-.018*v+.005*sin(pi*v))
+        return p,(u*2,v*.22),g
+    collar.grid(60,5,neckline)
+    for v in [0,.028]:
         seam.tube([pattern(i/68,v)[0] for i in range(69)],.003,5,torso)
     coat.finish(rig)
     collar.finish(rig)
@@ -110,16 +122,17 @@ def cardigan(rig):
         def sleeve(u,v):
             a=u*tau
             z=.887+.558*v
-            cx,cy,w,d=profile([(.887,.279,-.091,.043,.049),(.947,.28,-.079,.05,.052),
-              (.975,.282,-.068,.062,.068),(1.084,.28,-.034,.07,.075),
-              (1.165,.274,-.003,.072,.08),(1.26,.254,-.009,.071,.084),
-              (1.35,.224,-.015,.081,.091),(1.397,.207,-.015,.079,.086),
-              (1.428,.194,-.009,.061,.069),(1.445,.168,-.008,.018,.027)],z)
+            cx,cy,w,d=profile([(.887,.276,-.084,.042,.048),(.947,.278,-.077,.047,.052),
+              (.975,.279,-.065,.06,.064),(1.084,.28,-.034,.064,.072),
+              (1.165,.269,-.003,.07,.08),(1.26,.248,-.009,.069,.079),
+              (1.35,.229,-.015,.075,.083),(1.397,.206,-.015,.073,.082),
+              (1.428,.185,-.009,.052,.06),(1.445,.156,-.008,.018,.027)],z)
+            cy+=s*.009*(1-v)**2
             d1=.003*cos(6*a+v*7+s)+.003*sin(4*a-4*v)
             for j,(h,tilt) in enumerate([(.153,.017),(.225,-.023),(.31,.052),(.415,.056),
                                          (.47,-.064),(.565,.07),(.68,.08),(.812,.064)]):
                 k=(v-h+tilt*sin(a+j*.89+s*.6)+.015*sin(2*a+j))/.029
-                d1+=.009*(bell(k)-.8*bell(k+.99))*(.54+.46*cos(a*2+j))
+                d1+=.008*(bell(k)-.8*bell(k+.99))*(.54+.46*cos(a*2+j))
             d1*=smooth((v-.093)/.057)*smooth((1-v)/.092)
             z+=.006*cos(a+.35)*(1-v)**5
             p=ring(a,w+d1,d+d1,z,cy)
