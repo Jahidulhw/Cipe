@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { Box3, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { Box3, Group, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { furniture, player, throwing } from '../src/config.js'
 import { createItems } from '../src/items.js'
 import { addDecoy } from '../src/models/decoy.js'
@@ -48,7 +48,7 @@ test('one cabinet has one floor footprint, a fitted arch and a separate live mir
   }
 })
 
-function setupItems() {
+function setupItems(grip) {
   const scene = new Scene()
   createRoom(scene)
   const { cabinet } = addStorage(scene, { ...woodFinishes(null), dresserLight })
@@ -56,7 +56,7 @@ function setupItems() {
   scene.updateMatrixWorld(true)
   const camera = new PerspectiveCamera(player.fov, 16 / 9, 0.02, 15)
   const ui = { hotbar(icons) { this.icons = icons }, prompt(text) { this.text = text } }
-  const items = createItems({ scene, camera, renderer: { shadowMap: {} }, ui, icon: item => item.id })
+  const items = createItems({ scene, camera, grip, renderer: { shadowMap: {} }, ui, icon: item => item.id })
   const can = addDecoy(items)
   return { camera, items, can, ui }
 }
@@ -94,6 +94,35 @@ test('the decoy sits on the wood, can be carried, stowed and thrown, and resets 
   items.reset()
   assert.ok(items.slots().every(slot => slot === null))
   assert.ok(bounds().equals(home))
+})
+
+test('the same slot drives a real-size mirrored prop and a separate first-person overlay', () => {
+  const grip = new Group()
+  grip.scale.setScalar(0.95)
+  grip.position.set(0.81, 1.19, -0.75)
+  const { camera, items, can } = setupItems(grip)
+  camera.position.set(0.82, player.eyeHeight, -0.51)
+  camera.lookAt(can.object.position)
+  near(items.aimDistance(), can.object.position.distanceTo(camera.position))
+  assert.ok(items.interact())
+  const [carried] = grip.children
+  assert.notEqual(carried, can.object)
+  near(carried.getWorldScale(new Vector3()).x, 1)
+  carried.traverse(node => {
+    assert.ok(node.layers.isEnabled(mirror.bodyLayer))
+    assert.ok(!camera.layers.test(node.layers))
+  })
+  items.cycle(1)
+  assert.equal(grip.children.length, 0)
+  items.select(0)
+  assert.equal(grip.children[0], carried)
+  assert.ok(items.drop())
+  assert.equal(grip.children.length, 0)
+  near(can.fall.from.position.distanceTo(grip.position), 0)
+  items.reset()
+  assert.ok(items.interact())
+  items.reset()
+  assert.equal(grip.children.length, 0)
 })
 
 test('throws bounce in front of the mirror and escape the gap at the back of the top', () => {

@@ -102,17 +102,19 @@ export const player = {
   crouchSpeed: 0.95,
   sensitivity: 0.002,
   keyboardLookSpeed: 1.9, // radians per second
-  radius: 0.21,
+  radius: 0.295,
   maxStepSeconds: 0.05,
 }
 
-// The model faces local +Z. The view and collision centre remain at the player's eyes.
+// The model faces local +Z. Dimensions on the unscaled standing rig.
 export const avatar = {
-  eyeHeight: 1.65, eyeForward: 0.135, hipHeight: 0.939, ankleHeight: 0.073,
+  eyeHeight: 1.65, eyeForward: 0.135,
   headPitch: 0.66, headTurn: 1.25,
+  turnSpeed: 10, armEase: 12, breathe: 3.7, blink: 4.1,
+  stride: 0.43, crouchStride: 0.29, stepHeight: 0.06, crouchBack: 0.15,
   camera: {
-    back: 1.28, shoulder: 0.46, lift: 0.24, focus: 1.45,
-    margin: 0.095, minDistance: 0.38, bedHeight: 2.1,
+    back: 1.35, shoulder: 0.62, lift: 0.3, focus: 1.25,
+    margin: 0.075, minLift: 0.43, bedHeight: 2.1, ease: 18, corner: 0.32,
   },
 }
 

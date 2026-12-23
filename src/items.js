@@ -1,8 +1,8 @@
 import {
   Box3, Color, DirectionalLight, DoubleSide, Euler, FloatType, Group, HemisphereLight, OrthographicCamera,
-  Matrix4, PerspectiveCamera, Quaternion, Raycaster, Scene, ShaderMaterial, SRGBColorSpace, Vector3, WebGLRenderTarget,
+  MathUtils, Matrix4, PerspectiveCamera, Quaternion, Raycaster, Scene, ShaderMaterial, SRGBColorSpace, Vector3, WebGLRenderTarget,
 } from 'three'
-import { door, furniture, hands, lighting, room, throwing, windowCover } from './config.js'
+import { avatar, door, furniture, hands, lighting, room, throwing, windowCover } from './config.js'
 import { footprint as plan } from './player.js'
 
 const up = new Vector3(0, 1, 0)
@@ -37,7 +37,7 @@ export const obstacles = [
 // pick it up into the hotbar, choose a slot with 1 to 5 or the wheel to hold
 // it, and press Q to throw it. It only ever comes to rest on the floor or the
 // bed. Each item has a home spot it returns to on reset.
-export function createItems({ scene, camera, renderer, ui = createItemUi(), icon, heightMap }) {
+export function createItems({ scene, camera, renderer, ui = createItemUi(), icon, heightMap, grip }) {
   const items = []
   const slots = Array(hands.slots).fill(null)
   let selected = -1
@@ -158,6 +158,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     refresh()
   }
   function showHeld() {
+    grip?.clear()
     for (const item of slots) {
       if (!item) continue
       if (item === held()) {
@@ -166,6 +167,19 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
         place(item)
         item.object.quaternion.copy(item.hold.turn).multiply(item.rest)
         item.object.scale.setScalar(item.hold.size)
+        if (grip) {
+          // Share geometry and materials with the first-person overlay. Only
+          // the world transform and visibility layers differ between passes.
+          if (!item.carried) {
+            item.carried = item.object.clone()
+            item.carried.name = 'held-' + item.id
+            item.carried.traverse(node => node.layers.set(furniture.dresser.mirror.bodyLayer))
+            item.carried.position.setScalar(0)
+            item.carried.quaternion.copy(item.rest)
+            item.carried.scale.setScalar(item.scale / grip.getWorldScale(new Vector3()).x)
+          }
+          grip.add(item.carried)
+        }
       } else {
         item.state = 'stowed'
         item.object.removeFromParent()
@@ -199,6 +213,23 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
 
   const eye = new Vector3()
   const look = new Vector3()
+  const delta = new Vector3()
+  // Converge the shoulder camera and eye ray near a loose prop. Blend by
+  // angle, so passing over a narrow edge never snaps the camera in or out.
+  function aimDistance() {
+    camera.getWorldPosition(eye)
+    camera.getWorldDirection(look)
+    let focus = avatar.camera.focus
+    for (const item of items) {
+      if (item.state !== 'placed') continue
+      delta.subVectors(item.object.position, eye)
+      const distance = delta.length()
+      if (distance < 0.2 || distance > hands.reach) continue
+      const alignment = MathUtils.smoothstep(delta.dot(look) / distance, 0.86, 0.99)
+      focus = MathUtils.lerp(focus, distance, alignment)
+    }
+    return focus
+  }
   // The item under the reticle, if it is within reach and not behind anything.
   function aim() {
     camera.getWorldPosition(eye)
@@ -226,11 +257,13 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     follow()
     camera.getWorldPosition(eye)
     camera.getWorldDirection(look)
+    const source = item.carried ?? item.object
     const from = {
-      position: item.object.getWorldPosition(new Vector3()),
-      quaternion: item.object.getWorldQuaternion(new Quaternion()),
-      scale: item.hold.size,
+      position: source.getWorldPosition(new Vector3()),
+      quaternion: source.getWorldQuaternion(new Quaternion()),
+      scale: source.getWorldScale(new Vector3()).x,
     }
+    grip?.clear()
     // Start from the hand, or short of a wall the hand pokes into.
     const reach = from.position.clone().sub(eye)
     const blocked = cast(eye, reach.clone().normalize(), reach.length(), surfaces())
@@ -727,6 +760,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     add,
     select,
     cycle,
+    aimDistance,
     interact,
     drop,
     // Phase 3: Cipe catches the player for holding an item while he looks.
@@ -743,6 +777,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     get moving() { return items.some(item => item.fall) },
     // Every item back to its home spot and empty hands, for a restarted round.
     reset() {
+      grip?.clear()
       slots.fill(null)
       selected = -1
       for (const item of items) goHome(item)

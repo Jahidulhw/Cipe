@@ -51,6 +51,15 @@ export const floorSolids = [
 ]
 export const furnishings = [...floorSolids, shelves]
 
+// The extended keyboard tray sits below the camera but above the knees.
+const { desk } = furniture
+const tray = {
+  x: desk.x - (desk.d * desk.depthScale + desk.tray.extension) / 2,
+  z: desk.z + desk.tray.x, w: desk.tray.extension, d: desk.tray.w,
+}
+const standing = [...furnishings, tray]
+const crouching = [...floorSolids, tray]
+
 // In plan view each fixture is a box attached to its wall. The player's
 // radius rounds the exposed corners so diagonal movement slides past them.
 const obstacles = [
@@ -61,8 +70,8 @@ const obstacles = [
   },
 ]
 
-export function constrain(position, solids = []) {
-  const edge = room.baseDepth + player.radius
+export function constrain(position, solids = [], radius = player.radius) {
+  const edge = room.baseDepth + radius
   position.x = MathUtils.clamp(position.x, -halfWidth + edge, halfWidth - edge)
   position.z = MathUtils.clamp(position.z, -halfDepth + edge, halfDepth - edge)
 
@@ -70,9 +79,9 @@ export function constrain(position, solids = []) {
     const dx = halfWidth - box.depth - position.x * box.side
     const dz = Math.max(0, Math.abs(position.z - box.z) - box.width / 2)
     const distance = Math.hypot(dx, dz)
-    if (distance >= player.radius) continue
+    if (distance >= radius) continue
 
-    const push = (player.radius - distance) / distance
+    const push = (radius - distance) / distance
     position.x -= box.side * dx * push
     position.z += Math.sign(position.z - box.z) * dz * push
   }
@@ -84,17 +93,17 @@ export function constrain(position, solids = []) {
     const dx = lx - MathUtils.clamp(lx, -w / 2, w / 2)
     const dz = lz - MathUtils.clamp(lz, -d / 2, d / 2)
     const length = Math.hypot(dx, dz)
-    if (length >= player.radius) continue
+    if (length >= radius) continue
     let px = 0, pz = 0
     if (!length) {
       // Recover a spawn inside a solid by finding its nearest face.
       const gapX = w / 2 - Math.abs(lx)
       const gapZ = d / 2 - Math.abs(lz)
-      if (gapX < gapZ) px = (Math.sign(lx) || 1) * (gapX + player.radius)
-      else pz = (Math.sign(lz) || 1) * (gapZ + player.radius)
+      if (gapX < gapZ) px = (Math.sign(lx) || 1) * (gapX + radius)
+      else pz = (Math.sign(lz) || 1) * (gapZ + radius)
     } else {
-      px = dx * (player.radius / length - 1)
-      pz = dz * (player.radius / length - 1)
+      px = dx * (radius / length - 1)
+      pz = dz * (radius / length - 1)
     }
     position.x += px * c - pz * s
     position.z += px * s + pz * c
@@ -246,11 +255,13 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   // kind is 'bed' or 'chair'.
   let lying = null
   let move = null
+  let restWeight = 0
 
-  function ease(toPosition, toQuaternion, done) {
+  function ease(toPosition, toQuaternion, done, toWeight = 1) {
     move = {
       fromPosition: camera.position.clone(), fromQuaternion: camera.quaternion.clone(),
-      toPosition, toQuaternion, time: 0, done,
+      toPosition, toQuaternion, time: 0, done, fromWeight: restWeight,
+      toWeight,
     }
   }
 
@@ -305,7 +316,7 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     ease(stand.position.clone(), quaternion, () => {
       lying = null
       camera.rotation.set(stand.pitch, stand.yaw, 0, 'YXZ')
-    })
+    }, 0)
     return true
   }
 
@@ -352,7 +363,15 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     if (move) {
       move.time = Math.min(1, move.time + dt / sleep.ease)
       const k = MathUtils.smootherstep(move.time, 0, 1)
+      restWeight = MathUtils.lerp(move.fromWeight, move.toWeight, k)
       camera.position.lerpVectors(move.fromPosition, move.toPosition, k)
+      if (lying.kind === 'chair') {
+        // Step around the backrest on the approach and reverse the same arc getting up.
+        const from = lying.stand.position
+        const side = Math.sign(from.z - chair.z) || 1
+        const around = Math.max(0, 0.61 - Math.abs(from.z - chair.z) * 0.5)
+        camera.position.z += side * around * Math.sin(Math.PI * restWeight)
+      }
       camera.quaternion.slerpQuaternions(move.fromQuaternion, move.toQuaternion, k)
       if (move.time === 1) { const { done } = move; move = null; done?.() }
       return
@@ -370,13 +389,16 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     const height = low ? player.crouchHeight : player.eyeHeight
     camera.position.y = MathUtils.damp(camera.position.y, height, player.crouchEase, dt)
 
+    const solids = camera.position.y < furniture.shelves.bottom ? crouching : standing
     walk(
       camera.position, camera.rotation.y,
       keys.has('KeyD') - keys.has('KeyA'),
       keys.has('KeyW') - keys.has('KeyS'),
       (low ? player.crouchSpeed : player.speed) * dt,
-      camera.position.y < furniture.shelves.bottom ? floorSolids : furnishings,
+      solids,
     )
+    // A swinging door can move into a stationary player.
+    constrain(camera.position, solids)
   }
 
   return {
@@ -385,6 +407,8 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     resting: () => Boolean(lying || move),
     seated: () => lying?.kind === 'chair',
     get changingPose() { return Boolean(move) },
+    get restWeight() { return restWeight },
+    get standPose() { return lying?.stand },
     get bedPose() { return lying?.kind === 'bed' ? lying : null },
     // Whether E on the bed would lie down now.
     canLieDown: () => !lying && !move && bedInView(camera.position, camera.getWorldDirection(new Vector3())),

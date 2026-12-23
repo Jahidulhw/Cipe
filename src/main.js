@@ -53,7 +53,7 @@ function surfaceAt(x, z) {
 const views = createViews(camera, obstacles)
 const ceilingLight = createCeilingLight(scene)
 const doorway = createDoorControl(scene, { solid: doorSolid, obstacle: obstacles.find(box => box.name === 'coats'), renderer })
-const items = createItems({ scene, camera, renderer, heightMap: createHeightMap(renderer, scene) })
+const items = createItems({ scene, camera, renderer, grip: cipe.grip, heightMap: createHeightMap(renderer, scene) })
 addPillow(items, scene)
 addDecoy(items)
 scene.add(cipe.model)
@@ -78,7 +78,7 @@ document.addEventListener('keydown', event => {
   if (event.code === 'KeyQ') items.drop()
   // Pick up a loose item before interacting with the furniture behind it.
   if (event.code === 'KeyE' && items.interact()) return controls.settleHead()
-  if (event.code !== 'KeyE') return
+  if (event.code !== 'KeyE' || controls.changingPose) return
   // Seated, the monitor in view is used. Anywhere else E gets up.
   if (computer.enter()) {
     document.body.classList.add('at-pc')
@@ -95,7 +95,7 @@ document.addEventListener('wheel', event => {
 let previousTime = performance.now()
 let landing = false
 // Lets automated checks place the camera without pointer lock.
-if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, render: () => { needsRender = true } }
+if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, render: () => { needsRender = true } }
 
 renderer.setAnimationLoop(time => {
   const dt = Math.min((time - previousTime) / 1000, player.maxStepSeconds)
@@ -103,13 +103,13 @@ renderer.setAnimationLoop(time => {
   // At the PC the view is fixed. The browser composites the windows and
   // video, so only redraw the room for a resize, clock tick or falling item.
   if (!needsRender && (!controls.playing() || (computer.focused && !items.moving))) return
+  doorway.update(dt)
   if (computer.active) {
     const bounds = computer.update(controls.playing() ? dt : 0)
     desktop.update(computer.focused, bounds)
     if (!computer.active) document.body.classList.remove('at-pc')
   } else controls.update(dt)
   if (controls.playing()) ceilingLight.update(dt)
-  doorway.update(dt)
   const prompt = controls.active() && computer.inView() ? 'E: Use computer'
     : controls.resting() ? 'Get up'
     : ceilingLight.reachable(camera) ? ''
@@ -120,9 +120,10 @@ renderer.setAnimationLoop(time => {
   // A thrown item that comes down by the head lifts it on top.
   if (landing && !items.moving) controls.settleHead()
   landing = items.moving
-  cipe.update(camera, controls, computer.active)
-  const view = views.cameraFor(controls, computer.active)
+  // Zooming the lens onto the PC leaves the body where it was.
+  if (!computer.active) cipe.update(camera, controls, dt, items.holding)
+  const view = views.cameraFor(controls, computer.active, dt, views.thirdPerson ? items.aimDistance() : undefined)
   renderer.render(scene, view)
-  if (!computer.active) items.render()
+  if (!computer.active && view === camera) items.render()
   needsRender = false
 })

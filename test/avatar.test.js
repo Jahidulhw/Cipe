@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+import { Box3, PerspectiveCamera, Vector3 } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { createCipe } from '../src/cipe.js'
+import { furniture, player } from '../src/config.js'
+import { headSpot, seatedPose } from '../src/player.js'
+
+// Exercise the shipped skin and joint hierarchy without decoding textures in Node.
+const file = await readFile(new URL('../public/models/cipe.glb', import.meta.url))
+const loader = new GLTFLoader().register(() => ({
+  name: 'skipImages', loadTexture: async () => null,
+}))
+const { scene } = await loader.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '')
+
+function setup() {
+  const { model, update, grip } = createCipe(clone(scene))
+  const eye = new PerspectiveCamera()
+  eye.position.set(-1.46, player.eyeHeight, 0.71)
+  eye.rotation.set(0, -Math.PI / 2, 0, 'YXZ')
+  const controls = { restWeight: 0, seated: () => false }
+  const bone = name => model.getObjectByName(name)
+  const at = name => bone(name).getWorldPosition(new Vector3())
+  function tick(count = 1, item = null) {
+    for (let i = 0; i < count; i++) update(eye, controls, 1 / 60, item)
+    model.updateMatrixWorld(true)
+  }
+  tick()
+  return { model, eye, controls, grip, tick, bone, at }
+}
+
+test('Cipe breathes, blinks and raises the correct hands without accumulating joint rotations', () => {
+  const { model, eye, grip, tick, bone, at } = setup()
+  model.traverse(node => {
+    if (!node.isMesh) return
+    assert.ok(!eye.layers.test(node.layers))
+    assert.ok(node.layers.isEnabled(furniture.dresser.mirror.bodyLayer))
+  })
+  const chest = bone('spine02').quaternion.clone()
+  const lid = bone('orbicularis03L').quaternion.clone()
+  tick(50)
+  assert.ok(chest.angleTo(bone('spine02').quaternion) > 0.01)
+  assert.ok(lid.angleTo(bone('orbicularis03L').quaternion) > 0.4)
+  tick(20)
+  assert.ok(lid.angleTo(bone('orbicularis03L').quaternion) < 1e-5)
+  const wrist = at('wristR')
+  tick(1, 'decoy')
+  assert.ok(wrist.distanceTo(at('wristR')) < 0.13)
+  tick(50, 'decoy')
+  assert.ok(at('wristR').y > at('wristL').y + 0.25)
+  assert.ok(grip.getWorldPosition(new Vector3()).distanceTo(at('wristR')) < 0.1)
+  tick(50, 'pillow')
+  const centre = at('wristR').lerp(at('wristL'), 0.5)
+  assert.ok(grip.getWorldPosition(new Vector3()).distanceTo(centre) < 0.17)
+  tick(80)
+  assert.ok(at('wristR').distanceTo(wrist) < 0.015)
+})
+
+for (const crouch of [false, true]) {
+  test((crouch ? 'crouch walk' : 'walk') + ' keeps a supporting foot planted and stops at rest', () => {
+    const { eye, at, tick, model, bone } = setup()
+    const speed = crouch ? player.crouchSpeed : player.speed
+    if (crouch) eye.position.y = player.crouchHeight
+    tick()
+    const feet = () => [at('footL'), at('footR')]
+    let prev = feet()
+    const floor = prev[0].y
+    let lifted = 0
+    for (let i = 0; i < 51; i++) {
+      eye.position.x += speed / 60
+      tick()
+      const next = feet()
+      assert.ok(next.some((p, j) => Math.abs(p.y - floor) < 1e-5 && p.distanceTo(prev[j]) < 1e-5))
+      assert.ok(Math.min(...next.map(p => p.y)) > floor - 1e-5)
+      if (next.some(p => p.y > floor + 0.02)) lifted++
+      assert.ok(model.position.y > (crouch ? -0.66 : -0.065))
+      prev = next
+    }
+    assert.ok(lifted > 30)
+    tick(45)
+    const sole = new Box3().setFromObject(bone('Socks'), true).min.y
+    assert.ok(sole >= 0 && sole < 0.004)
+    const stopped = feet()
+    tick(20)
+    feet().forEach((p, i) => assert.ok(p.distanceTo(stopped[i]) < 1e-5))
+  })
+}
+
+test('body follows travel even when strafing, then sits continuously with both feet down', () => {
+  const { eye, controls, tick, model, at } = setup()
+  eye.rotation.y = 0
+  for (let i = 0; i < 30; i++) {
+    eye.position.x += player.speed / 60
+    tick()
+  }
+  assert.ok(model.getWorldDirection(new Vector3()).x > 0.99)
+  const chair = seatedPose(0.528)
+  controls.standPose = { position: eye.position.clone() }
+  controls.seated = () => true
+  for (let i = 1; i <= 30; i++) {
+    controls.restWeight = i / 30
+    eye.position.lerpVectors(controls.standPose.position, chair.eye, controls.restWeight)
+    tick()
+    assert.ok(model.visible)
+  }
+  assert.ok(at('lowerleg01R').x > at('upperleg01R').x + 0.36)
+  assert.ok(at('footR').y < 0.07 && at('footL').y < 0.07)
+  assert.ok(at('wristR').x < furniture.desk.x - furniture.desk.d * furniture.desk.depthScale / 2)
+})
+
+test('the skin clears the footboard while turning with and without a can', () => {
+  const { eye, tick, bone } = setup()
+  const edge = furniture.bed.x + furniture.bed.w / 2
+  const point = new Vector3()
+  for (const height of [player.eyeHeight, player.crouchHeight]) {
+    eye.position.set(edge + player.radius, height, -0.42)
+    for (const item of [null, 'decoy']) {
+      for (let i = 0; i < 12; i++) {
+        eye.rotation.y = i * Math.PI / 6
+        tick(36, item)
+        for (const name of ['Socks', 'Trousers', 'Sleeves', 'Hands', 'Open_cardigan']) {
+          const mesh = bone(name)
+          let closest = Infinity
+          for (let j = 0; j < mesh.geometry.attributes.position.count; j++) {
+            mesh.getVertexPosition(j, point).applyMatrix4(mesh.matrixWorld)
+            if (point.y <= furniture.bed.footHigh) closest = Math.min(closest, point.x)
+          }
+          assert.ok(closest >= edge, [name, item, height, i, closest].join(' '))
+        }
+      }
+    }
+  }
+})
+
+test('lying down lifts both ankles above the floor and keeps the socks inside the bed', () => {
+  const { eye, tick, controls, at, bone } = setup()
+  const { x, z } = headSpot()
+  controls.bedPose = { eye: new Vector3(x, 1.05, z), turn: 0, chin: 0 }
+  controls.standPose = { position: eye.position.clone(), pitch: eye.rotation.x }
+  for (let i = 0; i <= 30; i++) {
+    controls.restWeight = i / 30
+    eye.position.lerpVectors(controls.standPose.position, controls.bedPose.eye, controls.restWeight)
+    tick()
+    assert.ok(Math.min(at('footL').y, at('footR').y) > 0.06)
+  }
+  const socks = new Box3().setFromObject(bone('Socks'), true)
+  assert.ok(socks.max.x < furniture.bed.x + furniture.bed.w / 2 - 0.05)
+  assert.ok(socks.min.y > furniture.bed.h)
+})
