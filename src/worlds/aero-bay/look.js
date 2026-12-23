@@ -6,9 +6,7 @@ import { foliage } from './foliage.js'
 import { architecture } from './city.js'
 import { atmosphere } from './air.js'
 
-export const lowGraphics = new URLSearchParams(globalThis.location?.search).get('graphics') === 'low'
-
-export async function buildBay(scene, layout, renderer, pause) {
+export async function buildLook(scene, layout, renderer, pause, lowGraphics) {
   const env = await environment(scene, lowGraphics)
   const {uniforms} = env
   const paint = finishes(uniforms)

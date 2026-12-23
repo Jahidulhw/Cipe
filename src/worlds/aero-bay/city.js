@@ -3,7 +3,7 @@ import {
   SphereGeometry, TorusGeometry, Vector3,
 } from 'three'
 import { bay } from '../../config.js'
-import { createRandom } from '../random.js'
+import { createRandom } from '../../world/random.js'
 import { elevation } from './terrain.js'
 import { batch, shader } from './render.js'
 

@@ -3,7 +3,7 @@ import {
   PlaneGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector3,
 } from 'three'
 import { bay } from '../../config.js'
-import { createRandom } from '../random.js'
+import { createRandom } from '../../world/random.js'
 import { batch, shader } from './render.js'
 
 const pi = Math.PI, white = 0xf9ffff

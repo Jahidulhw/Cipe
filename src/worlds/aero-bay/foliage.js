@@ -3,7 +3,7 @@ import {
   IcosahedronGeometry, Quaternion, SphereGeometry, Vector3,
 } from 'three'
 import { bay } from '../../config.js'
-import { createRandom } from '../random.js'
+import { createRandom } from '../../world/random.js'
 import { coast, elevation, surface } from './terrain.js'
 import { batch, shader } from './render.js'
 

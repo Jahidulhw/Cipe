@@ -3,7 +3,7 @@ import {
   InstancedBufferGeometry, LinearFilter, Mesh, PlaneGeometry, RGBAFormat,
 } from 'three'
 import { bay } from '../../config.js'
-import { createRandom } from '../random.js'
+import { createRandom } from '../../world/random.js'
 import { coast, elevation, ramp, surface } from './terrain.js'
 import { shader } from './render.js'
 

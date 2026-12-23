@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bay, player, world } from '../src/config.js'
 import { createLayout } from '../src/world/layout.js'
-import { coast, edge, elevation, groundRay, limit, path, speedAt } from '../src/world/bay/terrain.js'
+import { coast, edge, elevation, groundRay, limit, path, speedAt } from '../src/worlds/aero-bay/terrain.js'
 import { rayBoxes, segmentClear } from '../src/world/space.js'
 import { rayMonsters, stepCan } from '../src/world/combat.js'
 

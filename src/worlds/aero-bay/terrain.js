@@ -1,5 +1,5 @@
 import { bay } from '../../config.js'
-import { createRandom } from '../random.js'
+import { createRandom } from '../../world/random.js'
 
 const { abs, min, max, sin, cos, hypot, exp } = Math
 const mix = (a, b, t) => a + (b - a) * t
