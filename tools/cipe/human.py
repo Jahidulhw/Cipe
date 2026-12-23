@@ -56,7 +56,7 @@ def standing(xyz,bones):
                 # Ease the splayed base fingers into a relaxed arc.
                 t=smooth((-q[2]-.088)/.116)
                 thumb=smooth((-s*q[0]-.021)/.04)*smooth((q[2]+.145)/.05)
-                q[0]-=s*(.035+.004*s)*t
+                q[0]-=s*(.026+.003*s)*t
                 q[0]+=s*.014*thumb
                 q[1]-=(q[1]+.027)*(.38*t+.08*smooth((-q[2]-.055)/.06))
                 q[2]+=.021*t*t-.021*thumb
@@ -89,11 +89,17 @@ def skin(rig,orig,points,uv,faces,weights):
     for face in faces:
         centre=sum(orig[i] for i,t in face)/len(face)
         x,y,z=centre
-        if not ((z>1.375 and abs(x)<.141) or (abs(x)>.443 and y<-.174)):continue
+        # End the hidden torso under the neckline. With the shoulder slope
+        # of the cardigan the original trapezius would pierce the knit.
+        if not ((z>1.375 and (z>1.53 or abs(x)<.084)) or (abs(x)>.443 and y<-.174)):continue
         part=head if z>1.375 else hands
         ids=[]
         for i,t in face:
-            if i not in lookup:lookup[i]=part.vertex(points[i],weights[i])
+            if i not in lookup:
+                pos=points[i].copy()
+                if part is head:
+                    pos[0]*=1-.25*bell((pos[2]-1.5)/.024)*smooth((abs(pos[0])-.048)/.034)
+                lookup[i]=part.vertex(pos,weights[i])
             ids.append(lookup[i])
         part.face(ids,[uv[t] for i,t in face])
     hand_mesh=hands.finish(rig)

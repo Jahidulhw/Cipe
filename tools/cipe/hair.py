@@ -22,6 +22,7 @@ def hair(rig):
     links=mat.node_tree.links
     bs=nodes.get('Principled BSDF')
     bs.inputs['IOR'].default_value=1.35
+    bs.inputs['Specular IOR Level'].default_value=.36
     cutoff=nodes.new('ShaderNodeMath')
     cutoff.operation='GREATER_THAN'
     cutoff.inputs[1].default_value=.32
@@ -43,7 +44,7 @@ def hair(rig):
             n=b.cross(d).normalized()
             angle=.16*sin(6*t+phase)+twist*t
             tangent=b*cos(angle)+n*sin(angle)
-            p+=b*(2*sin(8*t+phase)+1.2*t*sin(14*t+phase))
+            p+=b*(2*sin(8*t+phase)+1.6*t*sin(14*t+phase))
             return p,tangent,n
         k=18 if col<5 else 14
         frames=[frame(j/k) for j in range(k+1)]
@@ -86,7 +87,7 @@ def hair(rig):
                   (x*97,-37+y*107,161+h),
                   (x*94+sweep*.4,-27+y*93+h*.28,112+.26*end),
                   (x*86+sweep,-21+y*77+h*.5,61+.48*end),
-                  (x*108+sweep+bend,-18+y*92+rand(-13,18),end)],
+                  (x*103+sweep+bend,-18+y*90+rand(-13,18),end)],
                  rand(23,37),rng.randint(layer,min(7,layer+2)))
     for s in (-1,1):
         # Crown and sides. The root line runs front to back and wanders off
@@ -163,7 +164,7 @@ def hair(rig):
             y=46-92*q
             lock([(x,y,166),(x*1.05,y+7,123),
                   (x*1.04,y+rand(1,15),70),(x*1.01,y+6,29),
-                  (x*1.2,y+rand(7,20),rand(-29,6))],
+                  (x*1.13,y+rand(7,20),rand(-29,6))],
                  rand(19,26),rng.randint(1,4))
         # Isolated curls, with an asymmetric sweep over the edge of the brow.
         for i in range(13):

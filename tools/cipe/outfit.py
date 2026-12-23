@@ -65,7 +65,7 @@ def cardigan(rig):
         w,d,c,gap=profile(sections,z)
         a=mix(gap,tau-gap,u)+.019*sin(7*v+.7)*(1-v)
         z-=max(cos(a),0)*(.033*(1-v)**4+.028*v**7)
-        z-=.014*abs(sin(a))**3*bell((v-.92)/.073)
+        z-=.010*abs(sin(a))**3*bell((v-.92)/.073)
         z+=(.008*sin(4*a)+.004*sin(7*a+1))*(1-v)**4
         slope=.6*sin(a*2)+.48*sin(a*5+.3)
         fold=(.007*cos(12*a+2*v+slope)+.004*sin(18*a-3*v)+.004*sin(7*a+3*v))*(1-.7*v)
@@ -189,6 +189,10 @@ def trousers(rig,points,weights):
                 f+=.009*(bell(t)-.64*bell(t+1.15))*(.59+.41*cos(2*a+i+.3*s))
             p=ring(a,w+f,d+f,z+.009*cos(a)*(1-v)**5,cy)
             p.x+=s*cx
+            # Taper the covered waist away from the back of the tee.
+            waist=smooth((z-.858)/.059)
+            p.x*=1-.08*waist
+            p.y-=.033*waist*smooth((p.y+.015)/.055)
             return p,(u*2.4,v*4.2),leg(p)
         legs.grid(26,51,point,True)
         for v in [0,.017]:

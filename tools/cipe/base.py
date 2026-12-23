@@ -103,4 +103,3 @@ def base():
         points[i,2]+=amount*(.00135*upper-.0042*lower)
         points[i,1]+=amount*.0012*lower
     return points, tex, faces, groups, rig, weights
-
