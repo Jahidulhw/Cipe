@@ -36,15 +36,23 @@ def complexion():
     def spot(u, v, w, h):
         return np.exp(-((a-u)/w)**2 - ((xx-v)/h)**2)
     face = skinmap[780:1340,1440:2048]
-    face -= (spot(72,281,49,28)+spot(70,255,44,16))[:,:,None]*[29,29,23]
+    face -= (spot(72,281,49,28)+spot(70,255,44,16))[:,:,None]*[10,13,10]
     face -= spot(99,326,45,32)[:,:,None]*[2,9,6]
-    face -= spot(0,430,40,22)[:,:,None]*[13,1,1]
-    shadow = spot(24,395,25,10)+spot(40,407,14,12)+spot(5,510,49,20)+.45*spot(0,466,14,9)
-    face -= shadow[:,:,None]*[32,27,21]
-    rough[780:1340,1440:2048] -= 30*spot(0,330,42,48)+20*spot(0,424,50,24)+14*spot(0,204,85,44)
+    face += spot(0,422,44,24)[:,:,None]*[4,0,5]
+    shadow = spot(24,384,28,13)+spot(46,403,13,15)+spot(5,514,58,25)+.45*spot(0,466,14,9)
+    face -= shadow[:,:,None]*[34,25,18]
+    rough[780:1340,1440:2048] -= 34*spot(0,330,42,48)+24*spot(0,424,50,24)+20*spot(0,204,85,44)
+    # Irregular dimples at texel scale. V increases up the image in Blender.
+    pores = np.minimum(noise(n,n)+.28*noise(n,780),-.35)
+    pores[780:1340,1440:] *= 1+.45*spot(45,326,100,44)
+    dy, dx = np.gradient(pores)
+    write('pores.png', np.stack((128-8*dx,128+8*dy,255-.3*(dx*dx+dy*dy)),axis=2))
     # Black knit, jeans and socks entirely replace the covered portion.
     write('skin.jpg', skinmap, quality=96, subsampling=0)
     write('rough.png', rough)
+    eye = np.array(Image.open(WORK/'system/eyes/materials/brown_eye.png').convert('RGB'),dtype='float32')
+    eye *= [.88,.855,.87]
+    write('brown.png', eye)
 
 def locks():
     # Each column is a different lock, ranging from dense underlayers to wisps.

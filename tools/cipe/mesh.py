@@ -4,6 +4,13 @@ import bpy
 from mathutils import Vector
 from base import WORK
 
+def subdivide(obj):
+    sub=obj.modifiers.new('Surface smoothing','SUBSURF')
+    sub.levels=sub.render_levels=1
+    bpy.context.view_layer.objects.active=obj
+    bpy.ops.object.modifier_move_up(modifier=sub.name)
+    bpy.ops.object.modifier_apply(modifier=sub.name)
+
 def material(name, rgb, rough=.7, metal=0, albedo=None, normal=None, alpha=False, variations=False):
     mat=bpy.data.materials.new(name)
     mat.use_nodes=True

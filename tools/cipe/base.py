@@ -38,20 +38,23 @@ def base():
                       ('maxmuscle-averageweight', .13)]:
         morph('macrodetails/universal-male-young-' + size, mix)
     for key, value in {
-        'head-oval': .32, 'head-fat-incr': .15, 'head-scale-horiz-incr': .16,
-        'head-scale-vert-incr': .08, 'chin-width-decr': .18, 'chin-prominent-decr': .23,
-        'chin-height-incr': .11, 'eyebrows-trans-down': .25,
-        'nose-scale-vert-incr': .18, 'nose-point-width-incr': .18,
-        'nose-scale-depth-decr': .17, 'nose-width1-decr': .09,
-        'mouth-scale-horiz-incr': .1, 'mouth-lowerlip-volume-incr': .28,
-        'mouth-upperlip-height-incr': .18, 'mouth-angles-down': .11,
+        'head-oval': .39, 'head-fat-incr': .22, 'head-scale-horiz-incr': .12,
+        'head-scale-vert-incr': .12, 'chin-width-decr': .23, 'chin-prominent-decr': .16,
+        'chin-height-incr': .16, 'eyebrows-trans-down': .28,
+        'nose-scale-vert-incr': .20, 'nose-point-width-incr': .24,
+        'nose-scale-depth-decr': .115, 'nose-width1-decr': .12, 'nose-point-up': .12,
+        'nose-nostrils-width-incr': .10, 'nose-base-down': .09,
+        'mouth-scale-horiz-incr': .045, 'mouth-lowerlip-volume-incr': .36,
+        'mouth-upperlip-height-incr': .19, 'mouth-angles-up': .14,
+        'mouth-lowerlip-height-incr': .12, 'mouth-trans-backward': .11,
         'neck-scale-horiz-incr': .12, 'torso-scale-horiz-incr': .24,
     }.items():
         morph(key.split('-')[0]+'/'+key, value)
     for side in ('l-', 'r-'):
         for key, value in {
-            'eye-height2-decr': .24, 'eye-height3-decr': .14, 'eye-bag-incr': .14,
-            'eye-eyefold-down': .15, 'eye-trans-out': .05, 'cheek-volume-incr': .26,
+            'eye-height2-decr': .33 if side == 'l-' else .38,
+            'eye-height3-decr': .20, 'eye-bag-incr': .045,
+            'eye-eyefold-down': .25, 'eye-trans-out': .065, 'cheek-volume-incr': .38,
         }.items():
             morph(('eyes/' if key.startswith('eye') else 'cheek/') + side + key, value)
 
@@ -59,6 +62,20 @@ def base():
     body = list(groups['body'])
     points[:, 2] -= points[body, 2].min()
     points *= 1.774 / points[body, 2].max()
+    # Soft local edits, including the eye helpers and the joint landmarks.
+    # Slightly higher left lid and cheek, offset tip and uneven resting lip.
+    x, y, z = points.T.copy()
+    def falloff(cx, cz, rx, rz):
+        return np.exp(-((x-cx)/rx)**2-((z-cz)/rz)**2)*np.clip((-y-.067)/.05, 0, 1)
+    points[:, 0] += .0012*falloff(0, 1.614, .016, .022)
+    points[:, 2] += .0011*falloff(.036, 1.657, .032, .029)
+    points[:, 2] -= .0014*falloff(-.023, 1.582, .018, .015)
+    points[:, 1] -= .0014*falloff(-.043, 1.62, .024, .033)
+    points[:, 1] += .0024*falloff(0, 1.676, .058, .015)
+    for sign in [-1,1]:
+        points[:, 2] -= .0009*falloff(sign*.044, 1.657, .013, .011)
+        points[:, 1] -= .0016*falloff(sign*.033, 1.643, .021, .009)
+    points[:, 0] += .003*x/.06*falloff(0, 1.583, .095, .039)
     rig = json.loads((RIG/'rig.default.json').read_text())
     def joint(info):
         if 'cube_name' in info:

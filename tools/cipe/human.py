@@ -73,7 +73,7 @@ def standing(xyz,bones):
     return orig
 
 def skin(rig,orig,points,uv,faces,weights):
-    mat=material('Warm skin',(0,0,0),albedo='skin.jpg',variations=True)
+    mat=material('Warm skin',(0,0,0),albedo='skin.jpg',normal='pores.png',variations=True)
     part=Part('Face neck and hands',mat)
     lookup={}
     for face in faces:
@@ -85,8 +85,10 @@ def skin(rig,orig,points,uv,faces,weights):
             if i not in lookup:lookup[i]=part.vertex(points[i],weights[i])
             ids.append(lookup[i])
         part.face(ids,[uv[t] for i,t in face])
-    part.finish(rig)
-    return BVHTree.FromPolygons(part.points,part.faces)
+    skin_obj=part.finish(rig)
+    subdivide(skin_obj)
+    mesh=skin_obj.data
+    return BVHTree.FromPolygons([v.co for v in mesh.vertices],[f.vertices[:] for f in mesh.polygons])
 
 def eyes(rig,points):
     # Evaluate the publisher's barycentric eye attachment, including its
@@ -95,23 +97,38 @@ def eyes(rig,points):
     lines=path.with_suffix('.mhclo').read_text().split('verts 0')[1].strip().splitlines()
     scale=np.array([abs(points[a,k]-points[b,k])/size for k,(a,b,size) in
                     enumerate([(5399,11998,1.6482),(962,5320,2.2795),(791,881,2.7213)])])
-    eye=Part('Brown eyes',material('Iris and cornea',(0,0,0),.18,albedo='system/eyes/materials/brown_eye.png'))
+    eye=Part('Brown eyes',material('Iris and sclera',(0,0,0),.24,albedo='brown.png'))
+    coat=material('Tear film',(42,37,35),.065)
+    coat.use_backface_culling=True
+    coat.node_tree.nodes.get('Principled BSDF').inputs['Alpha'].default_value=.12
+    cornea=Part('Corneas',coat)
+    coords=[]
     for row in lines:
         v=np.fromstring(row,sep=' ')
         co=v[3:6]@points[v[:3].astype(int)]+scale*v[[6,8,7]]*[1,-1,1]
-        eye.vertex(co,{'eye.L' if co[0]>0 else 'eye.R':1})
+        coords.append(co)
     uv=[]
+    ids={}
     for row in path.with_suffix('.obj').read_text().splitlines():
         if row.startswith('vt '):uv.append(tuple(map(float,row.split()[1:3])))
         if row.startswith('f '):
             face=[tuple(int(i)-1 for i in vert.split('/')[:2]) for vert in row.split()[1:]]
-            eye.face([i for i,t in face],[uv[t] for i,t in face])
+            # The transparent outer shell has its own island in the lower
+            # right corner. Give it real specular highlights over the iris.
+            u,v=np.mean([uv[t] for i,t in face],axis=0)
+            part=cornea if u>.82 and v<.18 else eye
+            for i,t in face:
+                co=coords[i]
+                if (part,i) not in ids:
+                    ids[part,i]=part.vertex(co,{'eye.L' if co[0]>0 else 'eye.R':1})
+            part.face([ids[part,i] for i,t in face],[uv[t] for i,t in face])
     eye.finish(rig)
+    cornea.finish(rig)
 
 def facial_hair(rig,tree,points):
     rand=random.Random(535)
-    brows=Part('Brows and lashes',material('Brow hair',(30,24,23),.66))
-    beard=Part('Facial hair',material('Umber stubble',(52,36,31),.75))
+    brows=Part('Brows and lashes',material('Brow hair',(37,30,28),.68))
+    beard=Part('Facial hair',material('Umber stubble',(65,46,39),.75))
     def tuft(part,x,z,dx,dz,rise,width,bone='head'):
         pos,normal,idx,distance=tree.ray_cast((x,-.3,z),(0,1,0))
         if pos is None:return
@@ -123,32 +140,31 @@ def facial_hair(rig,tree,points):
         part.face([part.vertex(p,g) for p in [pos-cross,pos+cross,pos+direction+normal*rise]])
     for s in [-1,1]:
         side='.L' if s==1 else '.R'
-        for i in range(460):
+        for i in range(650):
             t=rand.random()
-            x=.012+.043*t
-            z=1.674+.0038*sin(t*pi*.99)-.002*t+rand.gauss(0,.0018)*(.96-.55*t)
-            tuft(brows,s*x,z,s*rand.uniform(.004,.009)*(.4+.7*t),
-                 .004*(1-t)-.004*t+rand.uniform(-.001,.001),.0008,.00033,'oculi01'+side if t<.55 else 'oculi02'+side)
-        for i in range(430):
+            x=.010+.042*t+rand.gauss(0,.001)
+            z=1.672+.0033*t-.005*smooth((t-.63)/.45)+s*.00075+rand.gauss(0,.00165)*(1.06-.53*t)
+            tuft(brows,s*x,z,s*rand.uniform(.003,.007)*(.49+.6*t),
+                 .0035*(1-t)**3-.003*t**4+rand.uniform(-.0008,.0008),.00045,.00031,'oculi01'+side if t<.55 else 'oculi02'+side)
+        for i in range(365):
             t=rand.random()
-            x=.0008+.026*t
-            z=1.600-.008*t*t+rand.uniform(-.002,.003)
-            tuft(beard,s*x,z,s*(.0005+.002*t),-rand.uniform(.001,.005),.00065,.00013)
-        for i in range(590):
+            x=.001+.026*t
+            z=1.599-.009*t*t+rand.gauss(0,.0015)
+            tuft(beard,s*x,z,s*(.0005+.0019*t),-rand.uniform(.001,.0045),.0005,.00009)
+        for i in range(615):
             t=rand.random()
-            x=.031*t
-            z=1.536+rand.uniform(-.008,.012)*(1-.54*t)+.003*t
-            if i<75:z=1.563-rand.random()*.007; x*=.35
-            tuft(beard,s*x,z,s*rand.uniform(-.0007,.0012),-rand.uniform(.001,.0034),.0011,.00017,'jaw')
-        upper=sorted([points[i] for i in [14742,14743,14744,14745,14746,14747,14748,14749,14750,14760,14761,14762]],key=lambda p:p[0])
+            x=.038*t
+            z=1.536+rand.gauss(.002,.005)+.005*t
+            if i<60:z=1.561+rand.gauss(0,.0023); x*=.24
+            tuft(beard,s*x,z,s*rand.uniform(-.0007,.0012),-rand.uniform(.001,.0034),.0011,.000125,'jaw')
+        upper=[points[i+(6784 if s==1 else 0)] for i in [63,60,57,54,1,0,6,9,12,15,18]]
         for a,b in zip(upper,upper[1:]):
             for k in range(6):
                 root=Vector(mix(a,b,k/6))
-                root.x*=s
-                root.y-=.0003
-                d=Vector((s*rand.random()*.0017,-.003,rand.uniform(-.0004,.001)))
+                root.y-=.00038
+                d=Vector((s*rand.random()*.0021,-rand.uniform(.0024,.004),rand.uniform(.0002,.0015)))
                 g={'orbicularis03'+side:1}
-                brows.face([brows.vertex(q,g) for q in (root-Vector((.00025,0,0)),root+Vector((.00025,0,0)),root+d)])
+                brows.face([brows.vertex(q,g) for q in (root-Vector((.00018,0,.00016)),root+Vector((.00018,0,.00016)),root+d)])
     brows.finish(rig)
     beard.finish(rig)
 
