@@ -8,7 +8,7 @@ const { cos, floor, max, min, PI, sin, sqrt } = Math
 // Every mark there is: where it lies, how big it has got and how much is left
 // of it. There are never more than the cap. A mark is on the ground, or on a
 // wall if it has a normal. ground(x, z) is the height of the floor.
-export function createMarks({ ground = () => 0, random = Math.random, spec = blood.marks, level = blood.levels[blood.standard] } = {}) {
+export function createMarks({ ground = () => 0, random = Math.random, spec = blood.marks } = {}) {
   const list = [] // oldest first
   let changed = true // since the last update
   const pick = kind => cells[kind][floor(random() * cells[kind].length)]
@@ -16,7 +16,6 @@ export function createMarks({ ground = () => 0, random = Math.random, spec = blo
   // kind is one of the shapes, or 'press' for flattened grass. wide and long
   // are half its size. It grows from `from` of that over `grow` seconds.
   function add(kind, x, z, { y = ground(x, z), yaw = random() * 2 * PI, wide = 0.3, long = wide, strength = 1, from = 1, grow = 0, cell = null, normal = null, keep = false } = {}) {
-    if (kind !== 'press' && !level.amount) return null
     // The oldest go first, and there is always one to use again.
     if (list.length >= spec.most) list.splice(max(0, list.findIndex(mark => !mark.keep)), 1)
     const mark = { kind, cell: kind === 'press' ? -1 : cell ?? pick(kind), x, y, z, yaw, wide, long, strength, from, grow, normal, keep, age: 0, going: 0, left: 1, size: from }
@@ -27,27 +26,21 @@ export function createMarks({ ground = () => 0, random = Math.random, spec = blo
 
   return {
     list, add,
-    get level() { return level },
-    set level(to) { level = to },
     // Where it hits the ground: a few big marks, and drops around them. way
     // is the direction it flies in, if any.
     splash(x, z, { size = 0.6, count = 1, drops = 6, way = null, reach = 1.2 } = {}) {
-      const { amount, big } = level
-      for (let i = 0; i < Math.round(count * amount + 0.49 * (amount > 0)); i++) {
+      for (let i = 0; i < count; i++) {
         const a = way === null ? random() * 2 * PI : way + (random() - 0.5) * 1.1, far = i ? size * (0.5 + random()) : 0
-        const wide = size * big * lerp(0.75, 1.15, random())
+        const wide = size * lerp(0.75, 1.15, random())
         add('splat', x + sin(a) * far, z + cos(a) * far, { wide, from: 0.72, grow: 0.12 })
       }
-      for (let i = 0; i < Math.round(drops * amount); i++) {
-        const a = way === null ? random() * 2 * PI : way + (random() - 0.5) * 1.3, far = size * 0.6 + reach * sqrt(random()), wide = big * lerp(0.025, 0.085, random() ** 2)
+      for (let i = 0; i < drops; i++) {
+        const a = way === null ? random() * 2 * PI : way + (random() - 0.5) * 1.3, far = size * 0.6 + reach * sqrt(random()), wide = lerp(0.025, 0.085, random() ** 2)
         add('drop', x + sin(a) * far, z + cos(a) * far, { wide, long: wide * lerp(1, 1.7, random()), yaw: a })
       }
     },
     // It spreads slowly.
-    pool(x, z, { size = 0.6, seconds = 8, ...rest } = {}) {
-      const wide = size * level.big
-      return add('pool', x, z, { wide, long: wide * lerp(0.8, 1.1, random()), from: 0.22, grow: seconds, ...rest })
-    },
+    pool: (x, z, { size = 0.6, seconds = 8, ...rest } = {}) => add('pool', x, z, { wide: size, long: size * lerp(0.8, 1.1, random()), from: 0.22, grow: seconds, ...rest }),
     // Lying in the grass, or walking through it, flattens it.
     press: (x, z, { yaw = 0, wide = 0.4, long = 0.7, keep = false, strength = 1 } = {}) => add('press', x, z, { yaw, wide, long, keep, strength }),
     // A sole, left (1) or right (-1), pointing along yaw.

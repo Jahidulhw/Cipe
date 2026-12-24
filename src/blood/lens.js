@@ -18,14 +18,14 @@ export function createLens() {
   return {
     uniforms,
     // near is how close it was, from 0 to 1.
-    splash(near, level) {
-      const count = Math.round(lerp(0.4, blood.lens.each, near) * level.amount + random() * 0.6)
+    splash(near) {
+      const count = Math.round(lerp(0.4, blood.lens.each, near) + random() * 0.6)
       for (let i = 0; i < count; i++) {
         const big = random() < 0.3 + 0.35 * near, kind = big ? 'splat' : 'drop'
         // More of it towards the edges, so he can still see.
         const a = random() * 2 * PI, r = lerp(0.24, 0.56, random() ** 0.6)
         Object.assign(drops[next], {
-          x: 0.5 + r * Math.cos(a), y: 0.5 + r * Math.sin(a), size: level.big * (big ? lerp(0.1, 0.24, random()) : lerp(0.018, 0.05, random())),
+          x: 0.5 + r * Math.cos(a), y: 0.5 + r * Math.sin(a), size: big ? lerp(0.1, 0.24, random()) : lerp(0.018, 0.05, random()),
           cell: cells[kind][floor(random() * cells[kind].length)], turn: random() * 2 * PI, strength: lerp(0.8, 1, near), life: lerp(...blood.lens.life, random()), age: 0, slide: big ? 0.006 : 0.03 * random(),
         })
         next = (next + 1) % most

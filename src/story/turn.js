@@ -51,7 +51,7 @@ export function createTurn(props) {
       toward.y = max(0.22, toward.y + 0.16)
       trip.turn({ source: from, crack: toward.normalize() })
       // It rains for a little while.
-      let rain = blood.level.bay ? sound('patter', { loop: true, rise: 1.4, delay: 1.2 }) : null
+      let rain = sound('patter', { loop: true, rise: 1.4, delay: 1.2 })
 
       // He is there while the picture is torn, bloody up to his smile.
       let t = 0, stalker = null, waltz = null, piano = null, open = false, up = false, next = spec.small.first, mix = 0
@@ -75,7 +75,7 @@ export function createTurn(props) {
         if (t > spec.look) body.look = null
         if (!stalker && t > spec.appears) {
           const spot = at(...spec.from)
-          actor.rig.paint.uniforms.blood.value = blood.level.amount ? 1 + 0.15 * blood.level.amount : 0
+          actor.rig.paint.uniforms.blood.value = 1.15
           const m = trip.place('stalker', spot, clownBody({ actor }))
           m.held = spec.stands
           actor.appear(spot.x, spot.z, m.facing, { loud: 1, look: actor.state.look })

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { Group, PerspectiveCamera } from 'three'
 import { createMarks } from '../src/blood/marks.js'
-import { blood as bloodSettings } from '../src/blood/settings.js'
 import { createActor } from '../src/clown/actor.js'
 import { createEyes } from '../src/clown/eyes.js'
 import { bay, player, world } from '../src/config.js'
@@ -26,9 +25,9 @@ const dt = 1 / 60
 // Plays her story as someone would, at 60 frames a second and without sound.
 // He follows her, and does what the game asks of him with E and the mouse.
 // plan can say otherwise, each frame: where he looks, where he walks to and
-// how fast, and whether he does as asked. from and until name parts, and
-// gore is the blood setting. In the last part he runs home, and it ends there.
-export async function play(plan = () => ({}), { stop = 200, after = false, each, from = null, until = 'ledge', seed = 5, gore = bloodSettings.standard } = {}) {
+// how fast, and whether he does as asked. from and until name parts. In the
+// last part he runs home, and it ends there.
+export async function play(plan = () => ({}), { stop = 200, after = false, each, from = null, until = 'ledge', seed = 5 } = {}) {
   const layout = createLayout(seed, 0, aeroBay)
   const place = createPlace(layout)
   const voice = createVoice({ load: async () => null })
@@ -44,8 +43,8 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
     return { get playing() { return sound.on }, to() {}, bend() {}, stop() { sound.on = false } }
   } }
   const actor = createActor({ scene, ground: place.elevation, speaker, seed })
-  const marks = createMarks({ ground: place.elevation, level: bloodSettings.levels[gore] })
-  const blood = { marks, level: marks.level, shade() {} }
+  const marks = createMarks({ ground: place.elevation })
+  const blood = { marks, shade() {} }
   const his = { stains: 0 } // how much of it is on his hands
   const eyes = createEyes(layout), view = new PerspectiveCamera(69, 16 / 9, 0.1, world.far)
   const props = createProps({ scene, sounds: null, place, palms: () => palms, music, actor, eyes, speaker, blood, stain(level) { his.stains = level } })

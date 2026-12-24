@@ -217,7 +217,7 @@ export function atmosphere(scene, uniforms, finishes, low) {
   return time => {
     const elapsed = uniforms.elapsed.value
     ash.visible = mist.visible = elapsed >= 0
-    rain.visible = elapsed > bay.corruption.rain[0] && elapsed < bay.corruption.rain[1] && uniforms.gore.value > 0
+    rain.visible = elapsed > bay.corruption.rain[0] && elapsed < bay.corruption.rain[1]
     ray.visible = halo.visible = elapsed < 0
     bubbles.visible = bubble.visible = elapsed < .8
     balloon.visible = wicker.visible = planet.visible = elapsed < bay.corruption.collapseSpread + 3.1

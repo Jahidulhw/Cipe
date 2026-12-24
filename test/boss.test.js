@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Scene } from 'three'
 import { createMarks } from '../src/blood/marks.js'
-import { blood as bloodSettings } from '../src/blood/settings.js'
 import { createActor } from '../src/clown/actor.js'
 import { createBoss } from '../src/clown/boss.js'
 import { createEyes } from '../src/clown/eyes.js'
@@ -19,13 +18,13 @@ const dt = 1 / 60, spec = clown.boss, his = clown.monsters.boss
 
 // The clown's fight as the game runs it, without a picture or sound. cipe can
 // be moved, and he looks at the clown unless told otherwise.
-function arena({ level = 'extreme', nearly = false, seed = 5, at = starts.boss.her, from = starts.boss.him } = {}) {
+function arena({ nearly = false, seed = 5, at = starts.boss.her, from = starts.boss.him } = {}) {
   const layout = createLayout(seed, 0, aeroBay), { elevation } = layout.terrain, scene = new Scene(), random = createRandom(seed)
   const heard = [], stains = [], hurts = [], felled = [], view = new PerspectiveCamera(69, 16 / 9, 0.1, world.far)
   const sound = name => ({ name, playing: true, volume: 1, to() {}, bend() {}, stop() { this.playing = false } })
   const speaker = { play(name) { heard.push(name); return sound(name) } }
-  const marks = createMarks({ ground: elevation, level: bloodSettings.levels[level] })
-  const blood = { marks, level: marks.level, hit() {}, burst() {} }
+  const marks = createMarks({ ground: elevation })
+  const blood = { marks, hit() {}, burst() {} }
   const actor = createActor({ scene, ground: elevation, speaker, seed }), body = createBody()
   const cipe = { x: from[0], y: 0, z: from[1] }
   let horde
@@ -184,23 +183,6 @@ test('at the end he kneels, nothing kills him but Cipe, and it takes only a mome
   boss.leave()
   it.actor.dispose()
   assert.equal(it.scene.children.length, 0, 'nothing is left behind')
-})
-
-test('with less blood his head stays on, and with none there is none', () => {
-  for (const level of ['normal', 'off']) {
-    const it = arena({ nearly: true, level }), { m, cipe, body, boss } = it
-    it.run(spec.stands + 0.2)
-    it.hit(500)
-    cipe.x = m.x + 1.5
-    cipe.z = m.z
-    it.run(1)
-    body.pressed = true
-    assert.ok(it.run(8, () => boss.phase === 'over'), level)
-    assert.equal(boss.lost, null)
-    const { amount } = bloodSettings.levels[level]
-    assert.ok(it.stains.every(to => to <= amount), level)
-    if (!amount) assert.ok(it.marks.list.length === 0 && it.actor.rig.paint.uniforms.blood.value === 0)
-  }
 })
 
 test('if nobody comes to finish him, he falls over by himself', () => {

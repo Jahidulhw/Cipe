@@ -12,59 +12,47 @@ const { clamp, lerp } = MathUtils
 const { atan2, hypot, min, PI, random } = Math
 
 // Everything blood does in one world. look is how that world is drawn. If its
-// ground can't be stained there is no blood in it at all.
-export async function createBlood({ renderer, scene, look, layout, level = blood.standard, low = false, pause }) {
-  const { uniforms } = look, { elevation } = layout.terrain, { map } = layout
-  const marks = createMarks({ ground: elevation, level: blood.levels[level] })
-  const shapes = uniforms?.stains ? await shapesTexture(pause) : null
-  if (!shapes) marks.level = blood.levels.off
-  const stains = shapes && createStains({ renderer, uniforms, shapes, low })
-  await stains?.compile()
-  const onWalls = shapes && createWallMarks({ scene, shapes, sun: uniforms.sun.value.toArray() })
-  const spray = shapes && createSpray({ scene, ground: elevation, marks, floor: layout.water })
-  const mist = shapes && createMist({ scene })
+// ground can't be stained there is no blood in it at all, and this is null.
+export async function createBlood({ renderer, scene, look, layout, low = false, pause }) {
+  const { uniforms, lens = null } = look, { elevation } = layout.terrain, { map } = layout
+  if (!uniforms?.stains) return null
+  const marks = createMarks({ ground: elevation })
+  const shapes = await shapesTexture(pause)
+  const stains = createStains({ renderer, uniforms, shapes, low })
+  await stains.compile()
+  const onWalls = createWallMarks({ scene, shapes, sun: uniforms.sun.value.toArray() })
+  const spray = createSpray({ scene, ground: elevation, marks, floor: layout.water })
+  const mist = createMist({ scene })
   const wall = map.walls?.(layout) ?? null
   const boots = createBoots({ marks, elsewhere: look.bloody })
-  const lens = shapes ? look.lens ?? null : null
   if (lens) lens.uniforms.lensShapes.value = shapes
   const way = new Vector3(), spot = new Vector3(), head = { x: 0, y: 0, z: 0 }
 
   // Onto whatever stands behind that point, along way.
   function land(at, toward, { count = 1, spread = 0.5, size = 1 } = {}) {
-    if (!wall || !marks.level.amount) return
-    for (let i = 0; i < Math.round(count * marks.level.amount + 0.4); i++) {
+    if (!wall) return
+    for (let i = 0; i < count; i++) {
       way.copy(toward).normalize()
       way.set(way.x + (random() - 0.5) * spread, way.y + (random() - 0.4) * spread, way.z + (random() - 0.5) * spread).normalize()
       const hit = wall(at, way, blood.walls.reach)
       if (!hit) continue
-      const wide = size * marks.level.big * lerp(...blood.walls.size, random()) * lerp(1, 0.6, hit.distance / blood.walls.reach)
+      const wide = size * lerp(...blood.walls.size, random()) * lerp(1, 0.6, hit.distance / blood.walls.reach)
       marks.add('splat', hit.x, hit.z, { y: hit.y, wide, from: 0.6, grow: 0.1, normal: { x: hit.nx, y: hit.ny, z: hit.nz, bend: hit.bend } })
     }
   }
   // Onto the screen, if it was close to his face.
   function near(at, much = 1) {
     const d = hypot(at.x - head.x, at.y - head.y, at.z - head.z)
-    if (lens && marks.level.amount && d < blood.lens.near * much) lens.splash(clamp(1.25 - d / (blood.lens.near * much), 0, 1), marks.level)
+    if (d < blood.lens.near * much) lens?.splash(clamp(1.25 - d / (blood.lens.near * much), 0, 1))
   }
 
   return {
     marks, spray, land,
-    get level() { return marks.level },
-    set level(name) {
-      if (!shapes) return
-      marks.level = blood.levels[name]
-      if (marks.level.amount) return
-      marks.clear()
-      spray.clear()
-      mist.clear()
-      lens?.clear()
-    },
     // Someone's shadow on the ground, or null.
-    shade: (...how) => stains?.shade(...how),
+    shade: stains.shade,
     // Someone who bleeds is hit at a point, in a direction. heavy is a blow
     // that takes a piece off, dead whether it was the last.
     hit(at, toward, { damage = 18, dead = false, heavy = false, scale = 1 } = {}) {
-      if (!marks.level.amount) return
       const hard = min(1, damage / 60), flat = atan2(toward.x, toward.z), gone = dead && heavy
       way.copy(toward)
       way.y += 0.12
@@ -77,7 +65,6 @@ export async function createBlood({ renderer, scene, look, layout, level = blood
     },
     // Something full of it bursts, all around.
     burst(at, { size = 1, count = 110, speed = 4.6 } = {}) {
-      if (!marks.level.amount) return
       const floor = elevation(at.x, at.z)
       spray.burst(at, { count, speed, wide: 0.92, size: size * 1.1, lift: 1.4 })
       mist.puff(at, { count: 4, size: size * 1.3 })
@@ -94,27 +81,27 @@ export async function createBlood({ renderer, scene, look, layout, level = blood
       Object.assign(head, { x: at.x, y: at.y, z: at.z })
       if (dt > 0) {
         boots.update(at, speed, air)
-        spray?.update(dt)
-        mist?.update(dt)
+        spray.update(dt)
+        mist.update(dt)
         lens?.update(dt)
       }
       const changed = marks.update(dt)
-      stains?.update(marks.list, at, changed)
-      onWalls?.update(marks.list)
+      stains.update(marks.list, at, changed)
+      onWalls.update(marks.list)
     },
     // Nothing left of it.
     clear() {
       marks.clear()
-      spray?.clear()
-      mist?.clear()
+      spray.clear()
+      mist.clear()
       lens?.clear()
       boots.clean()
     },
     dispose() {
-      stains?.dispose()
-      onWalls?.dispose()
-      spray?.dispose()
-      mist?.dispose()
+      stains.dispose()
+      onWalls.dispose()
+      spray.dispose()
+      mist.dispose()
       lens?.clear()
     },
   }

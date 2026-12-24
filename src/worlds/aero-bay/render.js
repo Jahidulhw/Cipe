@@ -143,7 +143,7 @@ export async function environment(scene, low) {
     detail:{value:detail}, land:{value:null}, reflections:{value:null},
     stains:{value:null}, stainArea:{value:new Vector4()},
     // How much blood there is, where it starts and how far the sky has broken.
-    gore:{value:0}, cracked:{value:0}, source:{value:new Vector3(0,bay.sea,-30)}, crackAt:{value:new Vector3(0,0.4,-1).normalize()},
+    cracked:{value:0}, source:{value:new Vector3(0,bay.sea,-30)}, crackAt:{value:new Vector3(0,0.4,-1).normalize()},
     writing:{value:writingTexture(bay.mural.words,{low})},
   }
   const dome = new Mesh(new SphereGeometry(world.far*0.84,32,16),shader(uniforms,`

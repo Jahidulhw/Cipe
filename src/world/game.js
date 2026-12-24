@@ -291,7 +291,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       soundtrack.dispose?.()
       tale?.leave()
       makeBody.dispose?.()
-      blood.dispose()
+      blood?.dispose()
       built.dispose()
       preparing = false
       return prepare()
@@ -324,7 +324,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     else w.makeBody.dispose?.()
     if (cipe.model.parent === w.built.scene) roomScene.add(cipe.model)
     detachWeapon()
-    w.blood.dispose()
+    w.blood?.dispose()
     w.built.dispose()
     w = null
     prepare()
@@ -395,9 +395,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   const explain = () => hud.say('Clear the waves and defeat the boss to open the door.', 4)
   // The first wave turns the day, or her story does. how says how it breaks.
   function breakDay(how) {
-    const { look } = w.built
     w.broken = true
-    if ('gore' in look) look.gore = w.blood.level.bay
     w.built.turn(w.sounds, how)
   }
   function openWay() {
@@ -955,7 +953,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     at ??= landed.set(monster.x - way.x * spec.radius * 0.7, (monster.y ?? 0) + spec.height * 0.66, monster.z - way.z * spec.radius * 0.7)
     body?.struck?.({ x: way.x, z: way.z, head, heavy, shot })
     const dead = w.horde.hit(monster, damage, dx, dz, push)
-    w.blood.hit(at, way, { damage, dead, heavy: heavy || (head && shot), scale: spec.height > 2.5 ? 1.25 : 1 })
+    w.blood?.hit(at, way, { damage, dead, heavy: heavy || (head && shot), scale: spec.height > 2.5 ? 1.25 : 1 })
     if (dead) {
       sounds.kill()
       reward(coinSpec.kill[monster.type], monster.spec.slam ? 'Boss defeated' : 'Monster kill')
@@ -1348,7 +1346,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     built.update(dt, run.locked)
     const told = busy() ? null : w.story?.update(dt, { cipe: camera.position, yaw: camera.rotation.y, view, skip: controls.active() && keys.has(tourKey) })
     if (w.story) hud.fade(Math.max(fade, w.story.body.dark))
-    w.blood.update(dt, camera.position, w.pace, w.air)
+    w.blood?.update(dt, camera.position, w.pace, w.air)
     if (told === 'end') explain()
     if (told === 'skip') fadeTo(1, () => {
       w.story.skip()

@@ -102,7 +102,7 @@ export function createStalker({ m, actor, eyes, layout, blood, random = Math.ran
       const gap = hypot(m.x - cipe.x, m.z - cipe.z), seen = !hidden(view, m)
       unseen = seen ? 0 : unseen + dt
       if (unseen > spec.unseen && gap > spec.near[0] * 1.3 && !slip(cipe, view, home)) unseen -= 0.15
-      if (!blood?.marks.level.amount) return
+      if (!blood) return
       drips -= dt
       if (drips < 0) {
         drips = lerp(0.08, 0.3, random())

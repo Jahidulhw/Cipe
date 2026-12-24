@@ -48,11 +48,8 @@ export async function buildLook(scene, layout, renderer, pause, lowGraphics) {
   let gloom = 0, dusk = 0, cut = corruption.cut, breaking = false
   return {
     uniforms, lens,
-    // How much blood the bay has in it once it has turned, from 0 to 1.
-    get gore() { return uniforms.gore.value },
-    set gore(amount) { uniforms.gore.value = amount },
-    // How much of it Cipe steps in there, besides the marks.
-    bloody: (x,z) => uniforms.gore.value*pooled(x,z,uniforms.elapsed.value),
+    // How much blood Cipe steps in here once it has turned, besides the marks.
+    bloody: (x,z) => pooled(x,z,uniforms.elapsed.value),
     // A cloud over the sun, from 0 to 1, before anything has happened.
     gloom(to) { gloom = to },
     // The day breaks. source is where the water turns first. In her story it

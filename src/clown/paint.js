@@ -131,7 +131,7 @@ const uniformsFor = (size, face, sleeve) => ({
 export function createPaint(shape) {
   const size = shape.height / 2.9
   const uniforms = uniformsFor(size, [0.057 * shape.scale / size, shape.eyes / size, shape.scale / size], shape.sleeve.map(v => v / size))
-  const hide = new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, toneMapped: false, emissive: 0x000000, emissiveIntensity: 0 })
+  const hide = new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, toneMapped: false, emissive: 0xff1408, emissiveIntensity: 0 })
   hide.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = shader.vertexShader
@@ -163,15 +163,11 @@ export function createPaint(shape) {
   }
   hide.customProgramCacheKey = () => 'clown'
   const glow = new MeshBasicMaterial({ vertexColors: true, toneMapped: false })
-  const pale = new Color(0xffdfcb), red = new Color(0xff1408)
   return {
     hide, glow, uniforms,
-    // Hit just now, from 0 to 1. With blood about it is a red flash, so what
-    // is already on him still shows.
-    flash(share, bloody) {
-      hide.emissive.copy(bloody ? red : pale)
-      hide.emissiveIntensity = share * (bloody ? clown.flash.red : clown.flash.pale)
-    },
+    // Hit just now, from 0 to 1. It is a red flash, so the blood that is
+    // already on him still shows.
+    flash(share) { hide.emissiveIntensity = share * clown.flash },
     dispose() {
       hide.dispose()
       glow.dispose()

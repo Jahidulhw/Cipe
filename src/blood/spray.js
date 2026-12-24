@@ -2,7 +2,7 @@ import { Color, DynamicDrawUsage, IcosahedronGeometry, InstancedMesh, MathUtils,
 import { blood } from './settings.js'
 
 const { lerp } = MathUtils
-const { atan2, ceil, cos, hypot, max, min, PI, sin, sqrt } = Math
+const { atan2, cos, hypot, max, min, PI, sin, sqrt } = Math
 
 // Drops and pieces in the air. They fall, and some leave a mark where they
 // land. The same few hundred are used again and again. ground(x, z) is the
@@ -71,25 +71,22 @@ export function createSpray({ scene, ground, marks, floor = -Infinity, random = 
 
   return {
     // It bursts out here. way is the direction it is thrown in, or null for
-    // all around. Everything is in proportion to the setting.
+    // all around.
     burst(at, { way: toward = null, count = 24, speed = 4, wide = null, size = 1, lift = 1.2, pieces = 0 } = {}) {
-      const { amount } = marks.level
-      if (!amount) return
       if (toward) way.copy(toward).normalize()
       else way.set(0, 1, 0)
       const spread = wide ?? (toward ? 0.42 : 0.9)
-      for (let i = 0; i < ceil(count * amount); i++) throwDrop(at, way, { speed, wide: spread, size, lift })
-      for (let i = 0; i < Math.round(pieces * amount); i++) throwPiece(at, way, tone(), { speed, wide: min(1, spread + 0.15), size, lift, long: lerp(0.45, 0.95, random()) })
+      for (let i = 0; i < count; i++) throwDrop(at, way, { speed, wide: spread, size, lift })
+      for (let i = 0; i < pieces; i++) throwPiece(at, way, tone(), { speed, wide: min(1, spread + 0.15), size, lift, long: lerp(0.45, 0.95, random()) })
     },
-    // Bits of a china mask. There is no blood in those, so there are always
-    // as many.
+    // Bits of a china mask.
     chips(at, { way: toward, count = 7, speed = 2.6, size = 0.6 } = {}) {
       way.copy(toward).normalize()
-      for (let i = 0; i < Math.round(count); i++) throwPiece(at, way, china, { speed, wide: 0.6, size, lift: 1.3, long: 0.28 })
+      for (let i = 0; i < count; i++) throwPiece(at, way, china, { speed, wide: 0.6, size, lift: 1.3, long: 0.28 })
     },
     // One drop falls off something.
     drip(at, size = 1) {
-      if (marks.level.amount) throwDrop(at, way.set(0, -1, 0), { speed: 0.25, wide: 0.3, size, lift: 0 })
+      throwDrop(at, way.set(0, -1, 0), { speed: 0.25, wide: 0.3, size, lift: 0 })
     },
     get live() { return busy },
     update(dt) {

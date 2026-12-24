@@ -20,7 +20,7 @@ export function createBoots({ marks, elsewhere = () => 0, spec = blood.boots }) 
       const yaw = atan2(dx, dz)
       side = -side
       const x = at.x + cos(yaw) * side * spec.apart, z = at.z - sin(yaw) * side * spec.apart
-      const here = marks.level.amount ? max(marks.under(x, z), elsewhere(x, z)) : 0
+      const here = max(marks.under(x, z), elsewhere(x, z))
       if (here > spec.wet) wet = max(wet, here)
       else if (wet > spec.least) {
         marks.print('boot', side, x, z, yaw, { wide: spec.wide, long: spec.long, strength: wet })

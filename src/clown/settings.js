@@ -22,8 +22,8 @@ export const clown = {
   wave: 3.1, // how fast he waves, in radians a second
   // The key in his back: clicks a second, and how far it turns with each.
   key: { clicks: 2.4, turn: 0.42 },
-  // How bright any of them gets when hit, with blood and without.
-  flash: { red: 0.13, pale: 0.12 },
+  // How bright any of them gets when hit.
+  flash: 0.13,
   // Seconds a beat: his waltz, and her tune on the piano.
   waltz: { beat: 0.8 },
   piano: { beat: 0.94 },

@@ -55,23 +55,23 @@ export function createProps({ scene, sounds, place, palms, music = null, speaker
       }
       gift.object.position.set(fell.x, place.elevation(fell.x, fell.z) + 0.035, fell.z)
       gift.object.rotation.set(0, side + 0.5, 1.36, 'YXZ')
-      gift.stain(blood.level.amount ? 0.62 : 0)
+      gift.stain(0.62)
       gift.object.visible = true
       scene.add(gift.object)
     },
     // And after: it has spread through the grass, over the flower, and up
     // his sleeves.
     after(at) {
-      const { marks, level } = blood, side = Math.atan2(at(0, 1).x - at(0).x, at(0, 1).z - at(0).z)
+      const { marks } = blood, side = Math.atan2(at(0, 1).x - at(0).x, at(0, 1).z - at(0).z)
       const under = at(0.06, -0.16)
       marks.pool(under.x, under.z, { size: 0.95, seconds: 15, keep: true, yaw: side })
       for (const [a, r, wide] of [[0.3, -1.0, 0.5], [-0.55, 0.62, 0.42], [-0.2, -1.5, 0.36]]) {
         const spot = at(a, r)
-        marks.add('splat', spot.x, spot.z, { wide: wide * level.big, keep: true, from: 0.5, grow: 9, strength: 0.95 })
+        marks.add('splat', spot.x, spot.z, { wide, keep: true, from: 0.5, grow: 9, strength: 0.95 })
       }
-      gift.stain(level.amount)
-      keepsake?.stain(level.amount)
-      stain(level.amount)
+      gift.stain(1)
+      keepsake?.stain(1)
+      stain(1)
     },
     // No birds and no music, from one moment to the next.
     hush() {

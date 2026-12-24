@@ -46,7 +46,6 @@ export function createClownBodies({ scene, ground, blood = null, speaker = null,
     one.dying = null
     free[one.build].push(one)
   }
-  const amount = () => blood?.level.amount ?? 0
   const gone = bone => bone.scale.setScalar(0.0001)
 
   // It topples over like the toy it is, kicks, and lies there while the
@@ -98,8 +97,8 @@ export function createClownBodies({ scene, ground, blood = null, speaker = null,
           raise: m.winding > 0 ? 1 : 0, strike: m.impact > 0 ? 1 : 0, sharp: m.winding > 0 || m.impact > 0,
         })
         const hurt = 1 - max(0, m.health) / m.maxHealth
-        rig.paint.uniforms.blood.value = amount() * max(one.wet, 1.7 * hurt)
-        rig.paint.flash(m.flash / combat.flash, amount() > 0)
+        rig.paint.uniforms.blood.value = max(one.wet, 1.7 * hurt)
+        rig.paint.flash(m.flash / combat.flash)
         rig.update(dt, state)
       },
       rayDistance: (origin, direction, limit) => rayRods(one.rods, origin, direction, limit),
@@ -110,11 +109,11 @@ export function createClownBodies({ scene, ground, blood = null, speaker = null,
       remove(m) {
         if (m.health > 0) return done(one)
         const how = one.how ?? { x: -sin(m.facing), z: -cos(m.facing) }
-        const part = amount() < 1 ? null : how.head && how.shot ? 'head' : how.heavy ? 'chest' : null
+        const part = how.head && how.shot ? 'head' : how.heavy ? 'chest' : null
         if (part) gone(rig.bones[part])
         one.dying = { time: 0, spurt: 0, off: part, x: how.x, z: how.z, push: 2.6, forward: how.x * sin(m.facing) + how.z * cos(m.facing) > 0 ? 1 : -1 }
         rig.paint.flash(0)
-        rig.paint.uniforms.blood.value = amount() * 1.9
+        rig.paint.uniforms.blood.value = 1.9
         fallen.push(one)
         speaker?.play('squeal', { at: { x: m.x, y: m.y + 0.8, z: m.z }, speed: (build === 'small' ? 1.15 : 0.72) + 0.2 * random(), plain: true })
       },

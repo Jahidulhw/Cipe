@@ -22,7 +22,6 @@ export function createBoss({ scene, actor, eyes, layout, blood, speaker, sounds 
   let stare = 0, dark = 0, cracked = 0, called = 0, waiting = 0, next = 0, winding = false, striking = false
   let waltz = null, piano = null, script = null, dt = 0, spurts = 0, pulse = 0, lost = null, fallen = 0, falls = 0, played = false
   const cipe = { x: 0, y: 0, z: 0 }
-  const amount = () => blood?.level.amount ?? 0
   const gap = () => hypot(m.x - cipe.x, m.z - cipe.z)
 
   // Which blow comes next. Never the same one three times in a row.
@@ -68,7 +67,7 @@ export function createBoss({ scene, actor, eyes, layout, blood, speaker, sounds 
       sync(m) {
         const step = max(0, min(0.1, m.age - age)), sweeps = blow === spec.blows.sweep
         age = m.age
-        paint.flash(m.flash / combat.flash, amount() > 0)
+        paint.flash(m.flash / combat.flash)
         if (phase !== 'fights') return
         winding = m.winding > 0
         const hits = m.impact > 0
@@ -149,7 +148,7 @@ export function createBoss({ scene, actor, eyes, layout, blood, speaker, sounds 
     Object.assign(knock, [-0.42, side * 0.7, side * 0.35])
     rig.startle()
     crack(1, 1.4)
-    stain(amount() * min(1, 0.55 + time * 0.4))
+    stain(min(1, 0.55 + time * 0.4))
   }
   // His head comes off, and rolls.
   function behead() {
@@ -202,29 +201,21 @@ export function createBoss({ scene, actor, eyes, layout, blood, speaker, sounds 
       ask: '', still: true, hands: 'fists', round: 1, shove: { x: goal.x - cipe.x, z: goal.z - cipe.z },
       look: { x: lerp(m.x, face.x, 0.4), y: face.y - 0.12, z: lerp(m.z, face.z, 0.4), ease: 9 },
     })
-    const brutal = amount() >= 1
     for (const [at, side] of jabs) yield* jab(at, side)
     while (time < grab) yield
     // Both hands on his head.
     for (let t = 0; t < holds; t += dt) {
       body.grab = smoothstep(t, 0, 0.16)
       state.hunch = lerp(state.hunch, 0.25, 0.1)
-      if (brutal) knock[2] = 0.5 * smoothstep(t, 0.1, holds) + 0.06 * sin(t * 90)
+      knock[2] = 0.5 * smoothstep(t, 0.1, holds) + 0.06 * sin(t * 90)
       yield
     }
     rig.eyes(spot)
     speaker?.play('tear', { at: { x: spot.x, y: spot.y, z: spot.z } })
-    if (brutal) {
-      blood.hit(spot, upwards, { damage: 90, dead: true, heavy: true })
-      behead()
-      spurts = spec.finish.spurts
-      stain(1)
-    } else {
-      // Without the blood it stays on, and he is thrown on his back.
-      Object.assign(knock, [-1.1, 0, 0])
-      blood?.hit(spot, upwards, { damage: 60 })
-      crack(1, 2)
-    }
+    blood?.hit(spot, upwards, { damage: 90, dead: true, heavy: true })
+    behead()
+    spurts = spec.finish.spurts
+    stain(1)
     actor.windDown(0.3)
     state.wound = 0
     fallen = -1
@@ -280,7 +271,7 @@ export function createBoss({ scene, actor, eyes, layout, blood, speaker, sounds 
     }
     if (!waltz && !(m.held > 0)) waltz = speaker?.play('waltz', { at: chest, loop: true, rise: 1.4, volume: 1.15 }) ?? null
     const hurt = 1 - max(0, m.health) / m.maxHealth
-    paint.uniforms.blood.value = amount() * (1.05 + 0.95 * hurt ** 0.6)
+    paint.uniforms.blood.value = 1.05 + 0.95 * hurt ** 0.6
     paint.glow.color.setRGB(1 + 0.8 * hurt, 1 - 0.5 * hurt, 1 - 0.75 * hurt)
     if (gap() < spec.pops) pop()
     // His mask breaks, a piece at a time. Then he is not where he was.
@@ -322,7 +313,7 @@ export function createBoss({ scene, actor, eyes, layout, blood, speaker, sounds 
   // On his knees. He looks up at Cipe, and waits.
   function beaten() {
     const { falls: down, near, waits } = spec.down, k = smoothstep(time, 0, down)
-    paint.uniforms.blood.value = amount() * 2
+    paint.uniforms.blood.value = 2
     // The small ones run down too, one after another.
     if ((next -= dt) < 0) {
       const other = trip.list.find(one => one !== m)
@@ -331,9 +322,9 @@ export function createBoss({ scene, actor, eyes, layout, blood, speaker, sounds 
     }
     if (!script) {
       Object.assign(state, { kneel: k, slump: smoothstep(time, 0.35, down + 0.5), hunch: damp(state.hunch, 0.4, 5, dt), limp: 0.12 * k, wound: 0.6 * (1 - time / waits) })
-      if ((pulse -= dt) < 0 && amount()) {
+      if ((pulse -= dt) < 0) {
         pulse = 0.22 + 0.2 * random()
-        blood.spray?.drip(rig.chin(spot), 1.5)
+        blood?.spray?.drip(rig.chin(spot), 1.5)
       }
       const close = time > down && gap() < near
       body.ask = close ? 'Finish him' : ''
@@ -381,7 +372,7 @@ export function createBoss({ scene, actor, eyes, layout, blood, speaker, sounds 
           pulse = 0.045
           bones.head.getWorldPosition(spot)
           way.set(sin(state.yaw) * 0.12, 1, cos(state.yaw) * 0.12).applyQuaternion(new Quaternion().setFromAxisAngle(new Vector3(cos(state.yaw), 0, -sin(state.yaw)), (state.fall ?? 0) * PI / 2))
-          blood.spray?.burst(spot, { way, count: 20 * left * beat, speed: 4.4 * (0.4 + 0.6 * left) * beat, wide: 0.17, size: 1.1, lift: 0.9 })
+          blood?.spray?.burst(spot, { way, count: 20 * left * beat, speed: 4.4 * (0.4 + 0.6 * left) * beat, wide: 0.17, size: 1.1, lift: 0.9 })
         }
       }
       if (lost) roll()

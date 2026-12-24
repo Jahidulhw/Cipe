@@ -1,12 +1,11 @@
 import { bay } from '../../config.js'
 import { coast } from './terrain.js'
 
-// What the bay turns into once the day has broken: blood, or black water if
-// blood is turned off. Everything here works in display colours, after the
-// storm has taken the others away. elapsed is the seconds since it broke,
-// source where it started, and gore how much blood there is, 0 to 1.
+// What the bay turns into once the day has broken: blood. Everything here
+// works in display colours, after the storm has taken the others away.
+// elapsed is the seconds since it broke, and source where it started.
 export const goreCommon = `
-  uniform float gore, cracked;
+  uniform float cracked;
   uniform vec3 source, crackAt;
   uniform sampler2D writing;
   varying float below;
@@ -36,51 +35,45 @@ export const goreCommon = `
     return max(most,vec2(brim,brim*.55));
   }
 `
-const when = body => `if (gore > 0. && elapsed >= 0.) { ${body} }`
+const when = body => `if (elapsed >= 0.) { ${body} }`
 
 // Down the towers across the water, the domes and the terraces.
 export const glassRuns = when(`
   vec2 run = runs(abs(n.x) > abs(n.z) ? P.z : P.x,below,P.z < -108. ? 5.2 : 1.25);
   run.x = max(run.x,smoothstep(.55,.9,n.y)*smoothstep(.34,.52,texture2D(detail,P.xz*.075).r));
   vec3 wet = vec3(.5,.34,.34)*(.4*rim + .5*pow(max(0.,dot(refl,sun)),46.));
-  gl_FragColor.rgb = mix(gl_FragColor.rgb,blood(run.y,d)+wet,run.x*gore);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb,blood(run.y,d)+wet,run.x);
 `)
 // Down the glass of the Tide Hall, from the ridge of its roof.
 export const hallRuns = when(`
   vec2 run = runs(abs(n.x) > abs(n.z) ? P.z : P.x,${(bay.hall.y + bay.hall.height + 4.4).toFixed(2)}-P.y,1.05);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb,blood(run.y,d)+.2*rim,run.x*gore);
-  gl_FragColor.a = max(gl_FragColor.a,run.x*gore*.93);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb,blood(run.y,d)+.2*rim,run.x);
+  gl_FragColor.a = max(gl_FragColor.a,run.x*.93);
 `)
 
 // The water, spreading from the shore below her home. It uses what the
 // bay's own shader has worked out about its waves.
-export const bloodWater = `
-  if (elapsed >= 0.) {
-    float reach = elapsed*25. - length(P.xz-source.xz) + 30.*(a.r-.5);
-    float swell = .1*net + .52*small.b + .34*a.r + .3*ripple.x;
-    float shine = .52*rim*env.g + .42*pow(sunDot,60.) + .1*smoothstep(.62,.9,small.b+ripple.y*.3);
-    vec3 ink = vec3(.011,.012,.015) + .05*swell + shine*vec3(.3,.32,.36);
-    vec3 red = mix(vec3(.062,.002,.004),vec3(.2,.007,.01),smoothstep(.28,.72,swell)) + shine*vec3(.37,.07,.075) + .5*pow(sunDot,340.);
-    red += (1.-smoothstep(0.,.5,wash))*vec3(.17,.024,.028);
-    red += (1.-smoothstep(0.,5.,abs(reach-3.)))*vec3(.2,.014,.014);
-    vec3 deepest = mix(ink,red,gore);
-    deepest = mix(deepest,mix(vec3(.15),vec3(.17,.03,.034),gore),(1.-exp(-d*.0075))*.8);
-    gl_FragColor.rgb = mix(gl_FragColor.rgb,deepest,smoothstep(0.,12.,reach)*storm);
-  }
-`
+export const bloodWater = when(`
+  float reach = elapsed*25. - length(P.xz-source.xz) + 30.*(a.r-.5);
+  float swell = .1*net + .52*small.b + .34*a.r + .3*ripple.x;
+  float shine = .52*rim*env.g + .42*pow(sunDot,60.) + .1*smoothstep(.62,.9,small.b+ripple.y*.3);
+  vec3 red = mix(vec3(.062,.002,.004),vec3(.2,.007,.01),smoothstep(.28,.72,swell)) + shine*vec3(.37,.07,.075) + .5*pow(sunDot,340.);
+  red += (1.-smoothstep(0.,.5,wash))*vec3(.17,.024,.028);
+  red += (1.-smoothstep(0.,5.,abs(reach-3.)))*vec3(.2,.014,.014);
+  red = mix(red,vec3(.17,.03,.034),(1.-exp(-d*.0075))*.8);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb,red,smoothstep(0.,12.,reach)*storm);
+`)
 // The fountain pumps it. run is how the water flows there.
-export const bloodJets = `
-  if (elapsed >= 0.) {
-    gl_FragColor.rgb = mix(gl_FragColor.rgb,mix(vec3(.02)+.12*run,blood(.85-.8*run,d)+.13*rim,gore),storm);
-    gl_FragColor.a = mix(gl_FragColor.a,.95,storm*gore);
-  }
-`
+export const bloodJets = when(`
+  gl_FragColor.rgb = mix(gl_FragColor.rgb,blood(.85-.8*run,d)+.13*rim,storm);
+  gl_FragColor.a = mix(gl_FragColor.a,.95,storm);
+`)
 // And it spreads over the plaza floor around it.
 export const bloodPool = when(`
   vec2 from = P.xz-vec2(${bay.plaza.x.toFixed(1)},${bay.plaza.z.toFixed(1)});
   float rough = texture2D(detail,P.xz*.11).r*2.3 + texture2D(detail,P.xz*.47).b*.6;
   float pool = smoothstep(0.,.14,2.1+6.8*(1.-exp(-elapsed*.085))-length(from)+rough);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb,blood(.8,d)+vec3(.5,.36,.36)*(.42*rim+.35*pow(max(dot(refl,sun),0.),40.)),pool*gore*.97);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb,blood(.8,d)+vec3(.5,.36,.36)*(.42*rim+.35*pow(max(dot(refl,sun),0.),40.)),pool*.97);
 `)
 // The same pool, and the water's edge, for his boots.
 export function pooled(x, z, elapsed) {
@@ -92,7 +85,7 @@ export function pooled(x, z, elapsed) {
 export const puddles = when(`
   float low = texture2D(detail,P.xz*.083).r*.55 + texture2D(detail,P.xz*.31+.3).b*.33 + texture2D(detail,P.xz*1.3).r*.12;
   float left = (low-.63+.055*smoothstep(3.,10.,elapsed))*smoothstep(.82,.97,n.y)*smoothstep(1.8,4.,elapsed);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb,blood(.25+.7*smoothstep(.01,.05,left),d)+vec3(.5,.36,.36)*(.34*rim+.25*pow(max(dot(refl,sun),0.),50.)),smoothstep(0.,.022,left)*gore*(.72+.24*smoothstep(.01,.04,left)));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb,blood(.25+.7*smoothstep(.01,.05,left),d)+vec3(.5,.36,.36)*(.34*rim+.25*pow(max(dot(refl,sun),0.),50.)),smoothstep(0.,.022,left)*(.72+.24*smoothstep(.01,.04,left)));
 `)
 // Words smeared on the plaza's wall, one letter after another. u and h run
 // along it and up it.
@@ -101,8 +94,7 @@ export const smeared = `
     vec3 mark = texture2D(writing,vec2(.5+u,h)).rgb;
     float order = mark.g/max(mark.r,.02);
     float on = smoothstep(.26,.4,mark.r)*smoothstep(order-.02,order+.05,(elapsed-2.4)*.17)*inside;
-    vec3 paint = mix(vec3(.013),blood(.12+.75*mark.b,d*.35),gore);
-    gl_FragColor.rgb = mix(gl_FragColor.rgb,paint,on*.96);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb,blood(.12+.75*mark.b,d*.35),on*.96);
   }
 `
 
@@ -139,7 +131,7 @@ export const brokenSky = `
   if (cracked > 0.) {
     gl_FragColor.rgb *= 1.+.5*shard.x;
     gl_FragColor.rgb = mix(gl_FragColor.rgb,vec3(.006),crack*.94);
-    gl_FragColor.rgb = mix(gl_FragColor.rgb,mix(vec3(.75),vec3(.4,.012,.014),gore),heart);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb,vec3(.4,.012,.014),heart);
   }
 `
 
@@ -157,5 +149,5 @@ export const rainShape = range => ({
 export const rainPaint = range => `
   float fade = smoothstep(.4,1.3,d)*(1.-smoothstep(${(range * 0.55).toFixed(1)},${range.toFixed(1)},d));
   float shower = smoothstep(${bay.corruption.rain[0].toFixed(1)},${(bay.corruption.rain[0] + 1).toFixed(1)},elapsed)*(1.-smoothstep(${(bay.corruption.rain[1] - 2).toFixed(1)},${bay.corruption.rain[1].toFixed(1)},elapsed));
-  gl_FragColor = vec4(vec3(.27,.009,.012),fade*shower*gore*.95*smoothstep(.5,.2,abs(st.x-.5))*smoothstep(0.,.3,st.y));
+  gl_FragColor = vec4(vec3(.27,.009,.012),fade*shower*.95*smoothstep(.5,.2,abs(st.x-.5))*smoothstep(0.,.3,st.y));
 `

@@ -294,8 +294,10 @@ kbd:last-child {
 }
 .run-purse { display: none; color: #ffe9a8; }
 .run-purse.shown { display: inline; }
+/* Just under full, so the slots and their shadows are painted as one picture.
+   Otherwise the game stops for a moment the first time they are shown. */
 .run-weapons {
-  position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); gap: 8px;
+  position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); gap: 8px; opacity: 0.999;
 }
 .playing.in-world #run .run-weapons, .playing.in-world #run .run-ammo:not([hidden]) { display: flex; }
 .run-slot {

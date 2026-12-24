@@ -80,13 +80,7 @@ test('he steps out behind Cipe, she shoves Cipe away, and it is her he takes', a
   assert.ok(seen.hushed)
   assert.ok(seen.end - at.gone >= clown.loss.silent - 0.2, `${(seen.end - at.gone).toFixed(1)} s of silence`)
   assert.equal(seen.his, 1)
-  assert.ok(seen.kinds.includes('pool') && seen.kinds.filter(kind => kind === 'splat').length > 3)
-})
-
-test('with blood off there is none, and the grass still lies flat', async () => {
-  const { seen } = await loss(undefined, { gore: 'off' })
-  assert.deepEqual([...new Set(seen.kinds)], ['press'])
-  assert.equal(seen.his, 0)
+  assert.ok(seen.kinds.includes('press') && seen.kinds.includes('pool') && seen.kinds.filter(kind => kind === 'splat').length > 3)
 })
 
 test('it goes on even if he never kneels, or if he stands up again', async () => {
