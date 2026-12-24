@@ -142,7 +142,8 @@ export function createVoice({ sounds, duck = () => {}, settings = guide, load = 
   function start(id) {
     if (speaking()) fall(line.playing, 0.06)
     const clip = clipFor(id)
-    line = { ...entries[id], id, clip, time: 0, playing: paused ? null : play(clip) }
+    const entry = entries[id]
+    line = { ...entry, id, clip, time: 0, playing: paused ? null : play(clip, { volume: entry.volume }) }
     return clip.length
   }
   const phrase = () => clips.get('hum').length / tune.phrases.length
@@ -224,7 +225,7 @@ export function createVoice({ sounds, duck = () => {}, settings = guide, load = 
       if (on) {
         if (speaking()) fall(line.playing, 0.05)
         sing(false)
-      } else if (speaking()) line.playing = play(line.clip, { at: line.time })
+      } else if (speaking()) line.playing = play(line.clip, { at: line.time, volume: line.volume })
     },
     // Stop everything, softly.
     stop(seconds = 0.25) {

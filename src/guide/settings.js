@@ -29,11 +29,11 @@ export const guide = {
   voice: {
     folder: '/voice/guide/', type: '.mp3',
     volume: 0.9,
-    hum: 0.4, // how loud she hums next to talking
+    hum: 0.55, // how loud she hums next to talking
     near: 2.5, fade: 1.3, // full volume this close, then quieter with distance
     hold: 0.9, // the subtitle stays this long after the words
     // The music's volume while she talks and hums, and the time to get there.
-    music: { talking: 0.35, humming: 0.6, ease: 0.16 },
+    music: { talking: 0.35, humming: 0.5, ease: 0.16 },
     // The babble in each mood: its pitch in Hz, how much the melody of her
     // speech moves, how fast she talks, how breathy she is, and a tremble.
     moods: {
@@ -79,14 +79,15 @@ export const guide = {
     noise: { says: '…Wait. Did you hear that?', mood: 'scared' },
   },
   // Little sounds between the lines, never the same one twice in a row. The
-  // files are giggle-1.mp3, giggle-2.mp3 and so on, in this order. shut keeps
-  // her mouth closed, and face: false leaves the face she already has.
+  // files are giggle-1.mp3, giggle-2.mp3 and so on, in this order. volume is
+  // next to talking, shut keeps her mouth closed, and face: false leaves the
+  // face she already has.
   sounds: {
-    giggle: [{ says: 'Hehe!' }, { says: 'Hihihi!' }, { says: 'Ehehe…' }, { says: 'Fufu…' }].map(s => ({ ...s, mood: 'laugh' })),
-    gasp: [{ says: '(gasps)' }, { says: 'Ah!' }, { says: 'Oh!' }].map(s => ({ ...s, mood: 'wow' })),
-    mm: [{ says: 'Mm!' }, { says: 'Mm-hm!' }, { says: 'Mm…' }].map(s => ({ ...s, mood: 'happy', face: false, shut: true })),
-    yawn: [{ says: '(yawns)' }, { says: 'Fwaah…' }, { says: 'Aah… mm…' }].map(s => ({ ...s, mood: 'sleepy' })),
-    effort: [{ says: 'Hup!' }, { says: 'Nn!' }, { says: 'Eh… phew.' }].map(s => ({ ...s, mood: 'happy' })),
+    giggle: [{ says: 'Hehe!' }, { says: 'Hihihi!' }, { says: 'Ehehe…' }, { says: 'Fufu…' }].map(s => ({ ...s, mood: 'laugh', volume: 0.8 })),
+    gasp: [{ says: '(gasps)' }, { says: 'Ah!' }, { says: 'Oh!' }].map(s => ({ ...s, mood: 'wow', volume: 0.65 })),
+    mm: [{ says: 'Mm!' }, { says: 'Mm-hm!' }, { says: 'Mm…' }].map(s => ({ ...s, mood: 'happy', volume: 0.75, face: false, shut: true })),
+    yawn: [{ says: '(yawns)' }, { says: 'Fwaah…' }, { says: 'Aah… mm…' }].map(s => ({ ...s, mood: 'sleepy', volume: 0.7 })),
+    effort: [{ says: 'Hup!' }, { says: 'Nn!' }, { says: 'Eh… phew.' }].map(s => ({ ...s, mood: 'happy', volume: 0.75, face: false })),
   },
   // The tune she hums as she walks, in hum.mp3 or by the babble. A new one in
   // G, like the map's music. Each row is one breath: [note, beats], or null

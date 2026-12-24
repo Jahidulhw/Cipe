@@ -133,7 +133,7 @@ function curves(names) {
 const names = ['pitch', 'voice', 'air', 'hiss', 'f1', 'f2', 'f3', 'closed']
 
 // The voice itself. pitch is in semitones around base Hz.
-function sing(curve, seconds, { base, breath, shake = 0, vibrato = 0.18, seed = 1, level = 0.1 }) {
+function sing(curve, seconds, { base, breath, shake = 0, vibrato = 0.05, seed = 1, level = 0.1 }) {
   const c = curve.bake(seconds)
   const n = Math.round(seconds * rate)
   const out = new Float32Array(n)
@@ -196,7 +196,7 @@ function sing(curve, seconds, { base, breath, shake = 0, vibrato = 0.18, seed = 
     hissA = s
     // Air that slips past the voice, above it, is what makes it breathy.
     veil += 0.55 * (white - veil)
-    y += s * mix(c.hiss) * 0.07 + (white - veil) * (0.4 + 0.6 * flow) * mix(c.air) * breath * 0.11
+    y += s * mix(c.hiss) * 0.26 + (white - veil) * (0.4 + 0.6 * flow) * mix(c.air) * breath * 0.11
     // Take the edge off the top and the rumble off the bottom.
     top += 0.85 * (y - top)
     rumble += 0.022 * (top - rumble)
@@ -247,8 +247,8 @@ function draw(notes, curve) {
     if (note.whisper) {
       curve.shape(start, vowels.i)
       curve.set(start, { voice: 0, air: 0.3, hiss: 0.02, closed: 0 })
-      curve.set(start + 0.05, { hiss: 0.62 })
-      curve.set(end - 0.08, { hiss: 0.5 })
+      curve.set(start + 0.05, { hiss: 0.95 })
+      curve.set(end - 0.08, { hiss: 0.7 })
       curve.set(end, { hiss: 0, air: 0, voice: 0 })
       continue
     }
