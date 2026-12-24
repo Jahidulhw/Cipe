@@ -15,11 +15,11 @@ export function breakBay(built, renderer, garden) {
     material.stencilWrite = true
     material.stencilRef = 1
     material.stencilZPass = ReplaceStencilOp
-    if (material.transparent) material.alphaTest = 0.045
+    if (material.transparent) material.alphaTest = 0.01
   })
   const size = new Vector2(), frame = { value: null }
   const material = new ShaderMaterial({
-    uniforms: { frame }, toneMapped: false, depthTest: false, depthWrite: false,
+    uniforms: { frame, flower: { value: false } }, toneMapped: false, depthTest: false, depthWrite: false,
     stencilWrite: true, stencilFunc: EqualStencilFunc, stencilRef: 0,
     vertexShader: `
       varying vec2 st;
@@ -30,10 +30,16 @@ export function breakBay(built, renderer, garden) {
     fragmentShader: `
       varying vec2 st;
       uniform sampler2D frame;
+      uniform bool flower;
       void main() {
-        float light = dot(texture2D(frame, st).rgb, vec3(.24, .66, .10));
+        vec3 rgb = texture2D(frame, st).rgb;
+        float light = dot(rgb, vec3(.24, .66, .10));
         float edge = smoothstep(.08, .54, dot(st-.5, st-.5));
-        gl_FragColor = vec4(vec3((.016 + light * .99) * (1. - .46 * edge)), 1.);
+        vec3 grey = vec3((.016 + light * .99) * (1. - .46 * edge));
+        // Transparent sparks mark the scenery behind them too. Keep just
+        // the blue-green light there, even if a first-person hand overlaps.
+        float lightOfPetals = smoothstep(.012, .14, min(rgb.b, rgb.g) - rgb.r);
+        gl_FragColor = vec4(flower ? mix(grey, rgb, lightOfPetals) : grey, 1.);
       }`,
   })
   const quad = new FullScreenQuad(material)
@@ -46,7 +52,14 @@ export function breakBay(built, renderer, garden) {
     renderer.copyFramebufferToTexture(frame.value)
     const auto = renderer.autoClear
     renderer.autoClear = false
-    try { quad.render(renderer) } finally { renderer.autoClear = auto }
+    try {
+      for (const layer of [0, 1]) {
+        material.stencilRef = layer
+        material.uniforms.flower.value = layer === 1
+        material.uniformsNeedUpdate = true
+        quad.render(renderer)
+      }
+    } finally { renderer.autoClear = auto }
   }
   return {
     restore() {
