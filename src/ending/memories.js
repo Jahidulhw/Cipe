@@ -14,17 +14,21 @@ export function createMemories(place, voice) {
     [place.bench, 'The nap bench', 'doze'],
     [place.loss, 'Her flower', null],
   ].map(([p, name, line]) => ({ x: p.x, y: place.elevation(p.x, p.z) + guide.size, z: p.z, name, line }))
+  const pending = []
   let next = 0, source = null
   return {
     get next() { return stops[next] },
-    get ready() { return !stops[next].line && !voice.speaking },
+    get ready() { return !stops[next].line && !pending.length && !voice.speaking },
     prepare: pause => voice.prepare(pause, [...stops.slice(0, -1).map(p => p.line), 'giggle-1']),
     update(dt, cipe, yaw) {
       const stop = stops[next]
-      if (stop.line && !voice.caption && distance(cipe, stop) < tour.close.far) {
-        source = stop
-        voice.say(stop.line)
+      if (stop.line && distance(cipe, stop) < tour.close.far) {
+        pending.push(stop)
         next++
+      }
+      if (pending.length && !voice.speaking) {
+        source = pending.shift()
+        voice.say(source.line)
       }
       if (source) voice.update(dt, source, cipe, yaw)
     },

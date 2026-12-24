@@ -287,7 +287,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     await pause()
     await Promise.all([compileViews(built.scene, cut), built.look.compile?.(), tale && compileHands(), bothSides])
     await meetShaders(pause)
-    // A dev selection may change while shaders compile. Keep builds serial
+    if (level === 0 && map === rotation.next() && order === orders) {
+      hud.warm()
+      await warmPortal(built, cut, toWorld, link, pause)
+    }
+    // A dev selection may change while shaders compile or warm. Keep builds serial
     // and never show a stale preview, even with several quick key presses.
     if (map !== rotation.next() || order !== orders) {
       soundtrack.dispose?.()
@@ -297,10 +301,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       built.dispose()
       preparing = false
       return prepare()
-    }
-    if (level === 0) {
-      hud.warm()
-      await warmPortal(built, cut, toWorld, link, pause)
     }
     const rng = createRandom(seed ^ 0x9e3779b9)
     w = {

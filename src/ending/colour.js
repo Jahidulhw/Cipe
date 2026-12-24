@@ -54,8 +54,10 @@ export function createColour(scene, renderer, origin) {
       const lift = smoothstep(u, 0.015, 0.84)
       const { x, y, z } = origin
       camera.aspect = aspect
-      camera.position.set(x + lerp(0.45, 10, lift), y + lerp(0.72, 14, lift), z + lerp(1.3, 16, lift))
-      camera.lookAt(x - 10 * lift, y + 2.6 * lift, z - 18 * lift)
+      // Pull back along the tour clearing, out of the random tree crowns.
+      camera.position.set(x + lerp(0.45, -6, lift), y + lerp(0.72, 11, lift), z + lerp(1.3, 10, lift))
+      const pan = smoothstep(u, 0.4, 1)
+      camera.lookAt(x - 5 * lift - 8 * pan, y + pan, z - 7 * lift - 15 * pan)
       camera.updateProjectionMatrix()
       // Slow over the petals, then across the inlet, and finally out to sea.
       radius.value = 0.3 + 9 * u + 290 * u ** 3 + 200 * u ** 12

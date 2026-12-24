@@ -35,7 +35,9 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
   built.loot.length = 0
   built.takeFigure()
 
-  const voice = createVoice({ sounds })
+  const voice = createVoice({
+    sounds, settings: { ...guide, voice: { ...guide.voice, near: guide.tour.close.far, fade: 0.45 } },
+  })
   const memories = createMemories(place, voice)
   const trace = tracePath(built.scene, place)
   await memories.prepare(world.pause)
@@ -123,6 +125,7 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
           change('won')
         }
       } else afterFight(dt, cipe, view)
+      if (phase === 'black') return
       actor.update(dt, cipe)
       bloom.update(dt, cipe, yaw)
       speaker.update(cipe, yaw)

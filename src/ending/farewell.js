@@ -37,12 +37,12 @@ export function createFarewell({ place, site, body, built, renderer, voice, spea
       body.dark = 1 - smoothstep(time, 0, 1.3)
       body.look = { ...flower, ease: 3 }
       if (body.seat) return
+      body.dark = 0
       root.position.set(door.x, door.y, door.z)
       root.rotation.y = yaw + Math.PI
       root.visible = true
       change('door')
     } else if (phase === 'door') {
-      built.door.update(time, false)
       const middle = { ...door, y: door.y + height / 2 }
       body.look = time < 1.15 ? { ...middle, ease: 5 } : null
       const near = distance(cipe, door)
@@ -82,6 +82,9 @@ export function createFarewell({ place, site, body, built, renderer, voice, spea
   }
 
   function draw(phase, time, aspect, flower) {
+    // The ordinary encounter remains sealed. Override its lock on every
+    // drawn frame, including the still frame when pausing or resizing.
+    if (root.visible) built.door.update(time, false)
     if (phase === 'black' || phase === 'credits') return true
     if (phase !== 'sit' && phase !== 'flower') return false
     const { x, y, z } = flower
