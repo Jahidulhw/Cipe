@@ -99,9 +99,11 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
 
   return {
     body, bloom, actor, boss, speaker, touring: true, rewards: false,
+    preview: bay.preview,
     get encounter() { return { phase: 'boss', final: true, locked: phase === 'fight' } },
     start() {
       entered()
+      garden.visible = true
       // The entrance disappears behind him. No invisible posts left there.
       layout.seal(false)
       for (const box of layout.boxes.filter(b => b.kind === 'door')) layout.boxes.splice(layout.boxes.indexOf(box), 1)

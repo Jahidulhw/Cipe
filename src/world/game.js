@@ -1087,7 +1087,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function drawDoorway(view) {
     lastRoomView = view
     if (!w || doorway.angle < 0.01 || space !== 'room') return
-    portals.draw({
+    const visible = portals.draw({
       view, frame: roomEnd, other: w.built.scene, carry: w.toWorld, cut: w.cut, far: world.far,
       around: enter => {
         if (!bodyNearDoorway()) return
@@ -1095,6 +1095,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         else restoreBody()
       },
     })
+    if (visible) w.story?.preview?.()
   }
 
   // Draw the world from beyond the door, or the room if the shoulder

@@ -10,6 +10,9 @@ export function breakBay(built, renderer, garden) {
   look.uniforms.elapsed.value = bay.corruption.rain[1] + bay.corruption.skylineFall
   look.uniforms.cracked.value = 1
   look.update(0)
+  // During the bedroom preview the doorway owns stencil 1. Only start
+  // marking the flower with that value once Cipe is on the other side.
+  garden.visible = false
   garden.traverse(({ material }) => {
     if (!material) return
     material.stencilWrite = true
@@ -35,7 +38,7 @@ export function breakBay(built, renderer, garden) {
         vec3 rgb = texture2D(frame, st).rgb;
         float light = dot(rgb, vec3(.24, .66, .10));
         float edge = smoothstep(.08, .54, dot(st-.5, st-.5));
-        vec3 grey = vec3((.016 + light * .99) * (1. - .46 * edge));
+        vec3 grey = vec3((.014 + light * (.72 + .23 * light)) * (1. - .46 * edge));
         // Transparent sparks mark the scenery behind them too. Keep just
         // the blue-green light there, even if a first-person hand overlaps.
         float lightOfPetals = smoothstep(.012, .14, min(rgb.b, rgb.g) - rgb.r);
@@ -43,7 +46,7 @@ export function breakBay(built, renderer, garden) {
       }`,
   })
   const quad = new FullScreenQuad(material)
-  built.finishFrame = () => {
+  function grade(preview) {
     renderer.getDrawingBufferSize(size)
     if (frame.value?.image.width !== size.x || frame.value.image.height !== size.y) {
       frame.value?.dispose()
@@ -53,15 +56,18 @@ export function breakBay(built, renderer, garden) {
     const auto = renderer.autoClear
     renderer.autoClear = false
     try {
-      for (const layer of [0, 1]) {
+      // In the room draw only inside the opening. Leave the bedroom lit.
+      for (const layer of preview ? [1] : [0, 1]) {
         material.stencilRef = layer
-        material.uniforms.flower.value = layer === 1
+        material.uniforms.flower.value = !preview && layer === 1
         material.uniformsNeedUpdate = true
         quad.render(renderer)
       }
     } finally { renderer.autoClear = auto }
   }
+  built.finishFrame = () => grade(false)
   return {
+    preview: () => grade(true),
     restore() {
       built.finishFrame = look.finishFrame
       look.restore()
