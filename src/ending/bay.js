@@ -1,0 +1,58 @@
+import { EqualStencilFunc, FramebufferTexture, ReplaceStencilOp, ShaderMaterial, Vector2 } from 'three'
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
+import { bay } from '../config.js'
+
+// Start after the last collapse and the rain. The usual hunt grade preserves
+// red and cyan everywhere. Here only Pip's flower can keep its colour.
+export function breakBay(built, renderer, garden) {
+  const { look } = built
+  look.corrupt()
+  look.uniforms.elapsed.value = bay.corruption.rain[1] + bay.corruption.skylineFall
+  look.uniforms.cracked.value = 1
+  look.update(0)
+  garden.traverse(({ material }) => {
+    if (!material) return
+    material.stencilWrite = true
+    material.stencilRef = 1
+    material.stencilZPass = ReplaceStencilOp
+    if (material.transparent) material.alphaTest = 0.045
+  })
+  const size = new Vector2(), frame = { value: null }
+  const material = new ShaderMaterial({
+    uniforms: { frame }, toneMapped: false, depthTest: false, depthWrite: false,
+    stencilWrite: true, stencilFunc: EqualStencilFunc, stencilRef: 0,
+    vertexShader: `
+      varying vec2 st;
+      void main() {
+        st = uv;
+        gl_Position = vec4(position.xy, 0., 1.);
+      }`,
+    fragmentShader: `
+      varying vec2 st;
+      uniform sampler2D frame;
+      void main() {
+        float light = dot(texture2D(frame, st).rgb, vec3(.24, .66, .10));
+        float edge = smoothstep(.08, .54, dot(st-.5, st-.5));
+        gl_FragColor = vec4(vec3((.016 + light * .99) * (1. - .46 * edge)), 1.);
+      }`,
+  })
+  const quad = new FullScreenQuad(material)
+  built.finishFrame = () => {
+    renderer.getDrawingBufferSize(size)
+    if (frame.value?.image.width !== size.x || frame.value.image.height !== size.y) {
+      frame.value?.dispose()
+      frame.value = new FramebufferTexture(size.x, size.y)
+    }
+    renderer.copyFramebufferToTexture(frame.value)
+    const auto = renderer.autoClear
+    renderer.autoClear = false
+    try { quad.render(renderer) } finally { renderer.autoClear = auto }
+  }
+  return {
+    dispose() {
+      frame.value?.dispose()
+      quad.dispose()
+      material.dispose()
+    },
+  }
+}

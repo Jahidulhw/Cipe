@@ -1,0 +1,8 @@
+body[data-ending] #run { filter: grayscale(1); }
+body[data-ending] #run .run-info,
+body[data-ending] #run .run-reward,
+body[data-ending] #look-hint,
+body[data-ending]:not([data-ending="fight"]) #reticle,
+body[data-ending]:not([data-ending="fight"]) #run .run-bars {
+  display: none;
+}

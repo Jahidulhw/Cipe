@@ -162,7 +162,7 @@ export function createStory({ sounds, save, search = '' }) {
     // for all of it, 'later' for a trip after it, 'boss' or 'finish' for the
     // end of that one, or null for what is due.
     next(part) {
-      later = ['later', 'boss', 'finish'].includes(part) ? part : null
+      later = ['later', 'boss', 'finish', 'finalVisit'].includes(part) ? part : null
       again = Boolean(part) && !later
       from = again && part in starts ? part : null
     },
@@ -174,6 +174,10 @@ export function createStory({ sounds, save, search = '' }) {
     async join(world) {
       if (!here(world.map.id)) return null
       speaker.prepare(world.pause)
+      if (later === 'finalVisit') {
+        const { createFinalVisit } = await import('../ending/index.js')
+        return createFinalVisit(world, { sounds, speaker, entered: () => { later = null } })
+      }
       return waiting(world.map.id) ? tell(world) : visit(world)
     },
     // What he holds in the world, for his palm and for the first-person view,

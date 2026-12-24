@@ -282,7 +282,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         reward(coinSpec.kill[m.type], 'Boss defeated')
       },
     }
-    const tale = await story.join({ map, built, layout, sounds: soundtrack, pause, blood, trip, bodies: makeBody, stain(level) { stained.level = level && Math.max(stained.level, level) } })
+    const tale = await story.join({ map, renderer, built, layout, sounds: soundtrack, pause, blood, trip, bodies: makeBody, stain(level) { stained.level = level && Math.max(stained.level, level) } })
     // Compile the world's shaders, plain and cut at the doorway, before it shows.
     await pause()
     await Promise.all([compileViews(built.scene, cut), built.look.compile?.(), tale && compileHands(), bothSides])
@@ -683,6 +683,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // Input while beyond the door. The room's own handlers ignore these keys out here.
   document.addEventListener('keydown', event => {
     keys.add(event.code)
+    if (import.meta.env.DEV && event.code === 'KeyK' && controls.active() && !event.repeat) return replay('finalVisit')
     if (import.meta.env.DEV && event.code === 'KeyM' && space === 'room' && controls.active() && !event.repeat && !busy()) {
       if (doorway.open || doorway.angle || w?.entered || holding) return hud.say('Close the door first.')
       const next = rotation.cycle()
@@ -914,7 +915,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
   function pickUp() {
     const { figure } = w.layout
-    if (w.carrying || Math.hypot(camera.position.x - figure.x, camera.position.z - figure.z) > journey.pickup) return
+    if (!w.built.figure.visible || w.carrying || Math.hypot(camera.position.x - figure.x, camera.position.z - figure.z) > journey.pickup) return
     w.carrying = true
     w.built.takeFigure()
     hud.carrying(true)
@@ -1366,7 +1367,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     hud.bars(w.health / combat.health, stamina.value / staminaSpec.max)
     hud.weapons(armed() ? slots() : [], w.slot)
     hud.ammo(id, held ? held.loaded : null, held ? held.reserve : null, held ? held.reloadShare : 0)
-    const nearFigure = !w.carrying && Math.hypot(camera.position.x - layout.figure.x, camera.position.z - layout.figure.z) < journey.pickup
+    const nearFigure = built.figure.visible && !w.carrying && Math.hypot(camera.position.x - layout.figure.x, camera.position.z - layout.figure.z) < journey.pickup
     const { ask = '', share = null, key = 'E', seat = null } = w.story?.body ?? {}
     if (!controls.active()) hud.prompt('')
     else if (ask) hud.prompt(ask, share, key, true)
