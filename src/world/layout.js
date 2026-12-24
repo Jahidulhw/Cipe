@@ -35,32 +35,46 @@ export function createLayout(seed, level = 0, map = worlds[0]) {
   // Hide the figure far away, right behind tall cover, out of sight of the door.
   const tall = boxes.filter(box => box.h >= sightHeight && opaque(box))
   const candidates = []
+  const coinSites = []
   let farthest = -1
   for (let i = 0; i < fromDoor.length; i++) {
     if (!Number.isFinite(fromDoor[i])) continue
     const { x, z } = grid.centre(i)
     if (!map.loot.allowed(x, z)) continue
+    const distance = Math.hypot(x - door.x, z - door.z)
+    if (distance >= coins.lootDistance) coinSites.push(i)
     if (farthest < 0 || fromDoor[i] > fromDoor[farthest]) farthest = i
-    if (Math.hypot(x - door.x, z - door.z) < world.figureDistance) continue
+    if (distance < world.figureDistance) continue
     if (!tall.some(box => rectDistance(box, x, z) < 1.3)) continue
     if (segmentClear(tall, spawn.x, spawn.z, x, z, 0, sightHeight)) continue
     candidates.push(i)
   }
   if (farthest < 0) throw new Error(`No reachable loot sites in ${map.id}`)
   const figure = grid.centre(candidates.length ? rng.pick(candidates) : farthest)
-  // Coins lying about, on open ground away from the door.
+  // Lead away from the entrance, then scatter the rest across reachable ground.
   const loot = []
-  for (let tries = 0; loot.length < coins.piles && tries < 2000; tries++) {
-    const i = Math.floor(rng() * fromDoor.length)
-    if (!Number.isFinite(fromDoor[i])) continue
+  function placeCoin(i) {
     const { x, z } = grid.centre(i)
-    if (!map.loot.allowed(x, z)) continue
-    if (Math.hypot(x - door.x, z - door.z) < coins.lootDistance) continue
-    if (loot.some(pile => Math.hypot(pile.x - x, pile.z - z) < 4)) continue
+    if (Math.hypot(x - figure.x, z - figure.z) < coins.spacing) return
+    if (loot.some(pile => Math.hypot(pile.x - x, pile.z - z) < coins.spacing)) return
     loot.push({ x, z, value: Math.round(rng.range(...coins.pile)) })
   }
-  // The door's posts are solid. Monsters keep clear of the opening.
+  const stride = Math.ceil(coins.spacing / cell) * cell
   const across = { x: -facing.z, z: facing.x }
+  for (let n = 0; n < Math.min(coins.trail, coins.piles); n++) {
+    const d = coins.lootDistance + cell + stride * n
+    const offset = map.loot.trailOffset?.(d) ?? 0
+    const i = grid.index(door.x + facing.x * d + across.x * offset, door.z + facing.z * d + across.z * offset)
+    if (coinSites.includes(i)) placeCoin(i)
+  }
+  while (coinSites.length && loot.length < coins.piles) {
+    const index = Math.floor(rng() * coinSites.length)
+    const site = coinSites[index]
+    coinSites[index] = coinSites[coinSites.length - 1]
+    coinSites.pop()
+    placeCoin(site)
+  }
+  // The door's posts are solid. Monsters keep clear of the opening.
   const flat = Math.abs(across.x) > 0.5
   const { width, height, frame } = world.door
   for (const side of [-1, 1]) {
@@ -72,12 +86,21 @@ export function createLayout(seed, level = 0, map = worlds[0]) {
   const reachOut = 2 * portal.keepOut
   const keepOut = { x: door.x, z: door.z,
     w: flat ? width + 2 * frame : reachOut, d: flat ? reachOut : width + 2 * frame, h: height }
-  return { ...site, map, seed, level, half, spawn, figure, loot, keepOut, grid, reach: fromDoor }
+  // One removable solid for movement, the camera, shots and thrown cans.
+  const panel = { kind: 'seal', x: door.x, z: door.z, h: height,
+    w: flat ? width : world.door.depth, d: flat ? world.door.depth : width }
+  function seal(locked) {
+    const i = boxes.indexOf(panel)
+    if (locked && i < 0) boxes.push(panel)
+    if (!locked && i >= 0) boxes.splice(i, 1)
+  }
+  return { ...site, map, seed, level, half, spawn, figure, loot, keepOut, grid, reach: fromDoor, seal }
 }
 
 // The settings for the nth door, counting from 0: each is a little harder.
 export function difficulty(level) {
   const { harder } = journey
+  level = Math.min(level, harder.cap)
   return {
     quiet: Math.max(harder.minQuiet, journey.quiet + harder.quiet * level),
     health: 1 + harder.health * level,

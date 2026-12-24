@@ -1,4 +1,4 @@
-// Short sounds made on the fly with Web Audio, so nothing is downloaded.
+// Share the gesture-unlocked context between effects and map soundtracks.
 export function createSounds() {
   let context = null
   let noise = null
@@ -52,7 +52,7 @@ export function createSounds() {
   }
 
   return {
-    tone, hiss,
+    ready, tone, hiss,
     swing: () => hiss({ from: 500, to: 2400, length: 0.18, peak: 0.25, q: 2 }),
     throw: () => hiss({ from: 1200, to: 400, length: 0.14, peak: 0.18, q: 3 }),
     hit() {

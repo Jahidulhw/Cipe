@@ -33,9 +33,11 @@ function segment(x, z, ax, az, bx, bz) {
   const t = max(0, min(1, ((x-ax)*dx + (z-az)*dz) / (dx*dx+dz*dz)))
   return hypot(x-ax-t*dx, z-az-t*dz)
 }
+export function pathOffset(t) {
+  return 3.9*sin(t*0.157)*ramp(2, 16, t)
+}
 export function path(x, z) {
-  const t = bay.entrance.z-z
-  const center = 3.9*sin(t*0.157)*ramp(2, 16, t)
+  const center = pathOffset(bay.entrance.z-z)
   return min(
     hypot(x-center, max(0, z-bay.entrance.z, -14-z)) - bay.pathWidth/2,
     segment(x,z,-2,22,-16,5) - 1.55,

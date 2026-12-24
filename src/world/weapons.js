@@ -4,16 +4,20 @@ import { thumbnail } from '../firearms/thumbnails.js'
 // The hotbar's pictures: a fist drawn here, the guns rendered from their
 // armory models.
 const fistArt = `
-    <g fill="#d9a77f" stroke="#7a5238" stroke-width="2" stroke-linejoin="round">
-      <rect x="30" y="20" width="40" height="34" rx="9"/>
-      <path d="M30 30h-6a6 6 0 0 0 0 12h6"/>
-      <path d="M38 20v14M48 20v14M58 20v14" fill="none"/>
-      <path d="M30 44h22a6 6 0 0 0 0-10H38" fill="#e7b893"/>
-    </g>
-    <rect x="34" y="54" width="32" height="10" rx="3" fill="#252631"/>`
+    <g transform="rotate(-16 36 36)" stroke-linejoin="round" stroke-linecap="round">
+      <path fill="#383248" stroke="#f8dfbf" stroke-width="3" d="M15 33V17Q16 7 28 10Q34 2 42 9Q52 7 55 15Q64 15 64 25V37Q63 46 55 53V65H21V53Q7 40 9 36Z"/>
+      <g stroke="#673829" stroke-width="2.4">
+        <path fill="#e68f5e" d="M23 56V50L14 34L24 17L61 25V37Q61 45 53 51V56Z"/>
+        <path fill="#ffcb95" d="M17 31V18Q17 10 29 12Q34 5 42 11Q51 9 54 17Q62 16 62 25V32Q61 39 52 36Q46 40 40 35Q35 39 29 34L24 36Z"/>
+        <path fill="none" d="M29 12V25M42 11V30Q42 34 40 35M54 17V31Q54 35 52 36"/>
+        <path fill="#ffb478" d="M22 50Q9 43 12 34L18 26L38 27Q43 36 34 39L27 40Q34 42 34 48"/>
+      </g>
+      <path fill="none" stroke="#ffe6bd" stroke-width="3.5" d="M22 17H25M33 14H38M46 16H49M20 31H34"/>
+      <path fill="none" stroke="#9e89cb" stroke-width="3" d="M26 60H50"/>
+    </g>`
 
 export function gunPicture(id) {
-  if (id === 'fist') return `<svg viewBox="0 0 100 70" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${fistArt}</svg>`
+  if (id === 'fist') return `<svg viewBox="0 0 74 74" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${fistArt}</svg>`
   const src = thumbnail(id)
   return src ? `<img alt="" src="${src}">` : ''
 }

@@ -1,4 +1,4 @@
-import { AlwaysStencilFunc, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, ReplaceStencilOp, Scene, Vector2, Vector3 } from 'three'
+import { AlwaysStencilFunc, Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, ReplaceStencilOp, Scene, ShaderMaterial, Vector2, Vector3 } from 'three'
 import { local, opening } from './link.js'
 
 // Draws the space on the other side of an opening into the part of the
@@ -10,7 +10,22 @@ import { local, opening } from './link.js'
 //    it is even considered.
 export function createPortalRenderer(renderer) {
   const maskScene = new Scene()
-  const mask = new Mesh(new PlaneGeometry(opening.width, opening.height), new MeshBasicMaterial({
+  // A tilted doorway can straddle the near plane. Keep its whole silhouette
+  // and test the original depth per pixel so the door and player still occlude it.
+  const mask = new Mesh(new PlaneGeometry(opening.width, opening.height), new ShaderMaterial({
+    vertexShader: `
+      varying float clipZ;
+      void main() {
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        clipZ = gl_Position.z;
+        gl_Position.z = 0.0;
+      }`,
+    fragmentShader: `
+      varying float clipZ;
+      void main() {
+        gl_FragDepth = clamp(0.5 + 0.5 * clipZ * gl_FragCoord.w, 0.0, 1.0);
+        gl_FragColor = vec4(0.0);
+      }`,
     colorWrite: false, depthWrite: false,
     stencilWrite: true, stencilRef: 1, stencilFunc: AlwaysStencilFunc, stencilZPass: ReplaceStencilOp,
   }))
@@ -22,9 +37,14 @@ export function createPortalRenderer(renderer) {
   const corner = new Vector3(), size = new Vector2()
   const frameMatrix = new Matrix4()
 
-  function placeMask(frame) {
+  function placeMask(frame, ahead) {
     // The plane faces +Z; turn it to face out of the opening's front.
     frameMatrix.makeRotationY(frame.yaw + Math.PI).setPosition(frame.x, opening.height / 2, frame.z)
+    // Avoid a zero-area projection if a frame lands exactly on the threshold.
+    if (ahead < 1e-5) {
+      frameMatrix.elements[12] += Math.sin(frame.yaw) * (1e-5 - ahead)
+      frameMatrix.elements[14] += Math.cos(frame.yaw) * (1e-5 - ahead)
+    }
     mask.matrix.copy(frameMatrix)
     mask.matrixWorld.copy(frameMatrix)
   }
@@ -37,7 +57,7 @@ export function createPortalRenderer(renderer) {
     for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       corner.set(x * opening.width / 2, y * opening.height / 2, 0).applyMatrix4(mask.matrixWorld)
       corner.applyMatrix4(view.matrixWorldInverse)
-      if (corner.z > -view.near) { behind++; continue }
+      if (corner.z >= 0) { behind++; continue }
       corner.applyMatrix4(view.projectionMatrix)
       left = Math.min(left, corner.x); right = Math.max(right, corner.x)
       bottom = Math.min(bottom, corner.y); top = Math.max(top, corner.y)
@@ -59,8 +79,9 @@ export function createPortalRenderer(renderer) {
   // other side, to put Cipe's body there while he stands in the doorway.
   // Returns whether anything was drawn.
   function draw({ view, frame, other, carry, cut, far, around }) {
-    if (local(frame, view.position).ahead <= 0) return false
-    placeMask(frame)
+    const { ahead } = local(frame, view.position)
+    if (ahead < 0) return false
+    placeMask(frame, ahead)
     view.updateMatrixWorld()
     const rect = screenRect(view)
     if (rect === false) return false
@@ -77,6 +98,7 @@ export function createPortalRenderer(renderer) {
     stencil.setLocked(true)
 
     through.fov = view.fov
+    through.zoom = view.zoom
     through.aspect = view.aspect
     through.near = view.near
     through.far = far

@@ -1,17 +1,40 @@
 import { combat, monsters, player as playerSpec } from '../config.js'
-import { collide, flowField, nextStep, segmentClear } from './space.js'
+import { collide, createGrid, flowField, nextStep, segmentClear } from './space.js'
 
-// The monsters of one world. makeBody(type) gives each one an optional
-// look with sync(monster) and remove(); the logic runs without it in tests.
+// Wider creatures need routes with more clearance. Reuse one field per size,
+// and only refresh it when something actually needs to go around cover.
+function navigation(layout, solid, radius) {
+  const { half, terrain, grid: base } = layout
+  const pad = Math.max(radius, base.cell * 0.51)
+  const grid = createGrid(solid, half * 2, base.cell, pad)
+  if (terrain) for (let i = 0; i < grid.blocked.length; i++) {
+    const { x, z } = grid.centre(i)
+    if (terrain.edge(x, z) < radius) grid.blocked[i] = 1
+  }
+  let field, target, last
+  return {
+    grid,
+    route(player, time) {
+      const cell = grid.index(player.x, player.z)
+      if (!field || (target !== cell && time - last >= monsters.path)) {
+        field = flowField(grid, player.x, player.z)
+        target = cell
+        last = time
+      }
+      return field
+    },
+  }
+}
+
 export function createHorde({ layout, rng, health = 1, makeBody = () => null }) {
   const list = []
-  const { grid, boxes, half, terrain } = layout
-  // Monsters also keep out of the doorway home.
-  const solid = layout.keepOut ? [...boxes, layout.keepOut] : boxes
-  let field = null
-  let fieldCell = -1
-  let fieldAge = Infinity
-  const kinds = Object.entries(monsters.types)
+  const { boxes, half, terrain } = layout
+  // While sealed the panel itself blocks movement. Keeping an additional
+  // empty zone there would let a player stand safely against the lock.
+  const solid = layout.keepOut && !boxes.some(box => box.kind === 'seal') ? [...boxes, layout.keepOut] : boxes
+  const routes = new Map()
+  let time = 0
+  const kinds = Object.entries(monsters.types).filter(([, type]) => type.share > 0)
 
   function chooseType() {
     let roll = rng()
@@ -21,50 +44,78 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
     return kinds[0][0]
   }
 
-  // A free, reachable spot at the right distance that visible(x, z) says
-  // the player cannot see. Returns the new monster, or null.
-  function spawn(from, visible = () => false, type = chooseType()) {
+  // Prefer hidden ground. If a player faces out of a blind corner for a
+  // long time, allow a distant, visible emergence instead of stalling.
+  function spawn(from, visible = () => false, type = chooseType(), fallback = false) {
     const spec = monsters.types[type]
     const [near, far] = monsters.spawn.distance
+    if (!routes.has(type)) routes.set(type, navigation(layout, solid, spec.radius))
+    const nav = routes.get(type)
+    const field = nav.route(from, time)
+    let site
     for (let i = 0; i < monsters.spawn.tries; i++) {
       const angle = rng() * Math.PI * 2, distance = near + rng() * (far - near)
-      const x = from.x + Math.cos(angle) * distance, z = from.z + Math.sin(angle) * distance
-      if (Math.abs(x) > half - 2 || Math.abs(z) > half - 2) continue
-      const cell = grid.index(x, z)
-      if (grid.blocked[cell] || !Number.isFinite(layout.reach[cell])) continue
-      if (terrain && terrain.edge(x, z) < spec.radius) continue
-      if (visible(x, z, spec.height)) continue
-      const monster = {
-        type, spec, x, z, y: terrain?.elevation(x, z) ?? 0, facing: angle + Math.PI,
-        health: spec.health * health, maxHealth: spec.health * health,
-        cooldown: spec.cooldown * 0.5, flash: 0, pushX: 0, pushZ: 0, dead: false,
+      const point = nav.grid.centre(nav.grid.index(from.x + Math.cos(angle) * distance, from.z + Math.sin(angle) * distance))
+      const { x, z } = point
+      const d = Math.hypot(x - from.x, z - from.z)
+      if (d < near || d > far || !Number.isFinite(field[nav.grid.index(x, z)])) continue
+      if (!Number.isFinite(layout.reach[layout.grid.index(x, z)])) continue
+      if (list.some(m => Math.hypot(x - m.x, z - m.z) < m.spec.radius + spec.radius)) continue
+      if (visible(x, z, spec.height)) {
+        if (fallback && !site) site = point
+        continue
       }
-      monster.body = makeBody(type, monster)
-      list.push(monster)
-      monster.body?.sync(monster)
-      return monster
+      site = point
+      break
     }
-    return null
+    if (!site) return null
+    const { x, z } = site
+    const monster = {
+      type, spec, x, z, y: terrain?.elevation(x, z) ?? 0, facing: Math.atan2(from.x - x, from.z - z),
+      health: spec.health * health, maxHealth: spec.health * health,
+      cooldown: spec.cooldown * 0.5, flash: 0, pushX: 0, pushZ: 0, dead: false,
+      age: 0, stride: 0, winding: 0, impact: 0, enraged: false,
+    }
+    monster.body = makeBody(type, monster)
+    list.push(monster)
+    monster.body?.sync(monster)
+    return monster
   }
 
-  // Chase the player at the given share of each monster's speed. hurt is
-  // called with (damage, monster) when one reaches the player.
   function update(dt, { player, speed = 1, hurt = () => {} }) {
-    const cell = grid.index(player.x, player.z)
-    fieldAge += dt
-    if (list.length && (cell !== fieldCell || fieldAge > monsters.path)) {
-      field = flowField(grid, player.x, player.z)
-      fieldCell = cell
-      fieldAge = 0
-    }
+    time += dt
     for (const m of list) {
+      const { spec } = m
+      m.age += dt
       m.cooldown -= dt
       m.flash = Math.max(0, m.flash - dt)
+      m.impact = Math.max(0, m.impact - dt)
       let dx = player.x - m.x, dz = player.z - m.z
       const distance = Math.hypot(dx, dz)
-      // Straight at the player when nothing is in the way, else follow the path.
-      if (!segmentClear(boxes, m.x, m.z, player.x, player.z, m.spec.radius * 0.9) && field) {
-        const step = nextStep(grid, field, m.x, m.z)
+      const reach = spec.radius + playerSpec.radius + spec.reach
+      const clear = distance <= (spec.slam ?? reach) && segmentClear(boxes, m.x, m.z, player.x, player.z)
+      m.enraged = Boolean(spec.slam && m.health <= spec.enrage * m.maxHealth)
+      const haste = m.enraged ? spec.frenzy : 1
+      if (m.winding > 0) {
+        m.winding = Math.max(0, m.winding - dt * haste)
+        if (!m.winding) {
+          m.impact = spec.recovery ?? spec.windup
+          m.cooldown = spec.cooldown / haste
+          if (clear) hurt(spec.damage, m)
+        }
+      } else if (clear && distance <= reach && m.cooldown <= 0) {
+        m.winding = spec.windup
+      }
+
+      const recovering = spec.slam && m.impact > 0
+      const moving = m.age >= monsters.spawn.rise && !m.winding && !recovering && (!clear || distance > reach * 0.8)
+      if (moving && (!segmentClear(solid, m.x, m.z, player.x, player.z, spec.radius) ||
+        (terrain && terrain.edge(m.x, m.z) < spec.radius + layout.grid.cell))) {
+        const nav = routes.get(m.type)
+        const field = nav.route(player, time)
+        // The player can be closer to a tree than the centre of the
+        // nearest walkable cell. Take the final step toward the player.
+        const step = field[nav.grid.index(m.x, m.z)] > 0 && nextStep(nav.grid, field, m.x, m.z)
         if (step) { dx = step.x - m.x; dz = step.z - m.z }
       }
       let length = Math.hypot(dx, dz) || 1
@@ -74,40 +125,40 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
         if (other === m) continue
         const ox = m.x - other.x, oz = m.z - other.z
         const apart = Math.hypot(ox, oz)
-        const room = (m.spec.radius + other.spec.radius) * monsters.separation + 0.2
+        const room = (spec.radius + other.spec.radius) * monsters.separation + 0.2
         if (apart > 1e-6 && apart < room) {
           mx += ox / apart * (1 - apart / room) * 1.5
           mz += oz / apart * (1 - apart / room) * 1.5
         }
       }
       length = Math.hypot(mx, mz) || 1
-      const reach = m.spec.radius + playerSpec.radius + m.spec.reach
-      const pace = distance > reach * 0.8 ? m.spec.speed * speed : 0
+      const pace = moving ? spec.speed * speed * haste : 0
+      const oldX = m.x, oldZ = m.z
       m.x += (mx / length * pace + m.pushX) * dt
       m.z += (mz / length * pace + m.pushZ) * dt
       const fade = Math.exp(-combat.pushDecay * dt)
       m.pushX *= fade
       m.pushZ *= fade
-      collide(m, m.spec.radius, solid, half)
+      collide(m, spec.radius, solid, half)
       if (terrain) {
-        terrain.limit(m, m.spec.radius)
+        terrain.limit(m, spec.radius)
         m.y = terrain.elevation(m.x, m.z)
       }
-      if (distance > 1e-6) m.facing = Math.atan2(player.x - m.x, player.z - m.z)
-      if (distance < reach && m.cooldown <= 0) {
-        m.cooldown = m.spec.cooldown
-        hurt(m.spec.damage, m)
-      }
+      const step = Math.hypot(m.x - oldX, m.z - oldZ)
+      m.stride += step * 2 * Math.PI / spec.stride
+      m.walk = Math.min(1, step / (spec.speed * dt || 1))
+      const target = moving && step > 0 ? Math.atan2(mx, mz) : Math.atan2(player.x - m.x, player.z - m.z)
+      const turn = target - m.facing
+      m.facing += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 12)
       m.body?.sync(m)
     }
   }
 
-  // Damage a monster and knock it away along (dx, dz). Returns true if it died.
   function hit(m, damage, dx, dz, push) {
     if (m.dead) return false
     const length = Math.hypot(dx, dz) || 1
-    // Tough monsters are knocked back less.
-    const weight = monsters.types.runner.radius / m.spec.radius
+    // A planted slam stays centred on its warning ring.
+    const weight = m.spec.slam && m.winding ? 0 : monsters.types.runner.radius / m.spec.radius
     m.pushX += dx / length * push * weight
     m.pushZ += dz / length * push * weight
     m.flash = combat.flash
@@ -122,15 +173,15 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
   function clear() {
     for (const m of list) m.body?.remove(m)
     list.length = 0
+    routes.clear()
+    makeBody.dispose?.()
   }
 
   return { list, spawn, update, hit, clear, chooseType }
 }
 
 // Whether a point is hidden from the eye by tall cover or out of the view.
-// inView(x, y, z) tells whether a point is inside the camera's frustum.
 export function hiddenFrom(eye, boxes, inView, sightHeight) {
   return (x, z, height = 1) =>
     !inView(x, height / 2, z) || !segmentClear(boxes, eye.x, eye.z, x, z, 0, sightHeight)
 }
-

@@ -64,6 +64,7 @@ addDecoy(items)
 scene.add(cipe.model)
 const controls = createPlayer(camera, canvas, { surfaceAt, computer, onPause(paused) {
   desktop.pause(paused)
+  journey.pause(paused)
   if (paused) firearms.cancel()
 } })
 // The bedroom door opens to the worlds beyond it.
@@ -86,7 +87,7 @@ save.subscribe(syncGuns)
 // Home through the door with a gun in hand: it stays in hand.
 journey.onHome(id => {
   syncGuns()
-  if (id !== 'fist' && items.item(id)) items.equip(id)
+  if (id && id !== 'fist' && items.item(id)) items.equip(id)
 })
 
 function leavePC() {
@@ -107,7 +108,6 @@ document.addEventListener('keydown', event => {
   if (event.code === 'KeyV') return views.toggle()
   const slot = /^Digit([1-9])$/.exec(event.code)?.[1] - 1
   if (slot < hands.slots) items.select(slot)
-  if (event.code === 'KeyQ') items.drop()
   // Pick up a loose item before interacting with the furniture behind it.
   if (event.code === 'KeyE' && items.interact()) return controls.settleHead()
   if (event.code !== 'KeyE' || controls.changingPose) return
@@ -135,21 +135,20 @@ renderer.setAnimationLoop(time => {
   // At the PC the view is fixed. The browser composites the windows and
   // video, so only redraw the room for a resize, clock tick or falling item.
   if (!needsRender && (!controls.playing() || (computer.focused && !items.moving))) return
+  // Advance movement on just one side, then draw whichever side we reached.
   if (journey.away) {
     journey.update(controls.playing() ? dt : 0)
-    needsRender = false
-    return
+  } else {
+    doorway.update(dt)
+    if (computer.active) {
+      const bounds = computer.update(controls.playing() ? dt : 0)
+      desktop.update(computer.focused, bounds)
+      if (!computer.active) document.body.classList.remove('at-pc')
+    } else controls.update(dt)
+    journey.updateHome(controls.playing() ? dt : 0)
+    if (journey.away) journey.update(0)
   }
-  doorway.update(dt)
-  if (computer.active) {
-    const bounds = computer.update(controls.playing() ? dt : 0)
-    desktop.update(computer.focused, bounds)
-    if (!computer.active) document.body.classList.remove('at-pc')
-  } else controls.update(dt)
-  journey.updateHome(controls.playing() ? dt : 0)
-  // Stepped through the doorway: the world takes over from this frame.
   if (journey.away) {
-    journey.update(0)
     needsRender = false
     return
   }

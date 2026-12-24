@@ -216,7 +216,7 @@ function pickUp(camera, items, item) {
   assert.ok(items.interact())
 }
 
-test('Q throws the pillow in an arc, and it lands on the floor ahead', () => {
+test('dropping the pillow throws it in an arc, and it lands on the floor ahead', () => {
   const { scene, camera, items, item } = setup()
   pickUp(camera, items, item)
   aim(camera, [0, 1.57, 0.4], [1, 1.57, 0.4])

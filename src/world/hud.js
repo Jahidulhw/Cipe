@@ -1,8 +1,8 @@
-import { trophies } from '../config.js'
+import { coins, combat, monsters, stamina as staminaSpec, trophies } from '../config.js'
 import { gunSpec } from './guns.js'
 import { gunPicture } from './weapons.js'
 
-// The run's overlay: the door timer and arrow, health and stamina, the
+// The run's overlay: wave progress and arrow, health and stamina, the
 // shelf count, prompts, messages, the hurt flash and the fade to black.
 export function createHud(root = document.body) {
   const hud = document.createElement('div')
@@ -10,10 +10,37 @@ export function createHud(root = document.body) {
   hud.innerHTML = `
     <div class="run-info"><span class="run-door-number"></span><span class="run-shelf"></span><span class="run-bank"></span><span class="run-purse"></span><span class="run-carry">Carrying a figure</span></div>
     <div class="run-weapons"></div>
+    <div class="run-reward" role="status"></div>
     <div class="run-ammo"><b></b><span></span><i></i></div>
     <div class="run-marker"></div>
-    <div class="run-home"><div class="run-arrow"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 2 21 20 12 15 3 20Z" fill="currentColor"/></svg></div><div class="run-clock"></div><div class="run-distance"></div></div>
-    <div class="run-bars"><div class="run-bar run-health"><i></i></div><div class="run-bar run-stamina"><i></i></div></div>
+    <div class="run-wave">
+      <div class="wave-heading">
+        <svg width="15" height="17" viewBox="0 0 16 18" aria-label="Door locked"><rect x="2" y="7" width="12" height="10" rx="2" fill="currentColor"/><path d="M4 8V5a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2" fill="none"/><path d="M8 11v3" stroke="#321a25" stroke-width="2"/></svg>
+        <strong></strong><span></span>
+      </div>
+      <div class="run-bar run-boss"><i></i></div>
+    </div>
+    <div class="run-home">
+      <svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M2 11 12 2l10 9M5 9v12h5v-7h4v7h5V9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </svg>
+      <strong></strong><span class="run-distance"></span>
+      <svg class="run-arrow" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2 22 21 12 16 2 21Z" fill="currentColor"/>
+      </svg>
+    </div>
+    <div class="run-bars">
+      <div class="vital health">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22 2.6 12.8C-3 6.4 5.8-1.5 12 5.3 18.2-1.5 27 6.4 21.4 12.8Z"/><path d="M3.6 11.6h4.7l2-3.9 3 8.2 2.1-4.3h5" stroke="#431923" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
+        <div class="run-bar run-health" role="meter" aria-label="Health" aria-valuemax="${combat.health}"><em></em><i></i></div>
+        <b></b>
+      </div>
+      <div class="vital stamina">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 1h7l-6.8 9.1h6.4L6.4 24 10 14H4Z"/></svg>
+        <div class="run-bar run-stamina" role="meter" aria-label="Stamina" aria-valuemax="${staminaSpec.max}"><i></i></div>
+        <b></b>
+      </div>
+    </div>
     <div class="run-prompt"><kbd>E</kbd><span></span><div class="run-hold"><i></i></div></div>
     <div class="run-message"></div>
     <div class="run-hurt"></div>
@@ -22,16 +49,21 @@ export function createHud(root = document.body) {
   const $ = selector => hud.querySelector(selector)
   const parts = {
     number: $('.run-door-number'), shelf: $('.run-shelf'), carry: $('.run-carry'),
-    home: $('.run-home'), arrow: $('.run-arrow'), clock: $('.run-clock'), distance: $('.run-distance'),
-    health: $('.run-health i'), stamina: $('.run-stamina i'),
+    home: $('.run-home'), homeLabel: $('.run-home strong'), arrow: $('.run-arrow'), distance: $('.run-distance'),
+    wave: $('.run-wave'), title: $('.wave-heading strong'), progress: $('.wave-heading span'), boss: $('.run-boss i'),
+    bars: $('.run-bars'), health: $('.run-health'), stamina: $('.run-stamina'),
+    hp: $('.health b'), energy: $('.stamina b'),
     prompt: $('.run-prompt'), promptText: $('.run-prompt span'), hold: $('.run-hold i'),
     message: $('.run-message'), hurt: $('.run-hurt'), fade: $('.run-fade'),
     bank: $('.run-bank'), purse: $('.run-purse'), weapons: $('.run-weapons'),
     ammo: $('.run-ammo'), ammoCount: $('.run-ammo b'), ammoName: $('.run-ammo span'), ammoReload: $('.run-ammo i'),
-    marker: $('.run-marker'),
+    marker: $('.run-marker'), reward: $('.run-reward'),
   }
   let marker = 0
   let messageTime = 0
+  let rewardTime = 0
+  let rewardTotal = 0
+  let rewardSource = ''
   let hurt = 0
   const state = {}
   // Only touch the page when something changed.
@@ -42,26 +74,51 @@ export function createHud(root = document.body) {
   }
 
   return {
-    world(on) { document.body.classList.toggle('in-world', on) },
+    world(on) {
+      document.body.classList.toggle('in-world', on)
+      rewardTime = 0
+      parts.reward.classList.remove('shown')
+    },
     shelf(count) { set('shelf', count, n => { parts.shelf.textContent = `Shelf ${n}/${trophies.total}` }) },
     door(n) { set('number', n, v => { parts.number.textContent = `Door ${v}` }) },
     carrying(on) { set('carry', on, v => parts.carry.classList.toggle('shown', v)) },
-    // seconds left on the door, or null before the monsters; angle of the
-    // door from straight ahead on screen, radians clockwise; metres to it.
-    homeward(seconds, angle, metres) {
-      set('homeShown', seconds !== null, v => parts.home.classList.toggle('shown', v))
-      if (seconds === null) return
-      const whole = Math.ceil(seconds)
-      set('clock', whole, v => {
-        parts.clock.textContent = `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`
-        parts.home.classList.toggle('urgent', v <= 15)
-      })
-      parts.arrow.style.transform = `rotate(${angle.toFixed(3)}rad)`
-      set('distance', Math.round(metres), v => { parts.distance.textContent = `${v} m` })
+    encounter(run, list) {
+      set('locked', run.locked, v => parts.wave.classList.toggle('shown', v))
+      if (!run.locked) return
+      const boss = run.phase === 'boss' && list[0]
+      set('boss', Boolean(boss), v => parts.wave.classList.toggle('boss', v))
+      const waiting = run.phase === 'quiet' || run.phase === 'break'
+      const title = run.final ? boss ? boss.spec.name : 'Final boss' : `Wave ${run.wave} / ${run.waveCount}`
+      const status = waiting ? `Starts in ${Math.ceil(run.countdown)}s`
+        : boss ? boss.winding ? 'Slam · Dodge' : `${Math.ceil(boss.health)} / ${Math.ceil(boss.maxHealth)}`
+        : run.final ? monsters.types.boss.name : `${run.pending + list.length} left`
+      set('title', title, v => { parts.title.textContent = v })
+      set('status', status, v => { parts.progress.textContent = v })
+      set('warning', Boolean(boss?.winding), v => parts.wave.classList.toggle('warning', v))
+      if (boss) set('bossHp', boss.health / boss.maxHealth, v => { parts.boss.style.width = `${v*100}%` })
+    },
+    homeward(marker) {
+      set('homeShown', !!marker, v => parts.home.classList.toggle('shown', v))
+      if (!marker) return
+      const { x, y, angle, label, metres } = marker
+      parts.home.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%)`
+      set('edge', angle !== null, v => parts.home.classList.toggle('edge', v))
+      if (angle !== null) parts.arrow.style.transform = `rotate(${angle}rad)`
+      set('homeLabel', label, v => { parts.homeLabel.textContent = v })
+      set('distance', metres, v => { parts.distance.textContent = `${v} m` })
     },
     bars(health, stamina) {
-      set('health', Math.round(health * 200), () => { parts.health.style.width = `${(health * 100).toFixed(1)}%` })
-      set('stamina', Math.round(stamina * 200), () => { parts.stamina.style.width = `${(stamina * 100).toFixed(1)}%` })
+      set('health', Math.round(health * combat.health), v => {
+        parts.hp.textContent = v
+        parts.health.setAttribute('aria-valuenow', v)
+        parts.health.style.setProperty('--fill', `${health*100}%`)
+        parts.bars.classList.toggle('critical', health <= combat.lowHealth)
+      })
+      set('stamina', Math.round(stamina * staminaSpec.max), v => {
+        parts.energy.textContent = v
+        parts.stamina.setAttribute('aria-valuenow', v)
+        parts.stamina.style.setProperty('--fill', `${stamina*100}%`)
+      })
     },
     // text with E shown before it, and hold progress from 0 to 1 or null.
     prompt(text, hold = null) {
@@ -80,11 +137,18 @@ export function createHud(root = document.body) {
     hurt() { hurt = 1 },
     // Coins in the bank, and carried on this trip (null at home).
     coins(bank, carried) {
-      set('bank', bank, v => { parts.bank.textContent = `● ${v}` })
+      set('bank', bank, v => { parts.bank.textContent = `${v} banked` })
       set('purse', carried, v => {
         parts.purse.textContent = `+${v ?? 0} carried`
         parts.purse.classList.toggle('shown', v !== null)
       })
+    },
+    reward(amount, source) {
+      rewardTotal = rewardTime > 0 && source === rewardSource ? rewardTotal + amount : amount
+      rewardTime = coins.rewardSeconds
+      rewardSource = source
+      parts.reward.textContent = `+${rewardTotal} · ${source}`
+      parts.reward.classList.add('shown')
     },
     // The weapon slots: ids, with the selected index.
     weapons(ids, selected) {
@@ -104,6 +168,8 @@ export function createHud(root = document.body) {
     },
     // name, rounds in the magazine and in reserve (null for fists), reload 0-1.
     ammo(id, loaded, reserve, reload) {
+      set('emptyHands', id === null, empty => { parts.ammo.hidden = empty })
+      if (id === null) return
       set('ammoName', id, v => { parts.ammoName.textContent = v === 'fist' ? 'Fists' : gunSpec(v).name })
       set('ammoCount', `${loaded}/${reserve}`, () => {
         parts.ammoCount.textContent = loaded === null ? '∞' : `${loaded} / ${reserve}`
@@ -124,6 +190,7 @@ export function createHud(root = document.body) {
         parts.marker.style.opacity = (marker / 0.2).toFixed(2)
       }
       if (messageTime > 0 && (messageTime -= dt) <= 0) parts.message.classList.remove('shown')
+      if (rewardTime > 0 && (rewardTime -= dt) <= 0) parts.reward.classList.remove('shown')
       if (hurt > 0) {
         hurt = Math.max(0, hurt - dt * 2.5)
         parts.hurt.style.opacity = hurt.toFixed(2)

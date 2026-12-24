@@ -1,16 +1,19 @@
 import test from 'node:test'
+import { PerspectiveCamera } from 'three'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { combat, coins, door, monsters, portal, retiredGuns, world } from '../src/config.js'
+import { combat, coins, door, monsters, player, portal, retiredGuns, world } from '../src/config.js'
 import { catalog } from '../src/firearms/catalog.js'
 import { createLink, crossedIn, local, opening, roomEnd } from '../src/world/link.js'
-import { constrain, doorSolid, furnishings, setDoorway } from '../src/player.js'
+import { constrain, createPlayer, doorSolid, furnishings, setDoorway } from '../src/player.js'
 import { createLayout } from '../src/world/layout.js'
 import { createHorde } from '../src/world/monsters.js'
 import { createRandom } from '../src/world/random.js'
 import { carryLimit, createPurse, createSave } from '../src/world/save.js'
 import { createGunState, gunIds, gunSpec } from '../src/world/guns.js'
 import { rayMonsters } from '../src/world/combat.js'
+import { collectCoins } from '../src/world/coins.js'
+import { worlds } from '../src/worlds/index.js'
 
 const close = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-9, `${message ?? ''} ${a} should be ${b}`)
 
@@ -76,6 +79,48 @@ function walkTo(target, solids, steps = 4000) {
   return p
 }
 
+test('walking through the open door in either direction never forces a crouch', t => {
+  const closed = { ...doorSolid }
+  t.after(() => {
+    setDoorway(false)
+    Object.assign(doorSolid, closed)
+    delete globalThis.document
+    delete globalThis.window
+  })
+  Object.assign(doorSolid, openDoorBox())
+  setDoorway(true)
+  const enter = Object.assign(new EventTarget(), { querySelector: () => ({}) })
+  globalThis.document = Object.assign(new EventTarget(), {
+    querySelector: () => enter, body: { classList: { toggle() {} } },
+  })
+  globalThis.window = new EventTarget()
+  const camera = new PerspectiveCamera()
+  const controls = createPlayer(camera, new EventTarget())
+  enter.dispatchEvent(new Event('click'))
+  const press = code => document.dispatchEvent(Object.assign(new Event('keydown'), { code }))
+  press('KeyW')
+  for (const outbound of [true, false]) {
+    for (const z of [door.z, door.z - door.width / 2 + portal.squeeze, door.z + portal.squeeze]) {
+      camera.position.set(outbound ? -1 : portal.plane, player.eyeHeight, z)
+      camera.rotation.y = (outbound ? 1 : -1) * Math.PI / 2
+      if (!outbound) {
+        press('Space')
+        press('KeyC')
+        controls.resumeRoom(0, 0)
+      }
+      const crossed = () => outbound ? camera.position.x < portal.plane : camera.position.x > -1
+      for (let i = 0; i < 100 && !crossed(); i++) {
+        controls.update(1 / 60)
+        close(camera.position.y, player.eyeHeight)
+      }
+      assert.ok(crossed())
+    }
+  }
+  press('KeyC')
+  controls.update(1 / 60)
+  assert.ok(camera.position.y < player.eyeHeight, 'manual crouch still works')
+})
+
 test('with the door open he walks past it and out through the doorway', () => {
   const closed = { ...doorSolid }
   Object.assign(doorSolid, openDoorBox())
@@ -118,16 +163,43 @@ test('monsters never reach the doorway home', () => {
   }
 })
 
-test('every world has coins lying about, away from the door', () => {
-  for (const seed of [1, 2, 3, 4]) {
-    const layout = createLayout(seed)
-    assert.ok(layout.loot.length >= coins.piles - 2)
-    for (const pile of layout.loot) {
+test('each map starts with a trail of coins and has a full spread of reachable pickups', () => {
+  for (const map of worlds) for (const seed of [1, 2, 3, 4]) {
+    const layout = createLayout(seed, 0, map)
+    assert.equal(layout.loot.length, coins.piles)
+    const trail = layout.loot.slice(0, coins.trail)
+    let ahead = 0
+    for (const coin of trail) {
+      const point = local(layout.door, coin)
+      assert.ok(point.ahead > ahead)
+      assert.ok(Math.abs(point.across - (map.loot.trailOffset?.(point.ahead) ?? 0)) <= layout.cell)
+      ahead = point.ahead
+    }
+    for (const [i, pile] of layout.loot.entries()) {
+      assert.ok(Number.isFinite(layout.reach[layout.grid.index(pile.x, pile.z)]))
+      assert.ok(layout.loot.slice(0, i).every(p => Math.hypot(p.x - pile.x, p.z - pile.z) >= coins.spacing))
       assert.ok(Math.hypot(pile.x - layout.door.x, pile.z - layout.door.z) >= coins.lootDistance)
       assert.ok(pile.value >= coins.pile[0] && pile.value <= coins.pile[1])
     }
   }
-  assert.ok(coins.kill.runner > 0 && coins.kill.brute > coins.kill.runner)
+  for (const type of Object.keys(monsters.types)) assert.ok(coins.kill[type] > 0)
+  assert.ok(coins.kill.brute > coins.kill.runner)
+})
+
+test('coins follow the ground, collect together once, and leave distant loot alone', () => {
+  const player = { x: 0, z: 0 }
+  const close = { x: coins.magnet / 2, z: 0, value: 7 }
+  const far = { x: 0, z: coins.magnet + 1, value: 10 }
+  const loot = [close, far, { ...player, value: 6 }, { ...player, value: 11 }]
+  const tick = () => collectCoins(loot, player, 1 / 60, x => x / 2)
+  assert.equal(tick(), 17)
+  assert.ok(close.x < coins.magnet / 2)
+  assert.equal(close.y, close.x / 2)
+  let total = 0
+  for (let i = 0; i < 60; i++) total += tick()
+  assert.equal(total, 7)
+  assert.deepEqual(loot, [far])
+  assert.equal(far.z, coins.magnet + 1)
 })
 
 function memory() {
@@ -163,7 +235,25 @@ test('coins carried are banked at home and lost on death', () => {
   assert.equal(purse.carried, 0)
 })
 
-test('buying, equipping and ammo cost coins, and bought guns are kept for good', () => {
+test('every gun requires the full banked price and charges exactly once', () => {
+  for (const id of gunIds) {
+    const save = createSave(memory())
+    const purse = createPurse(save)
+    save.deposit(gunSpec(id).price - 1)
+    purse.add(1)
+    assert.equal(save.buy(id), 'coins')
+    assert.equal(save.toggleEquip(id), false)
+    assert.equal(save.ammo(id), 0)
+    purse.bank()
+    assert.equal(save.buy(id), 'ok')
+    assert.equal(save.coins, 0)
+    assert.deepEqual(save.loadout, [id])
+    assert.equal(save.buy(id), 'owned')
+    assert.equal(save.ammo(id), gunSpec(id).start)
+  }
+})
+
+test('buying guns and ammo costs coins, and bought guns are kept for good', () => {
   const storage = memory()
   const save = createSave(storage)
   const vale = gunSpec('vale'), moraine = gunSpec('moraine')
@@ -221,6 +311,19 @@ test('a gun fires at its rate, empties its magazine and reloads from the rounds 
   gun.update(spec.reload + 0.01)
   assert.equal(gun.loaded, spec.magazine)
   assert.equal(save.ammo('vale'), spec.start - spec.magazine)
+})
+
+test('putting away the burst rifle cancels the remaining shots', () => {
+  const save = createSave(memory())
+  save.deposit(gunSpec('osprey').price)
+  save.buy('osprey')
+  const gun = createGunState('osprey', save)
+  gun.fire()
+  assert.ok(gun.bursting)
+  gun.cancelBurst()
+  gun.update(1)
+  assert.equal(gun.bursting, false)
+  assert.equal(gun.loaded, gun.spec.magazine - 1)
 })
 
 test('the burst rifle fires three rounds a pull, and tube guns load a round at a time', () => {

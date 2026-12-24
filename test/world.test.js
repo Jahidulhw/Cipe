@@ -44,43 +44,59 @@ test('each door is slightly harder', () => {
   assert.equal(difficulty(100).quiet, journey.harder.minQuiet)
 })
 
-test('a short quiet spell, then monsters while the door closes over 75', () => {
+test('the door stays sealed through all waves, the breaks and the final boss', () => {
   const run = createRun(0)
-  const events = []
-  let alive = 0
-  for (let t = 0; t < 200; t += 0.1) {
-    for (const event of run.update(0.1, alive)) {
-      events.push([event, Math.round(run.time * 10) / 10])
-      if (event === 'spawn') alive++
+  const sent = []
+  const spawn = type => sent.push(type)
+  assert.ok(run.locked)
+  assert.deepEqual(run.update(journey.quiet - 1, 0, spawn), [])
+  assert.equal(sent.length, 0)
+  for (const [i, wave] of journey.waves.entries()) {
+    assert.equal(run.wave, i + 1)
+    assert.deepEqual(run.update(1, 0, spawn), ['wave'])
+    // Clearing a partial pack cannot skip the rest of the wave.
+    for (let j = 1; j < wave.length; j++) {
+      assert.deepEqual(run.update(10, 0, spawn), [])
     }
+    assert.deepEqual(sent.splice(0), wave)
+    assert.deepEqual(run.update(200, 1, spawn), [])
+    assert.ok(run.locked)
+    assert.deepEqual(run.update(0.1, 0, spawn), ['break'])
+    assert.deepEqual(run.update(journey.intermission - 1, 0, spawn), [])
+    assert.ok(run.locked)
   }
-  const hunt = events.find(([e]) => e === 'hunt')
-  const quiet = journey.quiet
-  assert.ok(quiet <= 20, 'monsters come soon after arriving')
-  assert.ok(Math.abs(hunt[1] - quiet) < 0.11, `hunt at ${hunt[1]}`)
-  assert.ok(events.filter(([e]) => e === 'spawn').every(([, t]) => t > quiet))
-  const closed = events.find(([e]) => e === 'closed')
-  assert.ok(Math.abs(closed[1] - (quiet + journey.closing)) < 0.11, `closed at ${closed[1]}`)
-  assert.equal(alive, monsters.max, 'never more than 12')
-  assert.equal(events.at(-1)[0], 'closed')
+  assert.deepEqual(run.update(1, 0, () => false), ['boss'])
+  assert.ok(run.locked)
+  run.update(1, 0, spawn)
+  run.update(300, 1, spawn)
+  assert.ok(run.locked)
+  assert.deepEqual(run.update(0.1, 0, spawn), ['clear'])
+  assert.equal(run.locked, false)
+  assert.deepEqual(run.update(300, 0, spawn), [])
+  assert.deepEqual(sent, ['boss'])
 })
 
-test('a long pause never releases a burst of monsters', () => {
+test('failed spawns retry without losing a monster, bursting or exceeding the live cap', () => {
   const run = createRun(0)
-  run.update(59.9)
-  const spawns = []
-  spawns.push(...run.update(30, 0))
-  for (let i = 0; i < 60; i++) spawns.push(...run.update(1 / 60, 1))
-  assert.ok(spawns.filter(e => e === 'spawn').length <= 1)
+  const initial = run.pending
+  const sent = []
+  const trySpawn = (type, fallback) => fallback && sent.push(type)
+  run.update(60, 0, trySpawn)
+  assert.equal(run.pending, initial)
+  for (let i = 0; i < 10 && !sent.length; i++) run.update(monsters.spawn.retry, 0, trySpawn)
+  assert.equal(run.pending, initial - 1)
+  run.update(60, monsters.max, () => assert.fail('live cap'))
+  run.update(60, 0, type => sent.push(type))
+  assert.deepEqual(sent, journey.waves[0].slice(0,2))
 })
 
 test('monsters get faster over the hunt', () => {
   const run = createRun(0)
-  run.update(60)
+  run.update(60, 0, () => true)
   const start = run.speed
-  run.update(40)
+  run.update(40, 1, () => true)
   assert.ok(run.speed > start)
-  run.update(36)
+  run.update(36, 1, () => true)
   assert.ok(Math.abs(run.speed - (1 + monsters.rampSpeed)) < 1e-9)
 })
 
@@ -94,7 +110,7 @@ function wallLayout() {
 test('monsters go around a wall to reach the player', () => {
   const layout = wallLayout()
   const horde = createHorde({ layout, rng: createRandom(3) })
-  for (const type of ['runner', 'brute']) {
+  for (const type of Object.keys(monsters.types)) {
     horde.clear()
     const m = horde.spawn({ x: 0, z: 10 }, () => false, type)
     m.x = 0; m.z = 4

@@ -425,10 +425,13 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     // In bed or the chair the body stays put: no walking or crouching until getting up.
     if (lying) return
     const crouch = keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
-    // Stay low until the player has cleared the overhanging end of the shelves.
+    // Only keep a crouch that has already taken us under the shelves.
+    // The narrower doorway collision radius lets a standing player brush
+    // past the shelf corner without needing to duck.
+    const belowShelf = camera.position.y - air < furniture.shelves.bottom
     const dx = Math.max(0, Math.abs(camera.position.x - shelves.x) - shelves.w / 2)
     const dz = Math.max(0, Math.abs(camera.position.z - shelves.z) - shelves.d / 2)
-    const low = crouch || Math.hypot(dx, dz) < player.radius - 1e-6
+    const low = crouch || (belowShelf && Math.hypot(dx, dz) < player.radius - 1e-6)
     const height = low ? player.crouchHeight : player.eyeHeight
     const standHeight = MathUtils.damp(camera.position.y - air, height, player.crouchEase, dt)
     if (jump && !low && !air) rise = player.jump.speed
@@ -458,6 +461,14 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     seated: () => lying?.kind === 'chair',
     get changingPose() { return Boolean(move) },
     get air() { return air },
+    get rise() { return rise },
+    resumeRoom(height, velocity) {
+      air = height
+      rise = velocity
+      // Space and C were already handled as jump and dodge outside.
+      jumpQueued = false
+      keys.delete('KeyC')
+    },
     get restWeight() { return restWeight },
     get standPose() { return lying?.stand },
     get bedPose() { return lying?.kind === 'bed' ? lying : null },

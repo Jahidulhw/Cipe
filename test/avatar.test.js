@@ -5,6 +5,7 @@ import { Box3, PerspectiveCamera, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { createCipe } from '../src/cipe.js'
+import { catalog } from '../src/firearms/catalog.js'
 import { avatar, furniture, player } from '../src/config.js'
 import { headSpot, seatedPose } from '../src/player.js'
 
@@ -30,6 +31,22 @@ function setup() {
   tick()
   return { model, eye, controls, grip, tick, bone, at }
 }
+
+test('the support palm follows every gun as the camera tilts', () => {
+  const { eye, grip, tick, at } = setup()
+  for (const spec of catalog) {
+    for (const pitch of [-0.4, 0, 0.4]) {
+      eye.rotation.x = pitch
+      tick(1, spec.id)
+      grip.poseGun(eye, spec, spec.support ?? 0, 0)
+      const anchor = grip.getWorldPosition(new Vector3())
+      const support = at('finger3-1L').sub(anchor).applyQuaternion(eye.quaternion.clone().invert())
+      assert.ok(at('finger3-1R').distanceTo(anchor) < 0.09, spec.id + ' trigger hand')
+      assert.ok(Math.abs(support.x) < 0.085 && Math.abs(support.y) < 0.09, spec.id + ' support palm')
+      assert.ok(Math.abs(-support.z - (spec.support ?? 0) / 1000) < 0.09, spec.id + ' reach')
+    }
+  }
+})
 
 test('standing Cipe measures 5 ft 4 in to the crown and the camera stays at eye level', () => {
   const { eye, bone, at, tick } = setup()

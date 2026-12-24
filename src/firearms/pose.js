@@ -8,11 +8,18 @@ const step = (x, a, b) => smoothstep(x, a, b)
 const pulse = (t, a, b, c, d) => step(t, a, b) * (1 - step(t, c, d))
 
 // View-only gloves, separate from the object that lands in the world.
-export function glove(root, support) {
+function glove(root, support, wrap = false) {
   const g = group(root)
   const cloth = paint('#252631', { roughness: 0.9 })
   const leather = paint('#473f39', { roughness: 0.63 })
   const seam = paint('#887562')
+  // Tubes are open at the ends. Round off the fingertips and blend
+  // their bases into the palm, even when the support hand moves to reload.
+  function finger(radius, points) {
+    wire(g, leather, radius, points)
+    const d = 2 * radius
+    for (const end of [points[0], points.at(-1)]) oval(g, leather, ...end, d, d, d, 10)
+  }
   const sign = support ? -1 : 1
   const arm = group(g, -56, -49, 52 * sign)
   arm.rotation.z = support ? -1.05 : -0.64
@@ -27,14 +34,14 @@ export function glove(root, support) {
     const y = 17 - i * 19
     const x = 25 - i * 3
     if (support) {
-      wire(g, leather, 10, [
+      finger(10, [
         [y, -25, -34],
         [y + 3, -37, 5],
         [y, -26, 35],
         [y, -7, 37],
       ])
     } else {
-      wire(g, leather, 10, [
+      finger(10, [
         [-2, y, 37],
         [x, y + 1, 24],
         [x + 8, y + 1, 6],
@@ -42,7 +49,12 @@ export function glove(root, support) {
       ])
     }
   }
-  wire(g, leather, 13, [
+  // The supporting thumb points forward alongside the firing thumb.
+  finger(13, wrap ? [
+    [-28, -5, 39],
+    [-9, 24, 39],
+    [29, 28, 25],
+  ] : [
     [-42, -12, sign * 18],
     [-22, 24, -sign * 26],
     [14, 28, -sign * 28],
@@ -84,6 +96,11 @@ export function createPose() {
   const rig = new Group()
   const right = glove(rig, false)
   const left = glove(rig, true)
+  // Handguns: wrap the support hand around the firing hand.
+  const wrap = glove(rig, false, true)
+  wrap.scale.z *= -1
+  wrap.position.set(-0.003, -0.092, -0.017)
+  wrap.rotation.y = -0.22
   const flash = group(rig)
   const light = new MeshBasicMaterial({ color: 0xffdf87, toneMapped: false })
   for (let i = 0; i < 7; i++) {
@@ -134,19 +151,20 @@ export function createPose() {
     const shift = cycle(model, state)
     const reload = Math.sin(progress * Math.PI)
     right.position.set(-0.018, -0.082, 0)
-    left.visible = Boolean(spec.support || progress)
     const reach = (spec.support ?? 0) + (spec.mode === 'Pump' ? shift : 0)
     const loading = pulse(progress, 0, 0.23, 0.78, 1)
+    wrap.visible = !spec.support && !progress
+    left.visible = !wrap.visible
     if (spec.singleLoad) {
       left.position.set(lerp(reach * 0.001, 0.065, loading), -0.031 - 0.07 * loading, -0.014)
     } else if (spec.id === 'rook') {
-      left.position.set(0.05, -0.025, -0.19 + 0.1 * loading)
+      left.position.set(lerp(0, 0.05, loading), lerp(-0.09, -0.025, loading), lerp(-0.035, -0.09, loading))
     } else {
       const mag = model.getObjectByName('magazine')
       const x = spec.support ? 0.11 : -0.028
       left.position.set(
         lerp(reach * 0.001, x + mag.position.x * 0.001, loading),
-        lerp(-0.031, -0.132 + mag.position.y * 0.001, loading),
+        lerp(spec.support ? -0.031 : -0.09, -0.132 + mag.position.y * 0.001, loading),
         -0.014,
       )
     }
@@ -174,6 +192,7 @@ export function createPose() {
       // The shoulder camera and mirror see the copy in Cipe's palm.
       cycle(item.carried, state)
       const world = item.carried
+      grip.poseGun?.(camera, spec, reach, lift - reload * 0.4)
       grip.updateWorldMatrix(true, false)
       grip.getWorldQuaternion(world.quaternion).invert().multiply(camera.quaternion).multiply(alignment)
       world.rotateZ(lift - reload * 0.4)
@@ -188,9 +207,9 @@ export function createPose() {
     const { spec, progress } = item.action
     const reload = Math.sin(progress * Math.PI)
     const drift = Math.sin(elapsed * 1.7) * 0.002 * (1 - aim)
-    const depth = spec.support ? 0.345 : 0.32
-    const x = (0.153 + drift) * (1 - aim) - 0.042 * reload
-    const y = lerp(-0.158 + drift, -spec.sight * 0.001, aim) + lift * 0.19 + 0.059 * reload
+    const depth = 0.44
+    const x = (0.132 + drift) * (1 - aim) - 0.042 * reload
+    const y = lerp((spec.support ? -0.145 : -0.11) + drift, -spec.sight * 0.001, aim) + lift * 0.19 + 0.059 * reload
     rig.position.set(x, y, -depth + lift * 0.32 - 0.054 * reload)
     rig.rotation.set(
       0.098 * (1 - aim) + lift + 0.36 * reload,

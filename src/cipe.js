@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { avatar, furniture, player } from './config.js'
 import { angleDelta, createGait, joint } from './gait.js'
 import { footprint } from './player.js'
+import { createGunGrip } from './firearms/grip.js'
 
 const side = new Vector3(1, 0, 0)
 const up = new Vector3(0, 1, 0)
@@ -117,6 +118,7 @@ export function createCipe(model) {
   palm.quaternion.copy(wrist.getWorldQuaternion(new Quaternion())).invert()
   wrist.add(palm)
   const grip = new Group()
+  grip.poseGun = createGunGrip(model)
   palm.add(grip)
   model.scale.setScalar(scale)
 

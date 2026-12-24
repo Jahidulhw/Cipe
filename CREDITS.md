@@ -64,6 +64,10 @@ After changing the desk geometry or arranging its contents, regenerate the conta
 & 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' -b --factory-startup --python-exit-code 1 --python tools/bake-shelf.py -- desk
 ```
 
+### Aero Bay music
+
+The original instrumental daytime and chase cues in `public/bay/day.mp3` and `public/bay/hunt.mp3` were generated with OpenAI Sound for this game.
+
 ### Mirror dresser
 
 The cabinet, toys, stationery, stickers and decoy can are original Three.js geometry and procedural artwork. The cabinet uses the walnut map above. Three.js Reflector renders the glass separately. The movable can and glass are excluded from the cabinet's contact shadows.

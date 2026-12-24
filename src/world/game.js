@@ -11,6 +11,7 @@ import { createStamina, punchTargets, rayMonsters, stepCan } from './combat.js'
 import { collide, rayBoxes } from './space.js'
 import { buildWorld, createMonsterBody } from './scene.js'
 import { createHud } from './hud.js'
+import { homeMarker } from './waypoint.js'
 import { createSounds } from './audio.js'
 import { createShelfRecord } from './shelf.js'
 import { createTrophies } from './trophies.js'
@@ -18,9 +19,11 @@ import { createRandom } from './random.js'
 import { createLink, crossedIn, front, local, opening, roomEnd } from './link.js'
 import { createPortalRenderer } from './portal.js'
 import { createPurse, save } from './save.js'
+import { collectCoins } from './coins.js'
 import { createGunState, gunSpec } from './guns.js'
 import { createShotEffects } from './weapons.js'
-import { createPose, glove } from '../firearms/pose.js'
+import { createPose } from '../firearms/pose.js'
+import { createFists, poseFist } from './fists.js'
 import { createFirearmModel } from '../firearms/models.js'
 
 const { clamp, damp, lerp } = MathUtils
@@ -30,8 +33,7 @@ const canGeometry = new CylinderGeometry(0.033, 0.033, 0.12, 12)
 const canMaterial = new MeshLambertMaterial({ color: '#d8322b', emissive: '#40100c' })
 const restTurn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2)
 
-// First person: the Armory's gloved hands and gun, drawn over the world.
-// Bare fists use the same gloves, one each side.
+// First person: bare fists or the Armory's gloved hands and gun.
 function createViewModel() {
   const scene = new Scene()
   const key = new DirectionalLight(0xffeedd, 1.3)
@@ -39,17 +41,8 @@ function createViewModel() {
   scene.add(new HemisphereLight(0xfff2e4, 0x3b3246, 1.7), key)
   const rig = new Group()
   scene.add(rig)
-  const fists = [-1, 1].map(sign => {
-    const holder = new Group()
-    const hand = glove(holder, false)
-    // The glove is drawn round a grip, barrel along +X: turn it to face
-    // forward, then roll it flat so the knuckles lead.
-    hand.rotation.set(0.1, Math.PI / 2 + sign * 0.15, sign * 1.4, 'ZXY')
-    if (sign < 0) hand.scale.z *= -1
-    holder.userData.sign = sign
-    rig.add(holder)
-    return holder
-  })
+  const fists = createFists()
+  rig.add(...fists)
   return { scene, rig, fists }
 }
 
@@ -199,7 +192,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       health: combat.health, hurtSafe: 0, carrying: false,
       push: { x: 0, z: 0 }, dodge: null, dodgeWait: 0,
       punch: null, punchWait: 0, side: 1, canWait: 0, cans: [], third: views.thirdPerson, air: 0, rise: 0, shots: 0,
-      boom: new Vector3(), boomReady: false, lastTick: Infinity,
+      boom: new Vector3(), boomReady: false,
       slot: 0, guns: new Map(), trigger: false, pulled: false, aiming: false, aim: 0, kick: 0, flash: 0,
       cameraBoxes: layout.boxes,
     }
@@ -209,6 +202,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // Unload a world: its scene and monsters. Then make the next one.
   function unload() {
     if (!w) return
+    w.sounds.dispose?.()
     w.horde?.clear()
     if (cipe.model.parent === w.built.scene) roomScene.add(cipe.model)
     detachWeapon()
@@ -280,17 +274,28 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       rotation.entered(w.layout.map)
       doorsOpened++
       w.run = createRun(w.level)
+      w.layout.seal(true)
+      doorway.set(false)
+      setDoorway(false)
       w.horde = createHorde({ layout: w.layout, rng: w.rng, health: w.run.settings.health,
-        makeBody: createMonsterBody(w.built.scene, w.layout.map.skins) })
+        makeBody: createMonsterBody(w.built.scene, w.layout.map.skins, w.layout.terrain) })
       w.health = combat.health
       stamina.reset()
-      hud.say(w.level ? 'A new world. A little harder this time.' : 'Find the figure. Get back before the door shuts.', 4)
+      hud.say('Clear the waves and defeat the boss to open the door.', 4)
     }
     space = 'world'
+    w.sounds.enter?.()
+    w.air = controls.air
+    w.rise = controls.rise
     camera.position.applyMatrix4(w.toWorld)
     camera.rotation.y += w.link.theta
     // Carry the shoulder camera through too, so the view doesn't jump.
-    if (lastRoomView && lastRoomView !== camera) {
+    if (w.run.locked) {
+      const facing = front(w.link.world)
+      camera.position.x += facing.x * world.door.clearance
+      camera.position.z += facing.z * world.door.clearance
+      w.boomReady = false
+    } else if (lastRoomView && lastRoomView !== camera) {
       w.boom.copy(lastRoomView.position).applyMatrix4(w.toWorld)
       w.boomReady = true
     } else w.boomReady = false
@@ -318,6 +323,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // Back through the opening into the room: bank the coins and any figure.
   function comeHome() {
     space = 'room'
+    w.sounds.pause?.(true)
+    controls.resumeRoom(w.air, w.rise)
     camera.position.applyMatrix4(w.toRoom)
     camera.rotation.y -= w.link.theta
     if (w.third) views.seed(w.boom.clone().applyMatrix4(w.toRoom))
@@ -351,13 +358,13 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     onHome(currentId())
   }
 
-  // Dying, or the door shutting on him: wake up in bed with nothing he carried.
-  function blackout(reason) {
+  // Wake up in bed with nothing he carried.
+  function blackout() {
     if (busy()) return
-    if (reason === 'closed' && doorway.open) doorway.toggle()
     fadeTo(1, () => {
       const carrying = w.carrying
       space = 'room'
+      controls.resumeRoom(0, 0)
       roomScene.add(cipe.model)
       detachWeapon()
       setAim(false)
@@ -380,8 +387,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       lastEye.copy(camera.position)
       controls.lieDown()
       const gone = [carrying && 'the figure', lost && `${lost} coins`].filter(Boolean).join(' and ')
-      hud.say((reason === 'closed' ? 'The door shut on you. You woke up in bed.' : 'You woke up in bed.') +
-        (gone ? ` You lost ${gone}.` : ''), 4.5)
+      hud.say('You woke up in bed.' + (gone ? ` You lost ${gone}.` : ''), 4.5)
       renderer.shadowMap.needsUpdate = true
       fadeTo(0, null)
     })
@@ -414,12 +420,13 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     item.action = w?.guns.get(id) ?? null
     return item
   }
-  const currentId = () => (w ? slots()[w.slot] ?? 'fist' : 'fist')
+  // As in the bedroom, -1 means nothing in hand. Slot 0 raises fists.
+  const currentId = () => slots()[w.slot] ?? null
   const scaleProbe = new Vector3()
   function attachWeapon() {
     detachWeapon()
     const id = currentId()
-    if (id === 'fist') return
+    if (!id || id === 'fist') return
     const item = heldGun(id)
     item.carried.scale.setScalar(1 / cipe.grip.getWorldScale(scaleProbe).x)
     cipe.grip.add(item.carried)
@@ -434,10 +441,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   }
   function select(slot) {
     if (slot >= slots().length || slot === w.slot) return
+    w.guns.get(currentId())?.cancelBurst()
     w.slot = slot
     w.punch = null
     w.trigger = false
-    if (currentId() === 'fist') setAim(false)
+    if (slot <= 0) setAim(false)
     attachWeapon()
   }
   function setAim(on) {
@@ -465,7 +473,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (event.code === 'KeyE') pickUp()
     if (event.code === 'KeyR') reload()
     const digit = /^Digit([1-5])$/.exec(event.code)?.[1]
-    if (digit) select(digit - 1)
+    if (digit) select(digit - 1 === w.slot ? -1 : digit - 1)
   })
   document.addEventListener('keyup', event => keys.delete(event.code))
   window.addEventListener('blur', () => {
@@ -476,12 +484,14 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   document.addEventListener('wheel', event => {
     if (space !== 'world' || !controls.active() || !event.deltaY) return
     const n = slots().length
-    select((w.slot + Math.sign(event.deltaY) + n) % n)
+    const step = Math.sign(event.deltaY)
+    select(w.slot < 0 ? (step > 0 ? 0 : n - 1) : (w.slot + step + n) % n)
   }, { passive: true })
   document.addEventListener('mousedown', event => {
     if (!controls.active() || busy()) return
     if (space === 'room') return
     const id = currentId()
+    if (!id) return
     if (event.button === 0) {
       if (id === 'fist') punch()
       else { w.trigger = true; w.pulled = false }
@@ -623,7 +633,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     w.built.takeFigure()
     hud.carrying(true)
     sounds.pickup()
-    hud.say('Got it! Take it home.', 2.5)
+    hud.say(w.run.locked ? 'Figure secured. Survive to bring it home.' : 'Got it! Take it home.', 2.5)
   }
 
   function hurt(damage, monster) {
@@ -639,15 +649,22 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     sounds.hurt()
     if (w.health <= 0) {
       w.health = 0
-      blackout('dead')
+      blackout()
     }
   }
 
-  // Returns whether the monster died. Dead monsters drop coins.
+  function reward(amount, source) {
+    purse.add(amount)
+    hud.coins(save.coins, purse.carried)
+    hud.reward(amount, source)
+    sounds.coin()
+  }
+
+  // All attacks share this kill confirmation, including ranged hits.
   function strike(monster, damage, dx, dz, push) {
     if (w.horde.hit(monster, damage, dx, dz, push)) {
       sounds.kill()
-      w.built.drop(monster.x, monster.z, coinSpec.kill[monster.type] ?? 1)
+      reward(coinSpec.kill[monster.type], monster.spec.slam ? 'Boss defeated' : 'Monster kill')
       return true
     }
     sounds.hit()
@@ -659,6 +676,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   const pivot = new Vector3(), look = new Vector3(), desired = new Vector3(), boomDirection = new Vector3()
   function boomBlock(direction, length) {
     let distance = rayBoxes(w.cameraBoxes, pivot, direction, length)
+    if (w.run.locked) return distance
     const f = front(w.link.world)
     const facing = direction.x * f.x + direction.z * f.z
     const ahead = local(w.link.world, pivot).ahead
@@ -750,7 +768,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function drawDoorway(view) {
     lastRoomView = view
     if (!w || doorway.angle < 0.01 || space !== 'room') return
-    w.built.door.beam = false
     portals.draw({
       view, frame: roomEnd, other: w.built.scene, carry: w.toWorld, cut: w.cut, far: world.far,
       around: enter => {
@@ -766,7 +783,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   const turn = new Quaternion(), upAxis = new Vector3(0, 1, 0)
   function drawFromWorld(view) {
     const near = bodyNearDoorway()
-    if (view === follow && local(w.link.world, view.position).ahead < 0) {
+    if (!w.run.locked && view === follow && local(w.link.world, view.position).ahead < 0) {
       // The lens is in the room: carry it there and look out through the doorway.
       roomFollow.fov = follow.fov
       roomFollow.aspect = follow.aspect
@@ -781,11 +798,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       renderer.render(roomScene, roomFollow)
       restoreBody()
       portals.draw({ view: roomFollow, frame: roomEnd, other: w.built.scene, carry: w.toWorld, cut: w.cut, far: world.far })
-      return
+      return 'room'
     }
     renderer.render(w.built.scene, view)
-    if (doorway.angle < 0.01) return
-    portals.draw({
+    if (w.run.locked || doorway.angle < 0.01) return 'world'
+    const throughDoor = portals.draw({
       view, frame: w.link.world, other: roomScene, carry: w.toRoom, cut: roomCut, far: roomFar,
       around: enter => {
         if (!near) return
@@ -793,12 +810,13 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         else restoreBody()
       },
     })
+    return throughDoor ? 'portal' : 'world'
   }
 
   function update(dt) {
     stepFade(dt)
     // Blackout can finish here and unload the world during this frame.
-    if (space === 'room') return drawHome()
+    if (space === 'room') return
     hud.update(dt)
     doorway.update(dt)
     const { layout, built, run, horde } = w
@@ -844,12 +862,12 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         camera.position.z += vz * dt / steps
         // Squeeze through the opening, with the posts as its sides.
         const at = local(doorFrame, camera.position)
-        const inOpening = Math.abs(at.ahead) < 0.6 && Math.abs(at.across) < opening.width / 2
+        const inOpening = !run.locked && Math.abs(at.ahead) < 0.6 && Math.abs(at.across) < opening.width / 2
         collide(camera.position, inOpening ? portal.squeeze : player.radius, layout.boxes, layout.half)
         limit(camera.position, player.radius)
         // The back of the door is a solid panel: no way in from behind.
         const was = local(doorFrame, last), now = local(doorFrame, camera.position)
-        if (was.ahead < 0 && now.ahead >= -0.15 && Math.abs(now.across) < opening.width / 2 + player.radius) {
+        if (!run.locked && was.ahead < 0 && now.ahead >= -0.15 && Math.abs(now.across) < opening.width / 2 + player.radius) {
           camera.position.x = last.x
           camera.position.z = last.z
         }
@@ -866,26 +884,24 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       camera.rotation.x = clamp(camera.rotation.x - (keys.has('ArrowDown') - keys.has('ArrowUp')) * turnSpeed, -1.4, 1.4)
 
       // Home through the doorway.
-      if (doorway.open && crossedIn(doorFrame, before, camera.position, -0.02)) {
+      if (!run.locked && doorway.open && crossedIn(doorFrame, before, camera.position, -0.02)) {
         comeHome()
-        return drawHome()
+        return
       }
 
-      // The clock, the monsters and the door.
-      for (const event of run.update(dt, horde.list.length)) {
-        if (event === 'hunt') {
-          built.turn(w.sounds)
-          hud.say('Monsters! Run back to the door!', 3.5)
+      const spawn = (type, fallback) => horde.spawn(camera.position, visibleFrom(viewNow()), type, fallback)
+      for (const event of run.update(dt, horde.list.length, spawn)) {
+        if (event === 'wave' && run.wave === 1) built.turn(w.sounds)
+        if (event === 'boss') sounds.warn()
+        if (event === 'clear') {
+          layout.seal(false)
+          doorway.set(true)
+          setDoorway(true)
+          sounds.door()
+          hud.say('The way home is open.', 2)
         }
-        if (event === 'spawn') horde.spawn(camera.position, visibleFrom(viewNow()))
-        if (event === 'closed') blackout('closed')
       }
       horde.update(dt, { player: camera.position, speed: run.speed, hurt })
-      if (run.phase === 'hunt') {
-        const whole = Math.ceil(run.doorLeft)
-        if (whole <= 10 && whole !== w.lastTick) sounds.tick()
-        w.lastTick = whole
-      }
 
       // A punch lands partway through.
       if (w.punch) {
@@ -925,22 +941,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         fire(gun)
       }
 
-      // Coins: drawn in when close, picked up on touch.
-      for (const pile of [...built.loot]) {
-        const dx = camera.position.x - pile.x, dz = camera.position.z - pile.z
-        const d = Math.hypot(dx, dz)
-        if (d < coinSpec.pickup) {
-          purse.add(pile.value)
-          built.take(pile)
-          sounds.coin()
-          hud.coins(save.coins, purse.carried)
-        } else if (d < coinSpec.magnet) {
-          const step = Math.min(d, coinSpec.magnetSpeed * dt * (1.3 - d / coinSpec.magnet))
-          pile.x += dx / d * step
-          pile.z += dz / d * step
-          pile.mesh.position.set(pile.x, built.coinHeight(pile.x, pile.z), pile.z)
-        }
-      }
+      const pickedUp = collectCoins(built.loot, camera.position, dt, layout.map.loot.coinHeight)
+      if (pickedUp) reward(pickedUp, 'Collected')
     }
     w.effects.update(dt)
     w.aim = damp(w.aim, w.aiming ? 1 : 0, aiming.ease, dt)
@@ -950,24 +952,25 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       camera.updateProjectionMatrix()
     }
 
-    // Cipe holds a gun up, or his fists. A punch turns him towards the aim.
+    // Empty hands use Cipe's relaxed pose.
     // The rig solves its gait on a local floor at zero, independent of altitude.
     const id = currentId()
     const jab = w.punch ? Math.sin(clamp(w.punch.time / combat.punch.time, 0, 1) * Math.PI) : 0
     const punching = [w.punch?.side < 0 ? jab : 0, w.punch?.side > 0 ? jab : 0]
     const floorY = elevation(camera.position.x, camera.position.z)
     camera.position.y = player.eyeHeight + w.air
-    cipe.update(camera, controls, dt, id === 'fist' ? null : id, { air: w.air, fists: id === 'fist', punch: punching, gun: gunSpec(id) })
+    const held = w.guns.get(id)
+    cipe.update(camera, controls, dt, held?.id ?? null, { air: w.air, fists: id === 'fist', punch: punching, gun: held?.spec })
     camera.position.y += floorY
     cipe.model.position.y += floorY
     const aimFacing = camera.rotation.y + Math.PI
-    if (id !== 'fist') {
+    if (held) {
       // Guns point where he aims.
       cipe.model.rotation.y += angleDelta(cipe.model.rotation.y, aimFacing) * (w.aiming || w.trigger ? 1 : 0.6)
     } else if (w.punch) cipe.model.rotation.y += angleDelta(cipe.model.rotation.y, aimFacing) * jab
     cipe.model.updateMatrixWorld(true)
     // The Armory's hands hold the gun: on screen, and in his palm for the shoulder view.
-    if (id !== 'fist') {
+    if (held) {
       const item = heldGun(id)
       hands.update(item, item.action, dt, w.aiming, w.shots, camera, cipe.grip)
       hands.place(item, viewModel.rig)
@@ -976,37 +979,29 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
     if (w.third) placeFollow(dt)
     const view = viewNow()
-    const near = Math.hypot(view.position.x - layout.door.x, view.position.z - layout.door.z)
-    const urgent = run.phase === 'hunt' ? clamp(1 - run.doorLeft / 15, 0, 1) : 0
-    built.update(dt, urgent, near, doorway.angle / roomDoor.open)
+    built.update(dt, run.locked)
 
-    // The HUD: the timer and arrow once the hunt is on, bars, weapon and prompts.
-    const toDoorX = layout.door.x - camera.position.x, toDoorZ = layout.door.z - camera.position.z
-    const bearing = angleDelta(Math.atan2(-toDoorX, -toDoorZ), camera.rotation.y)
-    hud.homeward(run.phase === 'hunt' ? run.doorLeft : null, bearing, Math.hypot(toDoorX, toDoorZ))
+    // While sealed the objective is the current wave. Afterward point home.
+    hud.encounter(run, horde.list)
+    hud.homeward(run.locked ? null : homeMarker(view, camera.position, layout.door, innerWidth, innerHeight))
     hud.bars(w.health / combat.health, stamina.value / staminaSpec.max)
     hud.weapons(slots(), w.slot)
-    const held = w.guns.get(id)
     hud.ammo(id, held ? held.loaded : null, held ? held.reserve : null, held ? held.reloadShare : 0)
     const nearFigure = !w.carrying && Math.hypot(camera.position.x - layout.figure.x, camera.position.z - layout.figure.z) < journey.pickup
     hud.prompt(controls.active() && nearFigure ? 'Pick up the figure' : '')
-    drawFromWorld(view)
-    if (!w.third) drawHands(dt, id, jab)
+    const frame = drawFromWorld(view)
+    if (!w.third && id) drawHands(id, punching)
+    if (frame !== 'room') built.finishFrame?.(frame === 'portal')
   }
 
   // First person: the hands over the world, following the camera.
   const handScale = new Vector3()
-  function drawHands(dt, id, jab) {
+  function drawHands(id, punching) {
     const fist = id === 'fist'
-    for (const holder of viewModel.fists) {
-      holder.visible = fist
-      if (!fist) continue
-      const sign = holder.userData.sign
-      const out = w.punch && Math.sign(w.punch.side) === sign ? jab : 0
-      const bob = Math.sin(performance.now() / 260 + sign) * 0.004
-      holder.position.set(sign * lerp(0.155, 0.04, out), -0.175 + bob + 0.06 * out, lerp(-0.36, -0.62, out))
-      holder.rotation.set(0.1 * out, 0, 0)
-    }
+    viewModel.fists.forEach((hand, i) => {
+      hand.visible = fist
+      if (fist) poseFist(hand, punching[i], w.run.time)
+    })
     camera.updateMatrixWorld()
     camera.matrixWorld.decompose(viewModel.rig.position, viewModel.rig.quaternion, handScale)
     viewModel.rig.updateMatrixWorld(true)
@@ -1019,12 +1014,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     renderer.autoClear = auto
   }
 
-  // The frame he steps home on. The room's own loop draws the next ones.
-  function drawHome() {
-    renderer.render(roomScene, camera)
-    drawDoorway(camera)
-  }
-
   // Both sides of the portal can be the active third-person view.
   compileViews(roomScene, roomCut)
   prepare()
@@ -1032,16 +1021,20 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   return {
     get away() { return space === 'world' },
     get busy() { return busy() },
+    pause(paused) {
+      if (space === 'world') w.sounds.pause?.(paused)
+    },
     useDoor, updateHome, update, drawDoorway,
     say: (text, time = 2) => hud.say(text, time),
-    // Called on getting home, with the weapon in hand ('fist' or a gun).
+    // Called on getting home with a gun ID, 'fist', or null for empty hands.
     onHome(callback) { onHome = callback },
     // For automated checks.
     get state() {
       const base = { space, map: w?.layout.map.id, doorsOpened, shelf: shelf.count, ready: Boolean(w), coins: save.coins, carried: purse.carried }
       if (!w?.run) return base
       return {
-        ...base, phase: w.run.phase, time: w.run.time, doorLeft: w.run.doorLeft, monsters: w.horde.list.length,
+        ...base, phase: w.run.phase, time: w.run.time, locked: w.run.locked, wave: w.run.wave,
+        remaining: w.run.pending + w.horde.list.length, monsters: w.horde.list.length,
         health: w.health, stamina: stamina.value, carrying: w.carrying, figure: w.layout.figure, door: w.layout.door,
         third: w.third, slot: w.slot, slots: slots(),
       }

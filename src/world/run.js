@@ -1,51 +1,57 @@
 import { journey, monsters } from '../config.js'
 import { difficulty } from './layout.js'
 
-// The clock of one trip through a door: quiet, then the hunt while the
-// door closes, then closed. Also when the next monster may appear.
+// A trip ends only after every scheduled creature has spawned and died.
+// A failed spawn reserves its place, including the single final boss.
 export function createRun(level = 0) {
   const settings = difficulty(level)
-  let time = 0
-  let spawnIn = monsters.spawn.first
+  const waves = [...journey.waves, ['boss']]
+  let time = 0, wait = settings.quiet, retry = 0
+  let index = 0, sent = 0
   const run = {
-    level, settings,
-    phase: 'quiet',
+    level, settings, phase: 'quiet',
     get time() { return time },
-    // Seconds since the monsters appeared.
-    get hunt() { return Math.max(0, time - settings.quiet) },
-    get quietLeft() { return Math.max(0, settings.quiet - time) },
-    get doorLeft() { return Math.max(0, journey.closing - run.hunt) },
-    // 0 at the start of the hunt, 1 once the monsters are at full speed.
-    get ramp() { return Math.min(1, run.hunt / monsters.ramp) },
+    get wave() { return index + 1 },
+    get waveCount() { return journey.waves.length },
+    get final() { return index === journey.waves.length },
+    get locked() { return run.phase !== 'clear' },
+    get countdown() { return Math.max(0, wait) },
+    get pending() { return waves[index].length - sent },
+    get ramp() { return Math.min(1, Math.max(0, time - settings.quiet) / monsters.ramp) },
     get speed() { return settings.speed * (1 + monsters.rampSpeed * run.ramp) },
-    get spawnEvery() {
-      const [start, end] = monsters.spawn.every
-      return (start + (end - start) * run.ramp) * settings.spawn
-    },
-    // Advance the clock. Returns the events that happened: 'hunt' when the
-    // monsters appear, 'closed' when the door shuts, and 'spawn' when one
-    // more monster may appear (alive is how many there are now).
-    update(dt, alive = 0) {
+    update(dt, alive, spawn) {
       const events = []
-      if (run.phase === 'closed') return events
       time += dt
-      if (run.phase === 'quiet' && time >= settings.quiet) {
-        run.phase = 'hunt'
-        events.push('hunt')
+      if (!run.locked || dt <= 0) return events
+      wait -= dt
+      if (run.phase === 'quiet' || run.phase === 'break') {
+        if (wait > 0) return events
+        run.phase = run.final ? 'boss' : 'wave'
+        events.push(run.phase)
       }
-      if (run.phase === 'hunt') {
-        if (run.doorLeft <= 0) {
-          run.phase = 'closed'
-          events.push('closed')
-          return events
+
+      if (run.pending > 0) {
+        if (wait > 0 || alive >= monsters.max) return events
+        const spec = monsters.spawn
+        const [slow, fast] = spec.every
+        const type = waves[index][sent]
+        if (spawn(type, retry >= spec.fallback)) {
+          sent++
+          retry = 0
+          wait = (slow + (fast - slow) * run.ramp) * settings.spawn
+        } else {
+          wait = spec.retry
+          retry += wait
         }
-        // Only the part of this step after the quiet time counts, and a
-        // long step never builds up a burst of monsters.
-        spawnIn -= Math.min(dt, run.hunt)
-        if (spawnIn <= 0) {
-          if (alive < monsters.max) events.push('spawn')
-          spawnIn = Math.max(spawnIn + run.spawnEvery, run.spawnEvery * 0.5)
+      } else if (alive === 0) {
+        if (run.final) run.phase = 'clear'
+        else {
+          index++
+          sent = 0
+          run.phase = 'break'
+          wait = journey.intermission
         }
+        events.push(run.phase)
       }
       return events
     },

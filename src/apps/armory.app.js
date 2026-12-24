@@ -14,12 +14,12 @@ const icon =
   <path d="M40 8v20m0 24v20M8 40h20m24 0h20"/></g><circle cx="40" cy="40" r="5" fill="#fff"/></svg>`)
 
 // The gun shop. Coins banked from the worlds buy guns for good and their
-// ammo. Equipped guns go on the hotbar beyond the door, after the keyboard.
+// ammo. Equipped guns go on the hotbar beyond the door, after fists.
 export function mountArmory(root, save = gameSave) {
   const specs = catalog.filter(spec => gunIds.includes(spec.id)).map(spec => gunSpec(spec.id))
   root.classList.add('armory')
   root.innerHTML = `
-    <aside><div class="locker-cap">Coins <b class="armory-balance"></b></div><nav aria-label="Firearms"></nav></aside>
+    <aside><div class="locker-cap">Banked coins <b class="armory-balance"></b></div><nav aria-label="Firearms"></nav></aside>
     <div class="armory-main">
       <div class="studio">
         <div class="stamp"><small></small><h2></h2></div>
@@ -55,7 +55,7 @@ export function mountArmory(root, save = gameSave) {
   })
   function refresh() {
     const { id, price, damage, pellets, rate, magazine, range, ammo } = selected
-    find('.armory-balance').textContent = '● ' + save.coins
+    find('.armory-balance').textContent = save.coins
     rows.forEach((row, i) => {
       const spec = specs[i]
       row.setAttribute('aria-pressed', spec === selected)
@@ -63,7 +63,7 @@ export function mountArmory(root, save = gameSave) {
       row.lastChild.textContent = save.owns(spec.id) ? (save.isEquipped(spec.id) ? '✓' : '') : spec.price
     })
     const stats = [
-      ['Price', '● ' + price],
+      ['Price', `<b class="coin-price">${price}</b>`],
       ['Damage', pellets > 1 ? `${damage} × ${pellets}` : String(damage)],
       // A burst rifle's rate counts the pause between bursts.
       ['Fire rate', selected.burst > 1
@@ -78,17 +78,17 @@ export function mountArmory(root, save = gameSave) {
     const owned = save.owns(id)
     const equipped = save.isEquipped(id)
     buy.hidden = owned
-    buy.textContent = 'Buy  ● ' + price
+    buy.innerHTML = `Buy <b class="coin-price">${price}</b>`
     buy.disabled = save.coins < price
     toggle.hidden = !owned
     toggle.textContent = equipped ? 'Unequip' : 'Equip'
     toggle.disabled = !equipped && save.loadout.length >= carryLimit
     supply.hidden = !owned
-    supply.textContent = `Ammo +${ammo.rounds}  ● ${ammo.price}`
+    supply.innerHTML = `Ammo +${ammo.rounds} <b class="coin-price">${ammo.price}</b>`
     supply.disabled = save.coins < ammo.price
     status.textContent = note || (owned
       ? (equipped ? 'On the hotbar' : toggle.disabled ? `Hotbar full · ${carryLimit} guns at most` : 'In the locker')
-      : save.coins < price ? `Need ${price - save.coins} more coins` : 'For sale')
+      : save.coins < price ? `Need ${price - save.coins} more coins. Bring coins home to bank them.` : 'For sale')
   }
   function show() {
     find('.stamp small').textContent = String(specs.indexOf(selected) + 1).padStart(2, '0') + '  /  ' + selected.type
@@ -116,9 +116,6 @@ export function mountArmory(root, save = gameSave) {
   const unsubscribe = save.subscribe(refresh)
   show()
   return {
-    update({ focused, paused, minimized }) {
-      if (focused && !paused && !minimized) refresh()
-    },
     destroy() {
       unsubscribe()
       viewer.destroy()

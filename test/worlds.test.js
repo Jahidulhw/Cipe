@@ -56,12 +56,14 @@ test('finished worlds load their own scenery and hunt cues', async () => {
     for (const type of ['runner','brute']) assert.ok(map.skins[type].color)
   }
   const cues = []
-  const effects = { warn: () => cues.push('warn'), tone: () => cues.push('bell'), hiss() {} }
-  const look = { dusk: () => cues.push('dusk') }
-  aero.turn({ look, sounds: aero.createSounds(effects) })
-  assert.deepEqual(cues,['warn'])
+  const effects = { tone: () => cues.push('bell'), hiss() {} }
+  const look = { corrupt: () => cues.push('corrupt'), dusk: () => cues.push('dusk') }
+  aero.turn({ look, sounds: { hunt: () => cues.push('chase') } })
+  assert.deepEqual(cues,['chase','corrupt'])
+  cues.length = 0
   schoolyard.turn({ look, sounds: schoolyard.createSounds(effects) })
   assert.ok(cues.includes('bell') && cues.includes('dusk'))
+  assert.ok(!cues.includes('corrupt'))
 })
 
 test('the gate is open and the full track and infield are clear and reachable on foot', () => {

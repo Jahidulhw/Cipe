@@ -1,9 +1,9 @@
 import { bay } from '../../config.js'
-import { coast, elevation, surface } from './terrain.js'
+import { coast, elevation, pathOffset, surface } from './terrain.js'
 
-// The original site rules for the figure and loose piles. Monster drops
-// can still land in the shallows.
+// Keep the figure and loose coins on dry land.
 export const loot = {
+  trailOffset: pathOffset,
   allowed: (x, z) => z >= coast(x) + 1,
   coinHeight(x, z) {
     const grass = surface(x, z) > 0 && z - coast(x) > 9

@@ -4,13 +4,15 @@ import {
   Vector3, WebGLCubeRenderTarget,
 } from 'three'
 import { bay, world } from '../../config.js'
+import { skyErrors, stormSky } from './corruption.js'
+import { buckle } from './fracture.js'
 
 // Bay shaders work in display colours so the room's filmic exposure doesn't
 // wash out the greens and blues. All geometry respects the portal clip plane.
 const common = `
-  uniform float time, cellSize;
+  uniform float time, cellSize, storm, elapsed;
   uniform vec3 sun;
-  uniform sampler2D clouds, detail, land;
+  uniform sampler2D clouds, detail, land, errors, sprig;
   uniform samplerCube reflections;
   varying vec3 P, N, tint;
   varying vec2 st;
@@ -36,7 +38,23 @@ const common = `
     return blue;
   }
 `
-export function shader(uniforms, fragment, {vertex = '', declarations = '', ...options} = {}) {
+// The scenery has its own baked lighting. Occlude the sun and add a low
+// layer of drifting mist, with enough contrast left for silhouettes.
+const overcast = `
+  if (storm > 0.) {
+    float luma = dot(gl_FragColor.rgb,vec3(.24,.66,.10));
+    float wet = .07*rim*max(0.,n.y);
+    float dark = .024 + min(1.2,luma)*(.18+.14*max(n.y,0.)) + wet;
+    float mist = texture2D(detail,P.xz*.008 + vec2(-.007*time,.002*time)+.001*P.y).r;
+    float bank = (1.-smoothstep(-6.,14.,P.y)) * smoothstep(.2,.76,mist);
+    float distanceFog = 1.-exp(-d*(.0055+.018*bank));
+    dark *= .70+.46*smoothstep(.19,.69,mist);
+    float hazeLight = mix(.47,.16,smoothstep(.03,.46,-v.y));
+    dark = mix(dark,hazeLight,distanceFog);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb,vec3(dark),storm);
+  }
+`
+export function shader(uniforms, fragment, {vertex = '', declarations = '', weather = overcast, ...options} = {}) {
   return new ShaderMaterial({
     uniforms, toneMapped: false, clipping: true, ...options,
     vertexShader: common + `
@@ -70,6 +88,7 @@ export function shader(uniforms, fragment, {vertex = '', declarations = '', ...o
         vec3 refl = reflect(-v,n);
         float rim = pow(1.-min(1.,abs(dot(v,n))), 3.);
         ${fragment}
+        ${weather}
       }
     `,
   })
@@ -112,11 +131,12 @@ export async function environment(scene, low) {
   const target = new WebGLCubeRenderTarget(low ? 256 : 512, {generateMipmaps:true, minFilter:LinearMipmapLinearFilter})
   const uniforms = {
     time:{value:0}, sun:{value:new Vector3(...bay.sun).normalize()}, clouds:{value:clouds},
+    storm:{value:0}, elapsed:{value:-1}, errors:{value:skyErrors()},
     detail:{value:detail}, land:{value:null}, reflections:{value:null},
   }
   const dome = new Mesh(new SphereGeometry(world.far*0.84,32,16),shader(uniforms,`
     gl_FragColor = vec4(sky(-v),1.);
-  `,{side:BackSide, depthWrite:false,vertex:'P += cameraPosition;'}))
+  `,{side:BackSide, depthWrite:false,vertex:'P += cameraPosition;',weather:`if (storm > 0.) { ${stormSky} }`}))
   dome.name = 'sky'
   dome.frustumCulled = false
   dome.renderOrder = 8
@@ -134,6 +154,7 @@ export async function environment(scene, low) {
     dispose() {
       target.dispose()
       clouds.dispose()
+      uniforms.errors.value.dispose()
       detail.dispose()
       uniforms.land.value?.dispose()
     },
@@ -146,7 +167,7 @@ export function finishes(uniforms) {
     vec3 c = tint * (vec3(.625,.77,.889)+.31*max(0.,n.y)+vec3(.44,.37,.26)*light);
     c += vec3(.32,.49,.58)*rim*.45 + .77*pow(max(dot(refl,sun),0.),42.);
     gl_FragColor = vec4(haze(c,d),1.);
-  `,{name:'Pearl enamel',side:DoubleSide})
+  `,{name:'Pearl enamel',side:DoubleSide,vertex:buckle})
   const glass = shader(uniforms,`
     vec2 tile = st;
     vec2 fw = max(fwidth(tile),vec2(.0001));
@@ -162,6 +183,7 @@ export function finishes(uniforms) {
     c = mix(c,vec3(.85,.992,1.),.53*max(seams.x,seams.y));
     gl_FragColor = vec4(haze(c,d),1.);
   `,{name:'Curtain wall',vertex:`
+    ${buckle}
     st *= vec2(length(m[0])*3.7, length(m[1])*.66);
   `})
   const bubble = shader(uniforms,`
@@ -173,6 +195,9 @@ export function finishes(uniforms) {
     float gleam = smoothstep(.88,.96,dot(n,normalize(v+vec3(-.85,1.05,.0))));
     c += .58*gleam;
     gl_FragColor = vec4(c,clamp(.14 + .56*pow(1.-f,1.55)+rim+shine+.58*gleam,0.,1.));
-  `,{name:'Soap film',transparent:true,depthWrite:false})
+  `,{name:'Soap film',transparent:true,depthWrite:false,vertex:`
+    float pop = smoothstep(.0,.12,elapsed-hash(transform[3].xz)*.66);
+    P = mix(P,transform[3].xyz,pop);
+  `})
   return {pearl,glass,bubble}
 }

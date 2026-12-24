@@ -46,6 +46,7 @@ export function createGunState(id, save, random = Math.random) {
     get progress() { return gun.reloadShare },
     // The rest of a burst fires on its own once the trigger has been pulled.
     get bursting() { return burstLeft > 0 },
+    cancelBurst() { burstLeft = 0 },
     update(dt) {
       age += dt
       wait = Math.max(0, wait - dt)

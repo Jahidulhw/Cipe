@@ -1,9 +1,11 @@
 import {
-  BoxGeometry, CapsuleGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry,
-  DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, PointLight, Scene, SphereGeometry,
+  BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry,
+  AdditiveBlending, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, PointLight, Scene, SphereGeometry, TorusGeometry,
 } from 'three'
-import { combat, monsters, trophies, world } from '../config.js'
+import { trophies, world } from '../config.js'
+export { createMonsterBody } from './creatures/body.js'
 import { lowGraphics } from '../worlds/index.js'
+import { createCoinField } from './coins.js'
 
 // One of Cipe's figures as plain shapes: a base, a body and a head.
 export function createFigure(color, height = trophies.height) {
@@ -50,32 +52,16 @@ export async function buildWorld(layout, renderer, pause) {
   figureShadow.position.set(layout.figure.x, baseY + 0.01, layout.figure.z)
   scene.add(figure, figureShadow)
 
-  const { coinHeight } = map.loot
-
-  // Coins lying about, and coins dropped by monsters.
-  const loot = layout.loot.map(({ x, z, value }) => {
-    const mesh = createCoins(value)
-    mesh.position.set(x, coinHeight(x, z), z)
-    scene.add(mesh)
-    return { x, z, value, mesh }
-  })
+  const field = createCoinField(scene, layout)
+  function animate(dt) {
+    look.update(dt)
+    field.animate(dt)
+  }
 
   let time = 0
   return {
-    scene, door, figure, loot, coinHeight, animate: look.update,
+    scene, door, figure, loot: field.loot, animate, finishFrame: look.finishFrame,
     turn(sounds) { map.turn({ look, sounds }) },
-    drop(x, z, value) {
-      const mesh = createCoins(value)
-      mesh.position.set(x, coinHeight(x, z), z)
-      scene.add(mesh)
-      const pile = { x, z, value, mesh }
-      loot.push(pile)
-      return pile
-    },
-    take(pile) {
-      pile.mesh.removeFromParent()
-      loot.splice(loot.indexOf(pile), 1)
-    },
     // Colour of the figure hidden here: the shelf slot it will fill.
     paintFigure(color) {
       figure.traverse(mesh => {
@@ -89,14 +75,12 @@ export async function buildWorld(layout, renderer, pause) {
       figure.visible = false
       figureShadow.visible = false
     },
-    // near: the camera's distance to the door, to fade the beam up close.
-    update(dt, urgent, near = Infinity, open = 1) {
+    update(dt, locked) {
       time += dt
-      look.update(dt)
+      animate(dt)
       figure.rotation.y += dt * 1.2
       figure.position.y = baseY + 0.25 + Math.sin(time * 2.4) * 0.08
-      for (const pile of loot) pile.mesh.rotation.y += dt * 1.5
-      door.update(time, urgent, near, open)
+      door.update(time, locked)
     },
     dispose() {
       look.dispose()
@@ -114,11 +98,31 @@ export async function buildWorld(layout, renderer, pause) {
 const shared = new Set([shadowGeometry])
 const sharedMaterials = new Set([shadowMaterial])
 
-// The way home: a glowing purple frame around an open doorway that shows
-// Cipe's room, with a tall beam above it that shows over the cover from
-// anywhere. From behind it is a plain dark panel.
+// Feather the light outwards from the open frame, leaving the portal clear.
+function frameGlow(width, height, glow, halo) {
+  const root = new Group()
+  const paint = new MeshBasicMaterial({ color: glow, vertexColors: true, transparent: true,
+    depthWrite: false, blending: AdditiveBlending, toneMapped: false })
+  function strip(length, x, y, turn) {
+    const plane = new PlaneGeometry(length, halo, 16, 8)
+    const colors = []
+    for (let row = 0; row <= 8; row++) for (let col = 0; col <= 16; col++) {
+      const fade = Math.min(1, col / 2, (16-col) / 2)
+      colors.push(1, 1, 1, fade * (row/8) ** 3)
+    }
+    plane.setAttribute('color', new Float32BufferAttribute(colors, 4))
+    const mesh = new Mesh(plane, paint)
+    mesh.rotation.set(0, Math.PI, turn)
+    mesh.position.set(x, y, -0.14)
+    root.add(mesh)
+  }
+  for (const s of [-1,1]) strip(height + halo, s*(width+halo)/2, height/2, s*Math.PI/2)
+  strip(width+halo, 0, height+halo/2, 0)
+  return { root, paint }
+}
+
 function createWorldDoor({ x, z, yaw }) {
-  const { width, height, frame: thick, glow, beam } = world.door
+  const { width, height, frame: thick, glow, halo } = world.door
   const root = new Group()
   root.name = 'worldDoor'
   root.position.set(x, 0, z)
@@ -146,123 +150,43 @@ function createWorldDoor({ x, z, yaw }) {
   const backing = new Mesh(new PlaneGeometry(width, height), new MeshLambertMaterial({ color: '#1b1522' }))
   backing.position.set(0, height / 2, 0.02)
   root.add(backing)
-  const beamMaterial = new MeshBasicMaterial({
-    color: glow, transparent: true, opacity: 0.6, depthWrite: false, fog: false, side: DoubleSide,
-  })
-  const shaft = new Mesh(new CylinderGeometry(0.35, 0.6, beam, 16, 1, true), beamMaterial)
-  shaft.position.y = height + beam / 2
-  root.add(shaft)
+  const aura = frameGlow(width, height, glow, halo)
+  root.add(aura.root)
   const light = new PointLight(glow, 20, 12, 1.6)
   light.position.set(0, height * 0.6, -0.6)
   root.add(light)
-  const color = new Color(glow), danger = new Color('#ff3b3b'), mix = new Color()
+  const seal = new Group()
+  seal.name = 'doorSeal'
+  seal.visible = false
+  root.add(seal)
+  const panel = new Mesh(new BoxGeometry(width, height, world.door.depth), frameMaterial)
+  panel.position.y = height / 2
+  seal.add(panel)
+  for (const sign of [-1, 1]) {
+    const strip = new Mesh(new BoxGeometry(0.034, height, 0.016), glowMaterial)
+    strip.position.set(0, height / 2, -0.09)
+    strip.rotation.z = sign * Math.atan(width / height)
+    seal.add(strip)
+  }
+  const disk = new Mesh(new CylinderGeometry(0.23, 0.23, 0.06, 8), frameMaterial)
+  disk.rotation.x = Math.PI / 2
+  disk.position.set(0, height / 2, -0.13)
+  const lock = new Mesh(new BoxGeometry(0.19, 0.14, 0.03), glowMaterial)
+  lock.position.set(0, height / 2 - 0.04, -0.17)
+  const shackle = new Mesh(new TorusGeometry(0.062, 0.017, 8, 18, Math.PI), glowMaterial)
+  shackle.position.set(0, height / 2 + 0.03, -0.17)
+  seal.add(disk, lock, shackle)
 
   return {
     root,
-    // Seen from the bedroom, through the doorway, the beam rises out of sight.
-    set beam(on) { shaft.visible = on && beamMaterial.opacity > 0.01 },
-    // urgent: 0 calm, 1 about to shut, when it glows red. open: 0 shut.
-    update(time, urgent, near, open = 1) {
-      const pulse = 0.85 + 0.15 * Math.sin(time * (3 + 9 * urgent))
-      mix.copy(color).lerp(danger, urgent)
-      glowMaterial.color.copy(mix).multiplyScalar((0.3 + 0.7 * open) * pulse)
-      beamMaterial.color.copy(mix)
-      beamMaterial.opacity = (0.15 + 0.5 * open * pulse) * Math.min(1, Math.max(0, (near - 5) / 6))
-      shaft.visible = beamMaterial.opacity > 0.01
-      light.color.copy(mix)
-      light.intensity = 20 * open * pulse
+    update(time, locked) {
+      const pulse = 0.85 + 0.15 * Math.sin(time * 3)
+      seal.visible = locked
+      glowMaterial.color.set(locked ? world.door.seal : glow).multiplyScalar(pulse)
+      aura.root.visible = !locked
+      aura.paint.opacity = pulse * 0.72
+      light.color.copy(glowMaterial.color)
+      light.intensity = locked ? 4 : 20
     },
   }
 }
-
-const coinGeometry = new CylinderGeometry(0.09, 0.09, 0.025, 14)
-const coinMaterial = new MeshLambertMaterial({ color: '#ffcc33', emissive: '#7a5200' })
-
-// A small stack of coins; bigger piles stand taller.
-export function createCoins(value) {
-  const pile = new Group()
-  pile.name = 'coins'
-  const count = Math.max(1, Math.min(8, Math.round(value / 3)))
-  for (let i = 0; i < count; i++) {
-    const coin = new Mesh(coinGeometry, coinMaterial)
-    coin.position.set((i % 3 - 1) * 0.05, 0.02 + i * 0.026, ((i * 7) % 3 - 1) * 0.04)
-    coin.rotation.y = i
-    pile.add(coin)
-  }
-  pile.add(blobShadow(0.16))
-  return pile
-}
-
-const runnerBody = new CapsuleGeometry(1, 1, 6, 12)
-const bruteBody = new BoxGeometry(1, 1, 1)
-const eyeGeometry = new SphereGeometry(1, 10, 8)
-const hornGeometry = new ConeGeometry(1, 1, 10)
-const eyeMaterial = new MeshBasicMaterial({ color: '#fff7c2' })
-for (const geometry of [runnerBody, bruteBody, eyeGeometry, hornGeometry, coinGeometry]) shared.add(geometry)
-sharedMaterials.add(eyeMaterial).add(coinMaterial)
-
-// All skins use the same silhouettes, facing and hit response.
-export function createMonsterBody(scene, skins) {
-  return type => {
-    const spec = monsters.types[type]
-    const { radius: r, height: h } = spec
-    const root = new Group()
-    root.name = 'monster'
-    const skin = skins[type]
-    const material = new MeshLambertMaterial({ color: skin.color, emissive: '#ffffff', emissiveIntensity: 0 })
-    let body
-    if (type === 'runner') {
-      body = new Mesh(runnerBody, material)
-      // The unit capsule is 3 tall: a length of 1 between two caps of radius 1.
-      body.scale.set(r * 0.85, h / 3, r * 0.85)
-      body.position.y = h / 2
-      body.rotation.x = 0.25
-    } else {
-      body = new Mesh(bruteBody, material)
-      body.scale.set(r * 1.8, h * 0.8, r * 1.3)
-      body.position.y = h * 0.4
-      const head = new Mesh(bruteBody, material)
-      head.scale.set(r * 0.9, h * 0.25, r * 0.9)
-      head.position.set(0, h * 0.86, r * 0.15)
-      root.add(head)
-      for (const side of [-1, 1]) {
-        const horn = new Mesh(hornGeometry, material)
-        horn.scale.set(0.08, 0.3, 0.08)
-        horn.position.set(side * r * 0.38, h * 1.02, r * 0.1)
-        horn.rotation.z = -side * 0.4
-        root.add(horn)
-      }
-    }
-    root.add(body)
-    const trim = skin.decorate?.(root, r, h)
-    const eyeHeight = type === 'runner' ? h * 0.78 : h * 0.88
-    const eyeForward = type === 'runner' ? r * 0.85 : r * 0.6
-    for (const side of [-1, 1]) {
-      const eye = new Mesh(eyeGeometry, eyeMaterial)
-      eye.scale.setScalar(type === 'runner' ? 0.06 : 0.07)
-      eye.position.set(side * r * 0.32, eyeHeight, eyeForward)
-      root.add(eye)
-    }
-    root.add(blobShadow(r * 1.1))
-    scene.add(root)
-    let bob = Math.random() * 10
-    return {
-      sync(m) {
-        root.position.set(m.x, m.y, m.z)
-        root.rotation.y = m.facing
-        // White flash and a squash when hit.
-        const k = m.flash / combat.flash
-        material.emissiveIntensity = Math.min(1, k) * 0.9
-        bob += 0.16
-        const squash = 1 - 0.18 * Math.min(1, k)
-        root.scale.set(1 / Math.sqrt(squash), squash + 0.03 * Math.sin(bob), 1 / Math.sqrt(squash))
-      },
-      remove() {
-        root.removeFromParent()
-        trim?.dispose()
-        material.dispose()
-      },
-    }
-  }
-}
-

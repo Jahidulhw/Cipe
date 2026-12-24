@@ -85,6 +85,16 @@ export async function landscape(scene, layout, uniforms, pause, low) {
     }
     float light = clamp(sunlit,.52,1.1);
     c *= vec3(light,light,.28+.73*light);
+    if (storm > 0.) {
+      // Crumbling seams in the paths and glossy wet patches between them.
+      vec2 warped = q*.023 + speck.rb*.022 + fine*.002;
+      float fault = texture2D(detail,warped).g;
+      float cracks = smoothstep(.58,.985,fault)*(1.-smoothstep(8.,34.,d));
+      float wet = smoothstep(.4,.63,meadow+.18*(speck.r-.5));
+      float sheen = smoothstep(.72,.98,dot(refl,sun)+.19*(fine-.5));
+      c *= 1.-storm*(wet*.51+.74*cracks);
+      c += storm*wet*(.28*rim+sheen*.78)*(1.-cracks);
+    }
     gl_FragColor = vec4(haze(c,d),1.);
   `,{name:'Bay footpaths',declarations:'attribute vec4 field;',vertex:'tint = field.yzw;'}))
   terrain.name = 'Aero Bay'
@@ -110,6 +120,7 @@ export function water(scene, uniforms) {
     vec3 reflected = reflect(-v,wave);
     reflected.y = abs(reflected.y);
     vec3 env = textureCube(reflections,reflected).rgb;
+    env = mix(env,vec3(.19+.54*reflected.y+.43*small.r),storm);
     c = mix(c,env,.14+.56*rim);
     float sunDot = max(0.,dot(reflected,sun));
     c += vec3(1.,.985,.84)*(2.*pow(sunDot,630.)+.31*pow(sunDot,19.));
@@ -147,7 +158,9 @@ export function grass(scene, uniforms, low) {
       smoothstep(.01,.19,field.g) * smoothstep(8.,10.,field.b);
     float wind = sin(1.6*P.x + .48*P.z + time*2.6) + .55*sin(2.8*P.z + time*3.3);
     P.y = field.r-.032;
+    wind += storm*(1.35+sin(.62*P.x+.51*P.z-time*5.8));
     P += (position+vec3(.3,.0,.16)*wind*position.y)*fade*(.68+.69*seed.z);
+    N = vec3(0.,1.,0.);
     tint = mix(vec3(.102,.471,.033),vec3(.59,1.,.076),position.y*2.6+seed.z*.24);
     tint *= field.a*(.84+.25*seed.x);
   `}))

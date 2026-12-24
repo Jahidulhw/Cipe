@@ -18,8 +18,10 @@
   letter-spacing: .105em;
   color: #afb5bc;
 }
-.armory .locker-cap { padding: .85em 1.45em; display: flex; justify-content: space-between; }
-.armory .locker-cap b { color: var(--gold); }
+.armory .locker-cap { padding: .85em 1.45em; display: flex; align-items: center; justify-content: space-between; }
+.armory .locker-cap b { color: #ffda64; font-size: 1.3em; }
+.armory-balance, .armory .coin-price { display: inline-flex; align-items: center; gap: .34em; }
+.armory .coin-price::before { width: 1.1em; height: 1.1em; }
 .armory nav { display: grid; grid-template-rows: repeat(8, minmax(2.25em, 1fr)); flex: 1; overflow: auto; }
 #pc .armory nav button {
   display: grid;

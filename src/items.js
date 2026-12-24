@@ -35,7 +35,7 @@ export const obstacles = [
 
 // Movable props share one system: look at one within reach and press E to
 // pick it up into the hotbar, choose a slot with 1 to 5 or the wheel to hold
-// it, and press Q to throw it. It only ever comes to rest on the floor or the
+// it, and press its number again to put it away. Dropped items land on the floor or the
 // bed. Each item has a home spot it returns to on reset.
 export function createItems({ scene, camera, renderer, ui = createItemUi(), icon, heightMap, grip }) {
   const items = []
@@ -255,7 +255,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     return true
   }
 
-  // Q throws the held item from the hand along the view. It flies in an arc,
+  // Throw the held item from the hand along the view. It flies in an arc,
   // bounces off walls and furniture, and comes to rest on the floor or the bed.
   function drop() {
     const item = held()

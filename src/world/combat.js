@@ -70,11 +70,16 @@ export function stepCan(can, dt, list, boxes, ground = () => 0) {
   return can.age > life ? { ground: true } : null
 }
 
-// The first monster a ray hits, treating each as an upright cylinder.
+// The first monster a ray hits. Keep the forgiving torso cylinder, and
+// include the articulated silhouette where it extends past that cylinder.
 // Returns { monster, distance } or null.
 export function rayMonsters(list, origin, direction, maxDistance) {
   let best = null
   for (const m of list) {
+    if (m.body?.rayDistance) {
+      const distance = m.body.rayDistance(origin, direction, best?.distance ?? maxDistance)
+      if (Number.isFinite(distance)) best = { monster: m, distance }
+    }
     const ox = origin.x - m.x, oz = origin.z - m.z
     const a = direction.x ** 2 + direction.z ** 2
     if (a < 1e-12) continue

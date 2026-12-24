@@ -3,7 +3,7 @@ import { gunIds, gunSpec } from './guns.js'
 
 const blank = () => ({ coins: 0, owned: [], equipped: [], ammo: {} })
 export { gunIds }
-// The hotbar holds the keyboard and up to this many guns.
+// The world hotbar holds fists and up to this many guns.
 export const carryLimit = 4
 
 // Coins in the bank, guns bought for good, which are on the hotbar and the
@@ -14,6 +14,7 @@ export function createSave(storage = null) {
     const stored = JSON.parse(storage?.getItem(coins.storageKey) ?? 'null')
     if (stored) data = { ...data, ...stored, ammo: { ...stored.ammo } }
   } catch { /* storage blocked or corrupt: start fresh */ }
+  if (!Number.isSafeInteger(data.coins) || data.coins < 0) data.coins = 0
   // Guns from the old Gun Shop are gone: their price comes back as coins.
   const refund = data.owned.reduce((sum, id) => sum + (retiredGuns[id] ?? 0), 0)
   data.coins += refund
@@ -65,7 +66,7 @@ export function createSave(storage = null) {
       return 'ok'
     },
     deposit(amount) {
-      if (amount <= 0) return
+      if (!Number.isFinite(amount) || amount <= 0) return
       data.coins += Math.floor(amount)
       changed()
     },

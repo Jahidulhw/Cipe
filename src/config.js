@@ -212,7 +212,7 @@ export const hands = {
   messageTime: 1.6,
 }
 
-// Throwing a carried item with Q. It may only come to rest on the floor or
+// Throwing a carried item. It may only come to rest on the floor or
 // the bed: it bounces off walls and everything else, and is knocked off the
 // top of any other furniture onto the floor.
 export const throwing = {
@@ -279,12 +279,16 @@ export const journey = {
   hold: 0.6, // seconds of holding E on the bedroom door before it swings open
   fade: 0.45, // seconds to fade to black when waking up in bed
   quiet: 15, // seconds before the first monsters
-  closing: 75, // seconds the door takes to close once they appear
-  enterRadius: 1.1, // walking this close to the glowing door goes home
+  intermission: 6,
+  waves: [
+    ['runner', 'runner', 'brute', 'runner'],
+    ['brute', 'runner', 'runner', 'brute', 'runner', 'runner'],
+    ['runner', 'brute', 'runner', 'runner', 'brute', 'runner', 'brute', 'runner', 'runner'],
+  ],
   pickup: 1.6, // reach for the hidden figure
   // Each door after the first: shorter quiet time, more monster health and
   // speed, more frequent spawns.
-  harder: { quiet: -1, minQuiet: 10, health: 0.15, speed: 0.06, spawn: 0.9 },
+  harder: { quiet: -1, minQuiet: 10, health: 0.08, speed: 0.035, spawn: 0.95, cap: 8 },
   // Waking up in bed: standing beside it first, so getting up lands here.
   wake: { x: -0.55, z: 0.35, yaw: Math.PI / 2 },
 }
@@ -296,7 +300,9 @@ export const world = {
   arrive: 4.5, // arriving this far in front of the door, clear of the camera boom
   figureDistance: 26, // the figure hides at least this far from the door
   // The same opening as the bedroom doorway, which it shows.
-  door: { width: door.width, height: door.height, frame: 0.16, glow: '#b45cff', beam: 40 },
+  waypoint: { lift: 0.18, hide: 1.6, approach: 4, inset: 96, top: 114, bottom: 146, offset: 46 },
+  door: { width: door.width, height: door.height, frame: 0.16, glow: '#c397ff', halo: 0.32,
+    seal: '#ff483a', depth: 0.16, clearance: 1.1 },
   far: 430, // includes the skyline across the bay
   walk: 3.6, sprint: 6.4, crouch: 1.8,
   jump: { speed: 4.8, gravity: 17 }, // about 0.68 m high, 0.56 s in the air
@@ -316,7 +322,19 @@ export const bay = {
   rim: 94, terrainStep: 0.625, terrainSize: 240,
   skylineSeed: 1384, plantSeed: 17112, skySeed: 182,
   trees: 113, palms: 26, grassRange: 34, grassCount: 97000,
+  sprigs: 21, lowSprigs: 8,
   low: { grassRange: 21, grassCount: 28000, pixelRatio: 1, terrainStep: 1 },
+  music: {
+    day: { url: '/bay/day.mp3', volume: 0.46 },
+    // Skip the wood crack after the first pass. Loop on the same chase beat.
+    hunt: { url: '/bay/hunt.mp3', volume: 0.36, loopStart: 4.015292, loopEnd: 47 },
+  },
+  corruption: {
+    cut: 0.18, interference: 0.72, ambient: 0.98, key: 1.45,
+    fog: { color: 0x707070, near: 9, far: 72 },
+    fractureSeed: 5032, collapseSpread: 3.2, gravity: 9.81,
+    skylineFall: 5.4, ash: 1250, lowAsh: 460, ashRange: 16, mistBanks: 68,
+  },
   sun: [0.54, 0.52, -0.84],
   skyline: { x: -8, z: -145, height: 82, radius: 10, towers: 52 },
 }
@@ -352,6 +370,7 @@ export const stamina = {
 
 export const combat = {
   health: 100,
+  lowHealth: 0.3,
   hurtSafe: 0.6, // seconds without damage after being hit
   playerPush: 4, // m/s knockback on the player when hit
   // Slot 1: bare fists, left and right in turn. Close range, quick, always free.
@@ -361,17 +380,29 @@ export const combat = {
   pushDecay: 7, // how fast knockback fades
 }
 
+// Camera-local wrist poses, from guard to full extension.
+export const fistView = {
+  guard: { x: 0.19, y: -0.14, z: -0.36, pitch: -0.44, yaw: 2.19, roll: 0.65 },
+  jab: { x: 0.021, y: -0.018, z: -0.58, pitch: -1.03, yaw: 0.28, roll: 0.45 },
+  bob: 0.003, frequency: 3.8,
+}
+
 export const monsters = {
   max: 12,
-  spawn: { first: 1.5, every: [3.2, 1.1], distance: [16, 32], tries: 40 }, // every: start and end interval
-  ramp: 75, // seconds for speed to reach its peak
-  rampSpeed: 0.7, // extra share of speed at the peak
+  spawn: { every: [2.6, 1.45], distance: [16, 32], tries: 48, retry: 0.3, fallback: 2, rise: 0.7 },
+  ramp: 105,
+  rampSpeed: 0.2,
   path: 0.25, // seconds between path updates
   separation: 0.9,
-  // Fast and weak, slow and tough.
+  // The final enemy enters alone. Its slam reaches beyond its contact radius.
   types: {
-    runner: { share: 0.65, health: 30, speed: 3.4, radius: 0.35, height: 1.1, damage: 9, cooldown: 0.9, reach: 0.35, color: '#e0473c' },
-    brute: { share: 0.35, health: 120, speed: 1.9, radius: 0.65, height: 2.1, damage: 22, cooldown: 1.6, reach: 0.45, color: '#3f6b3a' },
+    runner: { share: 0.65, health: 30, speed: 3.4, radius: 0.4, height: 1.15, damage: 9,
+      cooldown: 0.85, windup: 0.24, reach: 0.43, stride: 1.9, color: '#773e46' },
+    brute: { share: 0.35, health: 108, speed: 1.9, radius: 0.68, height: 2.32, damage: 19,
+      cooldown: 1.5, windup: 0.57, reach: 0.6, stride: 2.4, color: '#45415a' },
+    boss: { name: 'The Thorn Regent', share: 0, health: 630, speed: 2.65, radius: 1.28, height: 6.9,
+      damage: 29, cooldown: 2, windup: 1.18, reach: 2, stride: 5.6, color: '#562d42',
+      slam: 4.8, enrage: 0.5, frenzy: 1.25, recovery: 0.78 },
   },
 }
 
@@ -396,17 +427,20 @@ export const portal = {
 }
 
 export const coins = {
-  kill: { runner: 4, brute: 12 },
-  piles: 14, pile: [8, 25], // loot lying around each world
+  kill: { runner: 8, brute: 20, boss: 100 },
+  piles: 72, pile: [5, 11],
   lootDistance: 8, // no closer to the door than this
-  pickup: 0.9, magnet: 3.5, magnetSpeed: 10,
+  trail: 5, spacing: 3.6,
+  pickup: 0.9, magnet: 3.5, magnetSpeed: 10, edgePull: 0.3,
+  radius: 0.29, depth: 0.085, hover: 0.63, bob: 0.065, frequency: 2.8, spin: 1.9,
+  rewardSeconds: 1.4,
   storageKey: 'cipe.save',
 }
 
 // The armory's guns beyond the door. Models, magazine, fire rate and reload
 // come from src/firearms/catalog.js; price, damage per pellet, range in
 // meters, knockback and ammo packs are here. Start ammo is three magazines.
-// A world gives roughly 200 to 300 coins, so the pistol is one trip.
+// The cheapest pistol costs about eight pickups.
 export const guns = {
   kestrel: { price: 550, damage: 16, range: 70, push: 0.8, ammo: { price: 24, rounds: 90 } },
   vale: { price: 60, damage: 20, range: 50, push: 1.2, ammo: { price: 8, rounds: 30 } },
