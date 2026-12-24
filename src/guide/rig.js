@@ -140,7 +140,7 @@ function createMouth(head, { y, width, height }) {
 }
 
 // A soft shadow on the ground, laid along the slope.
-function createShadow() {
+export function createShadow() {
   const disc = new CircleGeometry(1, 28).rotateX(-Math.PI / 2)
   const colors = []
   for (let i = 0; i < disc.attributes.position.count; i++) colors.push(1, 1, 1, i ? 0 : 1)

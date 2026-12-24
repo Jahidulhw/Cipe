@@ -190,7 +190,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const effects = createShotEffects(built.scene)
     const soundtrack = map.createSounds(sounds)
     await pause()
-    const tale = story.waiting(map.id) ? await story.join({ built, layout, sounds: soundtrack }) : null
+    const tale = story.waiting(map.id) ? await story.join({ built, layout, sounds: soundtrack, pause }) : null
     // Compile the world's shaders, plain and cut at the doorway, before it shows.
     await pause()
     await compileViews(built.scene, cut)
@@ -1066,6 +1066,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const view = viewNow()
     built.update(dt, run.locked)
     const told = busy() ? null : w.story?.update(dt, { cipe: camera.position, yaw: camera.rotation.y, view, skip: controls.active() && keys.has(tourKey) })
+    if (w.story) hud.fade(Math.max(fade, w.story.body.dark))
     if (told === 'end') explain()
     if (told === 'skip') fadeTo(1, () => {
       w.story.skip()

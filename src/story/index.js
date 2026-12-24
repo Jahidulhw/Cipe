@@ -1,4 +1,10 @@
 import { Vector3 } from 'three'
+import { createActor } from '../clown/actor.js'
+import { createEyes } from '../clown/eyes.js'
+import { createHints } from '../clown/hints.js'
+import { clown } from '../clown/settings.js'
+import { rate, recipes } from '../clown/synth.js'
+import { createSpeaker } from '../world/speaker.js'
 import { createGuide } from '../guide/index.js'
 import { createPlace } from '../guide/place.js'
 import { createBody } from '../guide/tour.js'
@@ -11,16 +17,21 @@ import { pebbleMesh } from './stones.js'
 export function createStory({ sounds, storage, search }) {
   const guide = createGuide({ sounds, storage, search })
   const query = new URLSearchParams(search)
+  const speaker = createSpeaker(sounds, recipes, clown.sounds, { rate })
   return {
     waiting: guide.waiting,
     // Put it in a world. Returns what the game needs of it there.
-    async join({ built, layout, sounds: soundtrack }) {
+    async join({ built, layout, sounds: soundtrack, pause }) {
       const { scene } = built
+      speaker.prepare(pause)
       const body = createBody()
       const place = createPlace(layout)
       const props = createProps({ scene, sounds, place, palms: () => visitor.rig.palms })
       const from = query.get('part') in starts ? query.get('part') : null
       const visitor = await guide.join({ scene, layout, sounds: soundtrack, place, body, chapters: createChapters(props), from, at: starts[from]?.her })
+      await pause()
+      const actor = createActor({ scene, ground: layout.terrain.elevation, speaker, seed: layout.seed })
+      const hints = createHints({ actor, eyes: createEyes(layout), body })
       return {
         body, visitor,
         get touring() { return visitor.touring },
@@ -29,16 +40,31 @@ export function createStory({ sounds, storage, search }) {
         start: () => visitor.start(),
         // Returns 'end' when her story is over, or 'skip' when he skipped it.
         update(dt, seen) {
+          const { cipe, yaw, view } = seen, { tour } = visitor
           props.update(dt)
-          return visitor.update(dt, seen)
+          const told = visitor.update(dt, seen)
+          if (dt > 0) hints.update(dt, { cipe, view, part: tour.part, scene: tour.scene })
+          actor.update(dt, cipe)
+          speaker.update(cipe, yaw)
+          return told
         },
-        skip: () => visitor.skip(),
-        pause: on => visitor.pause(on),
+        skip() {
+          visitor.skip()
+          hints.leave()
+        },
+        pause(on) {
+          visitor.pause(on)
+          speaker.pause(on)
+        },
         leave() {
           visitor.leave()
+          hints.leave()
+          speaker.silence()
+          actor.dispose()
           props.dispose()
         },
-        get state() { return { ...visitor.state, ask: body.ask, hands: body.hands } },
+        actor, hints, speaker,
+        get state() { return { ...visitor.state, ask: body.ask, hands: body.hands, hint: hints.state } },
       }
     },
     // What he holds in the world, for his palm and for the first-person view,

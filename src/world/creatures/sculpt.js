@@ -11,8 +11,9 @@ const palette = {
 }
 
 function surface(pivot) {
-  const position = [], color = [], uv = [], indices = [], seams = []
+  const position = [], color = [], uv = [], indices = [], seams = [], tags = []
   return {
+    tag: null,
     rings(tint, rows, sides, sample, capStart = false, capEnd = false) {
       const start = position.length / 3
       const c = new Color(tint)
@@ -27,6 +28,7 @@ function surface(pivot) {
           color.push(c.r * v, c.g * v, c.b * v)
           position.push(p.x - pivot.x, p.y - pivot.y, p.z - pivot.z)
           uv.push(i / sides, t)
+          if (this.tag) tags.push(...this.tag)
           if (i === sides || j === rows - 1) continue
           const k = head + i, l = k + sides + 1
           indices.push(k, l, k + 1, k + 1, l, l + 1)
@@ -46,6 +48,12 @@ function surface(pivot) {
       geo.setAttribute('position', new Float32BufferAttribute(position, 3))
       geo.setAttribute('color', new Float32BufferAttribute(color, 3))
       geo.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+      // What each part is made of, and where it sits in the whole creature,
+      // for a skin that is painted by its shader.
+      if (tags.length) {
+        geo.setAttribute('tag', new Float32BufferAttribute(tags, 2))
+        geo.setAttribute('rest', new Float32BufferAttribute(position.map((v, i) => v + [pivot.x, pivot.y, pivot.z][i % 3]), 3))
+      }
       geo.computeVertexNormals()
       const normals = geo.attributes.normal
       const n = new Vector3(), m = new Vector3()
@@ -66,7 +74,11 @@ export function sculpt(skin) {
   function joint(name, origin, parent = null) {
     const pivot = point(...origin)
     const flesh = surface(pivot), glow = surface(pivot)
-    const draw = key => (key === 'ember' || key === 'eye' ? glow : flesh).rings.bind(null, colors[key])
+    function draw(key) {
+      const part = key === 'ember' || key === 'eye' ? glow : flesh
+      part.tag = skin.tags?.[key] ?? null
+      return part.rings.bind(part, colors[key])
+    }
     joints.push({ name, pivot, parent, flesh, glow })
     return {
       // Cross-sections [height, width radius, depth radius, forward, sideways].

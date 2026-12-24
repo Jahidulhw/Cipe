@@ -7,6 +7,14 @@ const seedOf = id => [...id].reduce((sum, letter) => (sum * 31 + letter.charCode
 // Full volume up close, then quieter with distance.
 export const loudness = (distance, { near, fade } = guide.voice) => near / (near + fade * Math.max(0, distance - near))
 
+// Where a sound is for his ears: how far, and which way, turned into his
+// point of view: right, up, behind.
+export function toEar(source, ear, yaw) {
+  const x = source.x - ear.x, y = source.y - ear.y, z = source.z - ear.z
+  const distance = Math.hypot(x, y, z), far = Math.max(distance, 0.3)
+  return { distance, x: (x * Math.cos(yaw) - z * Math.sin(yaw)) / far, y: y / far, z: (x * Math.sin(yaw) + z * Math.cos(yaw)) / far }
+}
+
 // A recorded line, or null if there isn't one. Some servers answer a missing
 // file with a web page, so look at what came back.
 async function recording(url) {
@@ -196,9 +204,8 @@ export function createVoice({ sounds, duck = () => {}, settings = guide, load = 
       quiet = speaking() ? 0 : quiet + dt
       sing(wanted && quiet > 0.45 && clips.has('hum'))
       if (song) place = (place + dt) % clips.get('hum').length
-      const x = head.x - ear.x, y = head.y - ear.y, z = head.z - ear.z
-      const distance = Math.hypot(x, y, z)
-      const near = loudness(distance, spec)
+      const from = toEar(head, ear, yaw)
+      const near = loudness(from.distance, spec)
       // Her voice moves over the music, less so from far away.
       const goal = speaking() || quiet < 0.3 && line ? spec.music.talking : song ? spec.music.humming : 1
       const soft = 1 - (1 - goal) * Math.min(1, near * 1.5)
@@ -206,12 +213,9 @@ export function createVoice({ sounds, duck = () => {}, settings = guide, load = 
       if (!context) return
       const now = context.currentTime
       out.gain.setTargetAtTime(near * spec.volume, now, 0.04)
-      // Turned into his point of view: right, up, behind.
-      const side = x * Math.cos(yaw) - z * Math.sin(yaw), back = x * Math.sin(yaw) + z * Math.cos(yaw)
-      const far = Math.max(distance, 0.3)
-      panner.positionX.setTargetAtTime(side / far, now, 0.03)
-      panner.positionY.setTargetAtTime(y / far, now, 0.03)
-      panner.positionZ.setTargetAtTime(back / far, now, 0.03)
+      panner.positionX.setTargetAtTime(from.x, now, 0.03)
+      panner.positionY.setTargetAtTime(from.y, now, 0.03)
+      panner.positionZ.setTargetAtTime(from.z, now, 0.03)
     },
     // Cut her off mid-word. The subtitle stays a moment.
     cut() {
