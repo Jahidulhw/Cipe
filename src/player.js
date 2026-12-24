@@ -214,7 +214,7 @@ export function walk(position, yaw, right, forward, distance, solids) {
 
 // surfaceAt(x, z) gives the top of whatever lies on the bed there, so the
 // eyes never end up inside the bedding or a pillow.
-export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h, computer, onPause } = {}) {
+export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h, computer, onPause, waking } = {}) {
   camera.position.set(-halfWidth + player.startInset, player.eyeHeight, door.z)
   camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
 
@@ -226,7 +226,7 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   const locked = () => document.pointerLockElement === canvas
   let playing = false
   let drag = null
-  const active = () => playing && !computer?.active
+  const active = () => playing && !computer?.active && !waking?.()
 
   function setPlaying(value) {
     playing = value
@@ -234,7 +234,7 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     drag = null
     document.body.classList.toggle('playing', playing)
     document.body.classList.toggle('drag-look', playing && !locked() && !computer?.using)
-    if (!playing) label.textContent = 'Click to resume'
+    if (!playing) label.textContent = 'Resume'
     onPause?.(!playing)
   }
 
@@ -293,11 +293,11 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   let move = null
   let restWeight = 0
 
-  function ease(toPosition, toQuaternion, done, toWeight = 1) {
+  function ease(toPosition, toQuaternion, done, toWeight = 1, duration = sleep.ease) {
     move = {
       fromPosition: camera.position.clone(), fromQuaternion: camera.quaternion.clone(),
       toPosition, toQuaternion, time: 0, done, fromWeight: restWeight,
-      toWeight,
+      toWeight, duration,
     }
   }
 
@@ -311,7 +311,7 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     return new Vector3(x, top + sleep.headroom, z)
   }
 
-  function lieDown() {
+  function lieDown(immediate = false) {
     air = rise = 0
     if (lying || move) return false
     lying = {
@@ -319,7 +319,11 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
       stand: { position: camera.position.clone(), yaw: camera.rotation.y, pitch: camera.rotation.x },
     }
     keys.clear()
-    ease(lying.eye.clone(), lyingQuaternion(), null)
+    if (immediate) {
+      camera.position.copy(lying.eye)
+      camera.quaternion.copy(lyingQuaternion())
+      restWeight = 1
+    } else ease(lying.eye.clone(), lyingQuaternion(), null)
     return true
   }
 
@@ -346,14 +350,14 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     if (lying.eye.distanceTo(camera.position) > 1e-3) ease(lying.eye.clone(), camera.quaternion.clone(), null)
   }
 
-  function getUp() {
+  function getUp(duration) {
     if (!lying || move) return false
     const { stand } = lying
     const quaternion = new Quaternion().setFromEuler(new Euler(stand.pitch, stand.yaw, 0, 'YXZ'))
     ease(stand.position.clone(), quaternion, () => {
       lying = null
       camera.rotation.set(stand.pitch, stand.yaw, 0, 'YXZ')
-    }, 0)
+    }, 0, duration)
     return true
   }
 
@@ -388,8 +392,8 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   canvas.addEventListener('lostpointercapture', () => { drag = null })
 
   document.addEventListener('keydown', event => {
+    if (playing && !computer?.active && event.code === 'Escape' && !event.repeat) return pause()
     if (!active() || event.repeat) return
-    if (event.code === 'Escape') return pause()
     if (event.code.startsWith('Arrow')) event.preventDefault()
     if (event.code === 'Space') {
       event.preventDefault()
@@ -400,11 +404,11 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   document.addEventListener('keyup', event => keys.delete(event.code))
 
   function update(dt) {
-    if (!active()) return
+    if (!playing || computer?.active || (!move && !active())) return
     const jump = jumpQueued
     jumpQueued = false
     if (move) {
-      move.time = Math.min(1, move.time + dt / sleep.ease)
+      move.time = Math.min(1, move.time + dt / move.duration)
       const k = MathUtils.smootherstep(move.time, 0, 1)
       restWeight = MathUtils.lerp(move.fromWeight, move.toWeight, k)
       camera.position.lerpVectors(move.fromPosition, move.toPosition, k)
@@ -455,7 +459,7 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
   }
 
   return {
-    update, active, lieDown, sitDown, getUp, settleHead, switchMouse, playing: () => playing,
+    update, active, enter, lieDown, sitDown, getUp, settleHead, switchMouse, playing: () => playing,
     // In bed or the chair, or on the way in or out.
     resting: () => Boolean(lying || move),
     seated: () => lying?.kind === 'chair',

@@ -266,6 +266,25 @@ export const sleep = {
   ease: 0.55, // seconds to lie down or get up
 }
 
+export const morning = {
+  alarmVolume: 0.38,
+  riseAt: 2.05, riseTime: 1.1, blink: 0.23, // seconds
+  camera: [-0.86, 1.86, 0.94], focus: [-1.1, 0.84, -0.53], fov: 53,
+  stand: [-1.27, player.eyeHeight, 0.29],
+  switchView: [-1.38, door.switchHeight - 0.01, 0.2], pullBack: 0.38,
+}
+
+export const multiplayer = {
+  path: '/rooms',
+  alphabet: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', codeLength: 6,
+  nameLength: 16, timeout: 12000, heartbeat: 25000,
+  frequency: 15, smoothing: 20, packetLimit: 768, rateLimit: 45, queueLimit: 65536,
+  // Bedroom x, z and yaw. Each spot faces the others across the open floor.
+  spots: [[-1.3, 0.43, -Math.PI / 2], [0.25, 0.51, Math.PI / 2],
+    [-0.53, 0.98, 0], [0.27, -0.52, 2.34]],
+  tagHeight: 0.28, hideNear: 0.35, layer: 3,
+}
+
 // Sitting in the desk chair with E, facing the main monitor.
 export const seat = {
   reach: 2, // m from the eyes to the chair in view

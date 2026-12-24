@@ -15,6 +15,8 @@ import { createViews } from './views.js'
 import { createJourney } from './world/game.js'
 import { createFirearms } from './firearms/game.js'
 import { save } from './world/save.js'
+import { startMorning } from './morning.js'
+import { shareBedroom } from './shared.js'
 
 const canvas = document.querySelector('canvas')
 // The stencil buffer masks the doorway when the world beyond it is drawn.
@@ -62,33 +64,44 @@ const items = createItems({ scene, camera, renderer, grip: cipe.grip, heightMap:
 addPillow(items, scene)
 addDecoy(items)
 scene.add(cipe.model)
-const controls = createPlayer(camera, canvas, { surfaceAt, computer, onPause(paused) {
+let journey, shared, intro
+const controls = createPlayer(camera, canvas, { surfaceAt, computer, waking: () => intro?.waking, onPause(paused) {
   desktop.pause(paused)
-  journey.pause(paused)
+  intro?.pause(paused)
+  journey?.pause(paused)
   if (paused) firearms.cancel()
 } })
-// The bedroom door opens to the worlds beyond it.
-const journey = createJourney({ renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
 // Guns equipped in the Armory sit in the room's hotbar. At home they can be
 // held and aimed, but only fire beyond the door.
 const firearms = createFirearms({
   scene, canvas, camera, items, controls, grip: cipe.grip,
   armed: () => false,
-  blocked: () => journey.say("Guns don't fire inside the room."),
+  blocked: () => journey?.say("Guns don't fire inside the room."),
   rounds: id => save.ammo(id),
 })
 function syncGuns() {
-  if (journey.away) return
+  if (journey?.away) return
   const full = firearms.locker.sync(save.loadout)
-  if (full.length) journey.say(`Hotbar full: make room for the ${full.join(' and ')}.`)
+  if (full.length) journey?.say(`Hotbar full: make room for the ${full.join(' and ')}.`)
 }
-syncGuns()
-save.subscribe(syncGuns)
-// Home through the door with a gun in hand: it stays in hand.
-journey.onHome(id => {
+export function startGame({ session, alarm, third }) {
+  if (third) views.toggle()
+  if (session) {
+    shared = shareBedroom({ session, scene, camera, controls, cipe, ceilingLight, doorway })
+  } else {
+    intro = startMorning({ camera, controls, scene, ceilingLight, alarm })
+    journey = createJourney({ renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
+    journey.onHome(id => {
+      syncGuns()
+      if (id && id !== 'fist' && items.item(id)) items.equip(id)
+    })
+  }
   syncGuns()
-  if (id && id !== 'fist' && items.item(id)) items.equip(id)
-})
+  save.subscribe(syncGuns)
+  controls.enter()
+  if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, journey, intro, session, render: () => { needsRender = true } }
+  renderer.setAnimationLoop(frameLoop)
+}
 
 function leavePC() {
   if (!computer.using) return
@@ -104,7 +117,7 @@ document.addEventListener('keydown', event => {
   }
   if (event.repeat || !controls.active()) return
   // Beyond the door the journey handles the keys.
-  if (journey.away || journey.busy) return
+  if (journey?.away || journey?.busy) return
   if (event.code === 'KeyV') return views.toggle()
   const slot = /^Digit([1-9])$/.exec(event.code)?.[1] - 1
   if (slot < hands.slots) items.select(slot)
@@ -116,9 +129,13 @@ document.addEventListener('keydown', event => {
     document.body.classList.add('at-pc')
     controls.switchMouse()
   } else if (controls.resting()) controls.getUp()
-  else if (ceilingLight.reachable(camera)) ceilingLight.set(!ceilingLight.on)
-  else if (doorway.inView(camera)) journey.useDoor()
-  else if (controls.canSit()) controls.sitDown(screenMiddle)
+  else if (ceilingLight.reachable(camera)) {
+    if (shared) shared.toggle('light')
+    else ceilingLight.set(!ceilingLight.on)
+  } else if (doorway.inView(camera)) {
+    if (shared) shared.toggle('door')
+    else journey.useDoor()
+  } else if (controls.canSit()) controls.sitDown(screenMiddle)
   else if (controls.canLieDown()) controls.lieDown()
 })
 document.addEventListener('wheel', event => {
@@ -126,17 +143,30 @@ document.addEventListener('wheel', event => {
 }, { passive: true })
 let previousTime = performance.now()
 let landing = false
-// Lets automated checks place the camera without pointer lock.
-if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, journey, render: () => { needsRender = true } }
+function roomPrompt() {
+  if (!controls.active()) return ''
+  if (computer.inView()) return 'E: Use computer'
+  if (controls.resting()) return 'Get up'
+  if (ceilingLight.reachable(camera)) {
+    if (!shared) return ''
+    return ceilingLight.on ? 'Turn off light' : 'Turn on light'
+  }
+  if (doorway.inView(camera)) {
+    if (!shared) return ''
+    return doorway.open ? 'Shut the door' : 'Open door'
+  }
+  if (controls.canSit()) return 'Sit down'
+  return controls.canLieDown() ? 'Lie down' : ''
+}
 
-renderer.setAnimationLoop(time => {
+function frameLoop(time) {
   const dt = Math.min((time - previousTime) / 1000, player.maxStepSeconds)
   previousTime = time
   // At the PC the view is fixed. The browser composites the windows and
   // video, so only redraw the room for a resize, clock tick or falling item.
   if (!needsRender && (!controls.playing() || (computer.focused && !items.moving))) return
   // Advance movement on just one side, then draw whichever side we reached.
-  if (journey.away) {
+  if (journey?.away) {
     journey.update(controls.playing() ? dt : 0)
   } else {
     doorway.update(dt)
@@ -145,30 +175,27 @@ renderer.setAnimationLoop(time => {
       desktop.update(computer.focused, bounds)
       if (!computer.active) document.body.classList.remove('at-pc')
     } else controls.update(dt)
-    journey.updateHome(controls.playing() ? dt : 0)
-    if (journey.away) journey.update(0)
+    if (controls.playing()) intro?.update(dt)
+    journey?.updateHome(controls.playing() ? dt : 0)
+    if (journey?.away) journey.update(0)
   }
-  if (journey.away) {
+  if (journey?.away) {
     needsRender = false
     return
   }
   if (controls.playing()) ceilingLight.update(dt)
-  const prompt = controls.active() && computer.inView() ? 'E: Use computer'
-    : controls.resting() ? 'Get up'
-    : ceilingLight.reachable(camera) ? ''
-    : doorway.inView(camera) ? ''
-    : controls.canSit() ? 'Sit down'
-    : controls.canLieDown() ? 'Lie down' : ''
-  items.update(dt, { lightOn: ceilingLight.on, active: controls.active(), prompt })
+  items.update(dt, { lightOn: ceilingLight.on, active: controls.active(), prompt: roomPrompt() })
   // A thrown item that comes down by the head lifts it on top.
   if (landing && !items.moving) controls.settleHead()
   landing = items.moving
   // Zooming the lens onto the PC leaves the body where it was.
-  if (!computer.active) cipe.update(camera, controls, dt, items.holding, { air: controls.air, gun: items.item(items.holding)?.action?.spec })
-  const view = views.cameraFor(controls, computer.active, dt, views.thirdPerson ? items.aimDistance() : undefined)
+  if (!computer.active) cipe.update(camera, controls, dt, items.holding, { air: controls.air, asleep: intro?.asleep, gun: items.item(items.holding)?.action?.spec })
+  const normal = views.cameraFor(controls, computer.active, dt, views.thirdPerson ? items.aimDistance() : undefined)
+  const view = intro?.cameraFor(normal) ?? normal
   const frame = firearms.update(dt, view)
+  shared?.update(dt, frame.view)
   renderer.render(scene, frame.view)
-  journey.drawDoorway(frame.view)
+  journey?.drawDoorway(frame.view)
   if (!computer.active && view === camera && !frame.scoped) items.render()
   needsRender = false
-})
+}

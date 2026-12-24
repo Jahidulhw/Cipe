@@ -1,5 +1,6 @@
 import { Group, MathUtils, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { avatar, furniture, player } from './config.js'
 import { angleDelta, createGait, joint } from './gait.js'
 import { footprint } from './player.js'
@@ -157,7 +158,7 @@ export function createCipe(model) {
 
     const breath = Math.sin(time * 2 * Math.PI / avatar.breathe)
     const blinkTime = time % avatar.blink
-    const blink = smoothstep(blinkTime, 0.78, 0.85) * (1 - smoothstep(blinkTime, 0.86, 0.98))
+    const blink = motion.asleep ? 1 : smoothstep(blinkTime, 0.78, 0.85) * (1 - smoothstep(blinkTime, 0.86, 0.98))
     for (const lid of lids) {
       lid.upper(0.43 * blink)
       lid.lower(-0.13 * blink)
@@ -210,5 +211,7 @@ export function createCipe(model) {
 
 export async function loadCipe() {
   const { scene } = await new GLTFLoader().loadAsync('/models/cipe.glb')
-  return createCipe(scene)
+  // Clone before animating so every guest gets an independent skeleton in its rest pose.
+  const spawn = () => createCipe(clone(scene))
+  return { ...spawn(), spawn }
 }

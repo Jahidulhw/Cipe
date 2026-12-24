@@ -11,9 +11,11 @@ import { addCases } from './cases.js'
 // Static assemblies have their own roots so objects outside the view can be culled.
 export function furnish(scene, walnut, shelfLight, bed, deskLight, dresserLight) {
   const finishes = { ...woodFinishes(walnut), shelfLight, bed, deskLight, dresserLight }
-  for (const make of [addRug, addBed, addShelf, addDesk, addChair, addCoats, addCases]) {
+  // The door looks up 'addCoats' by name. Object keys survive production minification.
+  const assemblies = { addRug, addBed, addShelf, addDesk, addChair, addCoats, addCases }
+  for (const [name, make] of Object.entries(assemblies)) {
     const root = group(scene)
-    root.name = make.name // e.g. 'addChair', for hiding pieces in debug views
+    root.name = name
     make(root, finishes)
     if (make === addBed) {
       const pillow = group(scene)

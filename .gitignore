@@ -5,3 +5,5 @@ dist/
 reference/
 __pycache__/
 
+# Menu stickers of a real person: keep them on this PC only
+public/menu/*.webp

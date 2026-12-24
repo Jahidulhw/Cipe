@@ -1,11 +1,11 @@
 services:
   - type: web
     name: cipes-room
-    runtime: static
+    runtime: node
     branch: main
     autoDeployTrigger: commit
     buildCommand: npm ci --include=dev && npm run build
-    staticPublishPath: ./dist
+    startCommand: npm start
     envVars:
       - key: NODE_VERSION
         value: "24"

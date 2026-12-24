@@ -9,12 +9,111 @@
     <link rel="icon" href="data:," />
     <title>Cipe’s Room</title>
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/menu.css" />
   </head>
-  <body>
+  <body class="in-menu">
+    <main id="menu" data-screen="home">
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <defs>
+          <path id="star" d="M48 3Q54 42 94 46Q58 52 52 95Q43 54 4 50Q44 42 48 3Z" stroke-linejoin="round"/>
+          <path id="bolt" d="M40 4L87 5 55 50 85 46 16 139 37 77 9 81Z" stroke-linejoin="round"/>
+        </defs>
+      </svg>
+      <div class="spread">
+        <svg class="doodles" viewBox="0 0 1600 970" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <g fill="#ffdf4c" stroke="#28133f" stroke-width="6">
+            <use href="#star" transform="translate(84 235) scale(.67) rotate(-9)"/>
+            <use href="#star" transform="translate(1461 411) scale(.78)"/>
+            <use href="#star" transform="translate(854 695) scale(.78) rotate(8)"/>
+            <use href="#bolt" transform="translate(1491 618) rotate(15) scale(.91)"/>
+          </g>
+          <g fill="#fff9ee">
+            <use href="#star" transform="translate(114 204) scale(.29)"/>
+            <use href="#star" transform="translate(1519 390) scale(.36)"/>
+            <use href="#star" transform="translate(820 749) scale(.35)"/>
+            <use href="#star" transform="translate(787 229) scale(.40)"/>
+            <use href="#star" transform="translate(127 824) scale(.37)"/>
+            <use href="#star" transform="translate(1300 836) scale(.46)"/>
+          </g>
+          <g stroke="#fff5ea" stroke-width="7">
+            <path d="M851 332l-54-22m67-1-39-52m27 106-38 7M729 719q95-14 54 29c-19 21-56 13-35-6q39-34 57 33"/>
+            <path d="M1430 803q34 2 62-24m-39 46 39-10"/>
+          </g>
+          <g stroke="#fff5ea" stroke-width="6" opacity=".45">
+            <path d="M21 625l42-43 1 29 45-46M1040 115l30-34 3 27 34-38"/>
+            <path d="M868 85l27 25m-1-28-24 29M87 397l20 19m0-20-21 20M1544 540l22 20m-1-22-21 23"/>
+          </g>
+        </svg>
+        <section id="home" class="column" aria-label="Main menu">
+          <h1 aria-label="Cipe’s Room">
+            <svg class="crown" viewBox="0 0 128 90" aria-hidden="true">
+              <path d="M21 82L4 20l39 22L64 5l19 39 40-21-15 59Q61 72 21 82Z" fill="#ffdb40" stroke="var(--ink)" stroke-width="8" stroke-linejoin="round"/>
+              <path d="M25 53l4 12m28-25 6-11" stroke="#fff7cd" stroke-width="7" stroke-linecap="round"/>
+            </svg>
+            <span>CIPE’S</span><span>ROOM</span>
+          </h1>
+          <nav>
+            <button class="choice primary" id="play">
+              <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 5Q6 1 10 3L29 14Q32 16 29 18L10 29Q6 31 6 27Z"/></svg>
+              Play
+            </button>
+            <button class="choice" id="multi">
+              <svg viewBox="0 0 36 32" aria-hidden="true"><circle cx="13" cy="10" r="7"/><path d="M1 27q0-9 12-9t12 9q0 3-3 3H4q-3 0-3-3M21 5a6 6 0 1 1 0 9q3-4 0-9m2 13q12-1 12 9 0 2-3 2h-4q1-7-5-11"/></svg>
+              Multiplayer
+            </button>
+            <button class="choice" id="settings">
+              <svg viewBox="0 0 32 32" aria-hidden="true"><path fill-rule="evenodd" d="M13 1h6l1 4 3 1 4-1 3 5-3 3v6l3 3-3 5-4-1-3 1-1 4h-6l-1-4-3-1-4 1-3-5 3-3v-6l-3-3 3-5 4 1 3-1zm3 9a6 6 0 100 12 6 6 0 000-12"/></svg>
+              Settings
+            </button>
+          </nav>
+        </section>
+        <section id="options" class="sheet column" hidden>
+          <h2>Settings</h2>
+          <label for="sense">Mouse sensitivity <output for="sense"></output><input id="sense" type="range" min="25" max="200" step="5"></label>
+          <label for="volume">Alarm volume <output for="volume"></output><input id="volume" type="range" min="0" max="100" step="1"></label>
+          <label for="fov">Field of view <output for="fov"></output><input id="fov" type="range" min="55" max="95"></label>
+          <label class="check"><input id="third" type="checkbox"> Start in third person</label>
+          <div class="pair"><button id="reset">Reset</button><button class="primary back">Done</button></div>
+        </section>
+        <section id="online" class="sheet column" hidden>
+          <h2>Multiplayer</h2>
+          <p>Hang out in the bedroom with up to three friends. Adventures are solo.</p>
+          <form id="connect">
+            <label>Nickname<input id="nickname" type="text" placeholder="Cipe" autocomplete="off"></label>
+            <button type="button" id="host" class="primary">Create room</button>
+            <div class="separator">or join a friend</div>
+            <div class="pair"><input id="code" type="text" placeholder="Room code" aria-label="Room code" spellcheck="false" autocomplete="off" required><button>Join</button></div>
+          </form>
+          <div id="lobby" hidden>
+            <p>Share this room code</p>
+            <button id="copy" title="Copy room code"><strong></strong> <small>Copy</small></button>
+            <ul id="people"></ul>
+            <button id="enter-room" class="primary">Enter room</button>
+          </div>
+          <p id="connection" role="status"></p>
+          <button class="back" id="back">Back</button>
+        </section>
+        <div class="cutout" aria-hidden="true">
+          <img class="smile" src="/menu/smile.webp" alt="" fetchpriority="high">
+          <img class="sleepy" src="/menu/sleepy.webp" alt="">
+          <img class="party" src="/menu/party.webp" alt="">
+          <div class="bubble">
+            <svg viewBox="0 0 300 169"><path d="M52 111C-40 63 26 0 158 5S327 101 258 121Q181 146 111 127L45 162Z" fill="#fffaf0" stroke="var(--ink)" stroke-width="6" stroke-linejoin="round"/></svg>
+            <span>5 more<br>minutes...</span>
+          </div>
+        </div>
+        <div id="loading" class="column" role="status" hidden><h2>Waking Cipe up…</h2><i></i></div>
+      </div>
+      <button id="fullscreen" aria-label="Toggle fullscreen" title="Fullscreen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/></svg>
+      </button>
+      <div class="navigation"><kbd>↑</kbd><kbd>↓</kbd> Navigate <kbd>Enter</kbd> Select</div>
+    </main>
     <canvas aria-label="Cipe’s room"></canvas>
     <div id="reticle"></div>
     <div id="look-hint">Drag or use arrow keys to look around · Esc to pause</div>
     <div id="controls">
+      <div class="pause-actions">
       <button id="enter" type="button" disabled>
         <svg width="17" height="21" viewBox="0 0 18 22" fill="none" aria-hidden="true">
           <rect x="2" y="1.5" width="14" height="19" rx="7" stroke="currentColor" stroke-width="1.6"/>
@@ -22,16 +121,21 @@
         </svg>
         <span>Loading room…</span>
       </button>
+      <button id="return-menu" type="button">Main menu</button>
+      </div>
       <span class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
-      <span class="hint"><kbd>C</kbd> Crouch · dodge outside</span>
-      <span class="hint"><kbd>V</kbd>: Change view</span>
-      <span class="hint"><kbd>E</kbd> Use · hold on door</span>
-      <span class="hint"><kbd>Shift</kbd> Sprint</span>
+      <span class="hint"><kbd>C</kbd> Crouch <span class="solo">· dodge outside</span></span>
+      <span class="hint"><kbd>V</kbd> Change view</span>
+      <span class="hint"><kbd>E</kbd> Use <span class="solo">· hold on door</span></span>
+      <span class="hint solo"><kbd>Shift</kbd> Sprint</span>
       <span class="hint"><kbd>Space</kbd> Jump</span>
-      <span class="hint"><kbd>Click</kbd> Punch / shoot · <kbd>Right</kbd> Throw / aim</span>
+      <span class="hint solo"><kbd>Click</kbd> Punch / shoot · <kbd>Right</kbd> Throw / aim</span>
       <span class="hint"><kbd>1</kbd>–<kbd>5</kbd> Hold / put away</span>
       <span class="hint"><kbd>Esc</kbd> Pause</span>
     </div>
-    <script type="module" src="/src/main.js"></script>
+    <div id="wake-fade"></div>
+    <div id="objective" role="status" hidden><kbd>E</kbd> Turn on the light</div>
+    <div id="room-info" hidden></div>
+    <script type="module" src="/src/menu.js"></script>
   </body>
 </html>
