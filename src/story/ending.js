@@ -21,6 +21,30 @@ export function siteOf({ loss, cottage }) {
   return { at, ahead, right, yaw: atan2(-ahead.x, -ahead.z) }
 }
 
+// His balloon hangs in the air there, by itself.
+export function hangBalloon(actor, { at }, floor) {
+  const { ahead, across, high } = clown.loss.balloon, { x, z } = at(ahead, across)
+  actor.release({ x, y: floor + high, z }, { x: 0, y: 0, z: 0 })
+}
+
+// How she lies there: flat in the grass, or in his lap. held goes from 0 to
+// 1. pin is for the stage, and heart where her light is.
+export function restOf({ at, right }, floor) {
+  const flat = { ahead: 0, across: 0.5, recline: 0.1, curl: 0.16, turn: [-0.5, -0.06] }, lap = { ahead: -0.07, across: 0.6, recline: 0.5, curl: 0.42, turn: [-0.62, -0.2] }
+  const yaw = atan2(right.x, right.z)
+  const mix = (key, held) => lerp(flat[key], lap[key], smootherstep(held, 0, 1))
+  return {
+    pin: held => ({
+      ...at(mix('ahead', held), mix('across', held)), yaw, base: 0, lie: 1, recline: mix('recline', held), curl: mix('curl', held),
+      turn: flat.turn.map((v, i) => lerp(v, lap.turn[i], held)),
+    }),
+    heart(held) {
+      const { x, z } = at(mix('ahead', held), mix('across', held) - 0.55 * cos(mix('recline', held)))
+      return { x, y: floor + 0.16 + 0.55 * sin(mix('recline', held)), z }
+    },
+  }
+}
+
 // How her story ends. The same kind of chapters as the tour's.
 export function createEnding(props) {
   return {
@@ -90,12 +114,9 @@ export function createEnding(props) {
     *loss(stage) {
       const { her, him, body, place, voice, wait, say, apart } = stage
       const spec = clown.loss, { actor, blood } = props, { state } = actor
-      const { at, ahead, right, yaw } = siteOf(place)
+      const site = siteOf(place), { at, yaw } = site
       const floor = place.elevation(place.loss.x, place.loss.z)
-      const hang = () => {
-        const { ahead: a, across, high } = spec.balloon, { x, z } = at(a, across)
-        actor.release({ x, y: floor + high, z }, { x: 0, y: 0, z: 0 })
-      }
+      const hang = () => hangBalloon(actor, site, floor)
       stage.close = true
       stage.scene = 'loss'
       stage.be({ mood: 'scared', facing: him, focus: him })
@@ -176,17 +197,8 @@ export function createEnding(props) {
 
       // On her back in the grass, or in his lap: held is how far.
       let held = 0
-      const flat = { ahead: 0, across: 0.5, recline: 0.1, curl: 0.16, turn: [-0.5, -0.06] }, lap = { ahead: -0.07, across: 0.6, recline: 0.5, curl: 0.42, turn: [-0.62, -0.2] }
-      const across = atan2(right.x, right.z)
-      const mix = key => lerp(flat[key], lap[key], smootherstep(held, 0, 1))
-      stage.pin = () => ({
-        ...at(mix('ahead'), mix('across')), yaw: across, base: 0, lie: 1, recline: mix('recline'), curl: mix('curl'),
-        turn: flat.turn.map((v, i) => lerp(v, lap.turn[i], held)),
-      })
-      const heart = () => {
-        const { x, z } = at(mix('ahead'), mix('across') - 0.55 * cos(mix('recline')))
-        return { x, y: floor + 0.16 + 0.55 * sin(mix('recline')), z }
-      }
+      const rest = restOf(site, floor)
+      stage.pin = () => rest.pin(held)
       Object.assign(her, { limp: 1, shove: 0 })
       stage.be({ mood: 'hurt', facing: null, focus: null })
       props.wound(at)
@@ -218,7 +230,7 @@ export function createEnding(props) {
             Object.assign(body, { kneel: spot, low: 0, hands: 'her', ask: '', share: null })
           }
         }
-        props.light?.update(dt, glow, heart())
+        props.light?.update(dt, glow, rest.heart(held))
         props.fade(fade)
       }
       const to = (goal, seconds) => {
@@ -268,6 +280,7 @@ export function createEnding(props) {
       body.look = null
       yield* during(wait(spec.silent - up.after - up.time), tend)
       Object.assign(body, { ask: '', share: null })
+      props.held = held
     },
   }
 }

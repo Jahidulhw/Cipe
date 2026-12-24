@@ -29,7 +29,9 @@ export function createProps({ scene, sounds, place, palms, music = null, speaker
     }
   }
   return {
-    sounds, actor, blood, light, sounds3d: speaker,
+    sounds, actor, blood, light, eyes, sounds3d: speaker,
+    held: 0, // how far up in his arms she is
+    trip: null, bunch: null, // what the game can do for her story, and the balloons on the way home
     camera: null, // what he sees with
     her: null, // her rig
     framed(spot) { return this.camera && eyes ? eyes.framed(this.camera, spot, 2.9, 0.08) : false },
@@ -107,9 +109,11 @@ export function createProps({ scene, sounds, place, palms, music = null, speaker
     },
     update(dt, ear) {
       stones.update(dt)
+      this.bunch?.update(dt, ear)
       if (ear) sing(ear)
     },
     dispose() {
+      this.bunch?.dispose()
       gift.object.removeFromParent()
       gift.dispose()
       light.dispose()

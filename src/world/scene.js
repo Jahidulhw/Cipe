@@ -61,7 +61,7 @@ export async function buildWorld(layout, renderer, pause) {
   let time = 0
   return {
     scene, door, figure, loot: field.loot, animate, finishFrame: look.finishFrame, look,
-    turn(sounds) { map.turn({ look, sounds }) },
+    turn(sounds, how) { map.turn({ look, sounds }, how) },
     // Colour of the figure hidden here: the shelf slot it will fill.
     paintFigure(color) {
       figure.traverse(mesh => {

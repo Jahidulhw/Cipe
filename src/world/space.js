@@ -80,6 +80,28 @@ export function rayBoxes(boxes, origin, direction, maxDistance = Infinity) {
   return best
 }
 
+// Distance along a ray to a rod with round ends, from a to b, or Infinity.
+export function rayCapsule(origin, direction, a, b, radius) {
+  const bx = b.x - a.x, by = b.y - a.y, bz = b.z - a.z, ox = origin.x - a.x, oy = origin.y - a.y, oz = origin.z - a.z
+  const { x: dx, y: dy, z: dz } = direction
+  const bb = bx * bx + by * by + bz * bz, bd = bx * dx + by * dy + bz * dz, bo = bx * ox + by * oy + bz * oz
+  const from = dx * ox + dy * oy + dz * oz, oo = ox * ox + oy * oy + oz * oz
+  const A = bb - bd * bd, B = bb * from - bo * bd, C = bb * oo - bo * bo - radius * radius * bb
+  let end = bo <= 0 ? 0 : 1
+  if (A > 1e-9) {
+    const under = B * B - A * C
+    if (under < 0) return Infinity
+    const t = (-B - Math.sqrt(under)) / A, along = bo + t * bd
+    if (along > 0 && along < bb) return t >= 0 ? t : Infinity
+    end = along <= 0 ? 0 : 1
+  }
+  // One of its ends.
+  const px = ox - end * bx, py = oy - end * by, pz = oz - end * bz
+  const b2 = dx * px + dy * py + dz * pz, h = b2 * b2 - (px * px + py * py + pz * pz - radius * radius)
+  const t = -b2 - Math.sqrt(h)
+  return h >= 0 && t >= 0 ? t : Infinity
+}
+
 // Cells whose centre lies within pad of a box are blocked.
 export function createGrid(boxes, size, cell, pad) {
   const n = Math.round(size / cell)

@@ -80,7 +80,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // comes home with him.
   const stained = createStainable([
     ...cipeParts(cipe.model),
-    ...viewModel.fists.flatMap(fist => fist.children.map(mesh => [mesh, 'smoothstep(-400.,-60.,p.y)', 0.001])),
+    ...viewModel.fists.flatMap(fist => fist.children.map(mesh => [mesh, '(.6+.4*smoothstep(20.,-24.,p.z))*smoothstep(-400.,-60.,p.y)', 0.001])),
   ])
   function wash() {
     stained.level = 0
@@ -139,20 +139,45 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // The body is still in the room during loading. Compile its shoulder-view
   // materials against the destination lights without moving it across the door.
   function compileViews(scene, cut) {
-    const pending = []
+    const pending = [], compile = (...what) => pending.push(renderer.compileAsync(...what))
+    const body = () => stained.try(() => compile(cipe.model, follow, scene))
     const previous = renderer.clippingPlanes
     try {
       for (const planes of [[cut], []]) {
         renderer.clippingPlanes = planes
-        pending.push(renderer.compileAsync(scene, follow))
-        if (scene === roomScene) continue
-        pending.push(renderer.compileAsync(cipe.model, follow, scene))
-        pending.push(stained.try(() => renderer.compileAsync(cipe.model, follow, scene)))
+        compile(scene, follow)
+        body()
+        if (scene === roomScene) inMirror(() => {
+          compile(scene, follow)
+          body()
+        })
+        else compile(cipe.model, follow, scene)
       }
     } finally {
       renderer.clippingPlanes = previous
     }
     return Promise.all(pending)
+  }
+  // The mirror draws the room once more, into a picture of its own. Without
+  // this, seeing it through the open door stops the game for a moment.
+  const mirror = roomScene.getObjectByName('dresserMirror')
+  function inMirror(draw) {
+    if (!mirror) return
+    const target = renderer.getRenderTarget()
+    renderer.setRenderTarget(mirror.getRenderTarget())
+    try { draw() } finally { renderer.setRenderTarget(target) }
+  }
+
+  // The first use of a shader waits for the graphics card to answer a few
+  // questions about it. Ask them ahead of time, a few in each frame.
+  async function meetShaders(pause) {
+    let since = performance.now()
+    for (const shader of [...renderer.info.programs]) {
+      shader.getUniforms()
+      if (performance.now() - since < 5) continue
+      await pause()
+      since = performance.now()
+    }
   }
 
   // What he can hold and get on his hands, in his own view.
@@ -165,29 +190,42 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     return Promise.all(made)
   }
 
-  // Some drivers finish linking only on the first draw. While still on
-  // the start screen, submit both shoulder views with an empty scissor.
-  // No pixels from these passes should reach the player.
-  function warmPortal(scene, cut, toWorld) {
-    const rect = renderer.getScissor(new Vector4())
-    const scissor = renderer.getScissorTest()
-    const previous = renderer.clippingPlanes
-    renderer.setScissorTest(true)
-    renderer.setScissor(0, 0, 0, 0)
-    try {
-      for (const [target, plane] of [[roomScene, roomCut], [scene, cut]]) {
+  // Some drivers finish a shader only when something is drawn with it. Before
+  // the door has ever been open, draw everything on both sides of it once,
+  // whole and cut at the doorway, into one pixel. The room is drawn over it
+  // before anyone sees that.
+  async function warmPortal(scene, cut, toWorld, link, pause) {
+    for (const [target, plane, end] of [[roomScene, roomCut, roomEnd], [scene, cut, link.world]]) {
+      for (const planes of [[], [plane]]) {
+        if (space !== 'room') return
+        const ahead = front(end), culled = []
+        follow.position.set(end.x + ahead.x * 0.2, player.eyeHeight, end.z + ahead.z * 0.2)
+        follow.lookAt(follow.position.x + ahead.x, player.eyeHeight - 0.1, follow.position.z + ahead.z)
+        const rect = renderer.getScissor(new Vector4()), scissor = renderer.getScissorTest(), previous = renderer.clippingPlanes, { mask } = follow.layers
+        renderer.setScissorTest(true)
+        renderer.setScissor(0, 0, 1, 1)
+        renderer.clippingPlanes = planes
+        follow.layers.mask |= camera.layers.mask // and the mirror
         if (target === scene) placeBody(scene, toWorld)
-        for (const planes of [[], [plane]]) {
-          renderer.clippingPlanes = planes
+        target.traverse(node => {
+          if (!node.frustumCulled) return
+          node.frustumCulled = false
+          culled.push(node)
+        })
+        try {
           renderer.render(target, follow)
+          stained.try(() => renderer.render(target, follow))
+        } finally {
+          for (const node of culled) node.frustumCulled = true
+          follow.layers.mask = mask
+          restoreBody()
+          renderer.setScissor(rect)
+          renderer.setScissorTest(scissor)
+          renderer.clippingPlanes = previous
+          renderer.render(roomScene, camera)
         }
+        await pause()
       }
-    } finally {
-      restoreBody()
-      renderer.setScissor(rect)
-      renderer.setScissorTest(scissor)
-      renderer.clippingPlanes = previous
-      renderer.render(roomScene, camera)
     }
   }
 
@@ -213,28 +251,45 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     built.paintFigure(trophies.colors[shelf.count % trophies.colors.length])
     const effects = createShotEffects(built.scene)
     const soundtrack = map.createSounds(sounds)
-    const blood = await createBlood({ renderer, uniforms: built.look.uniforms, layout, low: lowGraphics, pause })
+    const blood = await createBlood({ renderer, scene: built.scene, look: built.look, layout, low: lowGraphics, pause })
     await pause()
-    const tale = story.waiting(map.id) ? await story.join({ built, layout, sounds: soundtrack, pause, blood, stain(level) { stained.level = level } }) : null
+    const makeBody = map.createBodies?.({ scene: built.scene, ground: layout.terrain.elevation, blood, speaker: story.speaker })
+      ?? createMonsterBody(built.scene, map.skins, layout.terrain)
+    await makeBody.prepare?.(pause)
+    // What her story can ask for: the day to break, the way home, and monsters.
+    const targets = []
+    const trip = {
+      layout, targets, door: layout.door,
+      turn: breakDay,
+      open() {
+        w.run.phase = 'clear'
+        openWay()
+      },
+      spawn: type => w.horde.spawn(camera.position, visibleFrom(viewNow()), type),
+      place: (type, at, body) => w.horde.place(type, at, camera.position, body),
+      get alive() { return w.horde.list.filter(m => Number.isFinite(m.health)).length },
+    }
+    const tale = story.waiting(map.id) ? await story.join({ built, layout, sounds: soundtrack, pause, blood, trip, stain(level) { stained.level = level } }) : null
     // Compile the world's shaders, plain and cut at the doorway, before it shows.
     await pause()
-    await compileViews(built.scene, cut)
-    if (tale) await compileHands()
+    await Promise.all([compileViews(built.scene, cut), tale && compileHands(), bothSides])
+    await meetShaders(pause)
     // A dev selection may change while shaders compile. Keep builds serial
     // and never show a stale preview, even with several quick key presses.
     if (map !== rotation.next()) {
       soundtrack.dispose?.()
       tale?.leave()
+      makeBody.dispose?.()
       blood.dispose()
       built.dispose()
       preparing = false
       return prepare()
     }
-    if (level === 0 && !controls.playing()) warmPortal(built.scene, cut, toWorld)
+    if (level === 0) await warmPortal(built.scene, cut, toWorld, link, pause)
     const rng = createRandom(seed ^ 0x9e3779b9)
     w = {
       level, layout, built, link, toWorld, toRoom, cut, rng, effects,
-      sounds: soundtrack, story: tale, posture: createPosture(), keepsake: null, clock: 0, blood,
+      sounds: soundtrack, story: tale, posture: createPosture(), keepsake: null, clock: 0, blood, makeBody, targets, pace: 0,
       entered: false, run: null, horde: null,
       health: combat.health, hurtSafe: 0, carrying: false,
       push: { x: 0, z: 0 }, dodge: null, dodgeWait: 0,
@@ -251,7 +306,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (!w) return
     w.sounds.dispose?.()
     w.story?.leave()
-    w.horde?.clear()
+    if (w.horde) w.horde.clear()
+    else w.makeBody.dispose?.()
     if (cipe.model.parent === w.built.scene) roomScene.add(cipe.model)
     detachWeapon()
     w.blood.dispose()
@@ -318,6 +374,19 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   }
 
   const explain = () => hud.say('Clear the waves and defeat the boss to open the door.', 4)
+  // The first wave turns the day, or her story does. how says how it breaks.
+  function breakDay(how) {
+    const { look } = w.built
+    if ('gore' in look) look.gore = w.blood.level.bay
+    w.built.turn(w.sounds, how)
+  }
+  function openWay() {
+    w.layout.seal(false)
+    w.horde.fence()
+    doorway.set(true)
+    setDoorway(true)
+    sounds.door()
+  }
   function enterWorld() {
     if (!w.entered) {
       w.entered = true
@@ -327,8 +396,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       w.layout.seal(true)
       doorway.set(false)
       setDoorway(false)
-      w.horde = createHorde({ layout: w.layout, rng: w.rng, health: w.run.settings.health,
-        makeBody: createMonsterBody(w.built.scene, w.layout.map.skins, w.layout.terrain) })
+      w.horde = createHorde({ layout: w.layout, rng: w.rng, health: w.run.settings.health, makeBody: w.makeBody })
       w.health = combat.health
       stamina.reset()
       if (w.story) w.story.start()
@@ -711,19 +779,40 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     shown.updateMatrixWorld(true)
     shown.localToWorld(muzzle.set(gun.spec.muzzle, 0, 0))
     let anyHit = false, killed = false
+    const struck = new Map() // what each monster takes of it
     for (const pellet of shot.pellets) {
       shotDirection.copy(toward).addScaledVector(right, Math.tan(pellet.yaw)).addScaledVector(up, Math.tan(pellet.pitch)).normalize()
       start.copy(view.position).addScaledVector(shotDirection, skip)
       let distance = Math.min(gun.spec.range, rayBoxes(w.layout.boxes, start, shotDirection, gun.spec.range))
       distance = w.layout.terrain.groundRay(start, shotDirection, distance)
       const hit = rayMonsters(w.horde.list, start, shotDirection, distance)
-      if (hit) {
-        distance = hit.distance
-        anyHit = true
-        if (strike(hit.monster, gun.spec.damage, shotDirection.x, shotDirection.z, gun.spec.push)) killed = true
+      if (hit) distance = hit.distance
+      // Anything else that can be shot, if it is nearer.
+      let target = null
+      for (const other of w.targets) {
+        const near = other.rayDistance(start, shotDirection, distance)
+        if (near < distance) {
+          distance = near
+          target = other
+        }
       }
       end.copy(start).addScaledVector(shotDirection, distance)
       w.effects.tracer(muzzle, end)
+      if (target) target.hit()
+      else if (hit) {
+        const { monster } = hit
+        if (!struck.has(monster)) struck.set(monster, { pellets: 0, head: false, at: end.clone(), way: new Vector3() })
+        const how = struck.get(monster)
+        how.pellets++
+        how.way.add(shotDirection)
+        how.head ||= monster.body?.isHead?.(start, shotDirection) ?? false
+      }
+    }
+    for (const [monster, { pellets, head, at, way }] of struck) {
+      anyHit = true
+      // Most of a shotgun's load takes something off.
+      const heavy = shot.pellets.length > 1 && pellets >= shot.pellets.length * 0.4
+      if (strike(monster, gun.spec.damage * pellets, way.x, way.z, gun.spec.push * pellets, { at, way: way.normalize(), head, heavy, shot: true })) killed = true
     }
     if (anyHit) hud.hit(killed)
     // Recoil: the view kicks up and a little sideways, the gun jumps back.
@@ -769,9 +858,17 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     sounds.coin()
   }
 
-  // All attacks share this kill confirmation, including ranged hits.
-  function strike(monster, damage, dx, dz, push) {
-    if (w.horde.hit(monster, damage, dx, dz, push)) {
+  // All attacks share this kill confirmation, including ranged hits. at is
+  // where it lands and way the direction, if it was a shot or a can.
+  const blow = new Vector3(), landed = new Vector3()
+  function strike(monster, damage, dx, dz, push, { at = null, way = null, head = false, heavy = false, shot = false } = {}) {
+    const { spec, body } = monster
+    way ??= blow.set(dx, 0, dz).normalize()
+    at ??= landed.set(monster.x - way.x * spec.radius * 0.7, (monster.y ?? 0) + spec.height * 0.66, monster.z - way.z * spec.radius * 0.7)
+    body?.struck?.({ x: way.x, z: way.z, head, heavy, shot })
+    const dead = w.horde.hit(monster, damage, dx, dz, push)
+    w.blood.hit(at, way, { damage, dead, heavy: heavy || (head && shot), scale: spec.height > 2.5 ? 1.25 : 1 })
+    if (dead) {
       sounds.kill()
       reward(coinSpec.kill[monster.type], monster.spec.slam ? 'Boss defeated' : 'Monster kill')
       return true
@@ -1002,6 +1099,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
           camera.position.z = last.z
         }
       }
+      w.pace = Math.hypot(camera.position.x - before.x, camera.position.z - before.z) / dt
       // Up and down in a jump.
       if (w.air > 0 || w.rise > 0) {
         w.rise -= world.jump.gravity * dt
@@ -1024,13 +1122,10 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       const spawn = (type, fallback) => horde.spawn(camera.position, visibleFrom(viewNow()), type, fallback)
       // The first wave waits for the tour.
       for (const event of w.story?.touring ? [] : run.update(dt, horde.list.length, spawn)) {
-        if (event === 'wave' && run.wave === 1) built.turn(w.sounds)
+        if (event === 'wave' && run.wave === 1) breakDay()
         if (event === 'boss') sounds.warn()
         if (event === 'clear') {
-          layout.seal(false)
-          doorway.set(true)
-          setDoorway(true)
-          sounds.door()
+          openWay()
           hud.say('The way home is open.', 2)
         }
       }
@@ -1056,7 +1151,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         can.mesh.position.set(can.x, can.y, can.z)
         can.mesh.rotation.x += dt * 14
         if (!hit) continue
-        if (hit.monster) hud.hit(strike(hit.monster, combat.can.damage, can.vx, can.vz, combat.can.push))
+        if (hit.monster) hud.hit(strike(hit.monster, combat.can.damage, can.vx, can.vz, combat.can.push, { at: can.mesh.position }))
         else if (hit.box) sounds.clank()
         can.mesh.removeFromParent()
         w.cans.splice(w.cans.indexOf(can), 1)
@@ -1133,7 +1228,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     built.update(dt, run.locked)
     const told = busy() ? null : w.story?.update(dt, { cipe: camera.position, yaw: camera.rotation.y, view, skip: controls.active() && keys.has(tourKey) })
     if (w.story) hud.fade(Math.max(fade, w.story.body.dark))
-    w.blood.update(dt, camera.position)
+    w.blood.update(dt, camera.position, w.pace, w.air)
     if (told === 'end') explain()
     if (told === 'skip') fadeTo(1, () => {
       w.story.skip()
@@ -1185,7 +1280,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   }
 
   // Both sides of the portal can be the active third-person view.
-  compileViews(roomScene, roomCut)
+  const bothSides = compileViews(roomScene, roomCut)
   prepare()
 
   return {

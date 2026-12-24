@@ -36,13 +36,14 @@ export function createActor({ scene, ground, speaker, seed = 1 }) {
     }
   }
   return {
-    state, rig, balloon,
+    state, rig, balloon, chest,
     get shown() { return shown },
     get carries() { return carried },
     set onStep(does) { onStep = does },
     // Stand here at once, facing this way.
     appear(x, z, yaw, manner = {}) {
       Object.assign(state, { speed: 0, wave: 0, reach: 0, loud: 0, toy: 0, size: 1 }, manner, { x, z, yaw })
+      Object.assign(chest, { x, y: ground(x, z) + 1.9, z })
       shown = true
       show(true)
       rig.update(0.5, state)
@@ -101,7 +102,8 @@ export function createActor({ scene, ground, speaker, seed = 1 }) {
         frames++
         show(true)
         rig.update(dt, state)
-        balloon.update(dt, rig.palm(1, palm))
+        if (loose) balloon.update(dt, null, loose)
+        else balloon.update(dt, rig.palm(1, palm))
         if (!shown) rig.root.position.y = balloon.object.position.y = under
         if (frames === 4) {
           rig.root.traverse(node => { node.frustumCulled = true })

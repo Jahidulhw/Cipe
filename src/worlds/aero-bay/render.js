@@ -7,6 +7,8 @@ import { bay, world } from '../../config.js'
 import { skyErrors, stormSky } from './corruption.js'
 import { buckle } from './fracture.js'
 import { bleeding } from '../../blood/stains.js'
+import { writingTexture } from '../../blood/writing.js'
+import { brokenSky, glassRuns, goreCommon, shards } from './gore.js'
 
 // Bay shaders work in display colours so the room's filmic exposure doesn't
 // wash out the greens and blues. All geometry respects the portal clip plane.
@@ -39,11 +41,12 @@ const common = `
     blue += vec3(1.,.92,.64)*(.5*exp(-5.*r)+1.4*exp(-23.*r)+1.-smoothstep(.043,.049,r));
     return blue;
   }
+  ${goreCommon}
 `
 // The scenery has its own baked lighting. Occlude the sun and add a low
 // layer of drifting mist, with enough contrast left for silhouettes. Any
 // blood goes on last.
-const overcast = `
+export const overcast = `
   if (storm > 0.) {
     float luma = dot(gl_FragColor.rgb,vec3(.24,.66,.10));
     float wet = .07*rim*max(0.,n.y);
@@ -75,6 +78,7 @@ export function shader(uniforms, fragment, {vertex = '', declarations = '', weat
         mat3 m = mat3(transform);
         N = normalize(m*(normal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]))));
         st = uv;
+        below = 0.;
         ${vertex}
         vec4 mvPosition = viewMatrix * vec4(P,1.);
         gl_Position = projectionMatrix * mvPosition;
@@ -138,10 +142,13 @@ export async function environment(scene, low) {
     storm:{value:0}, elapsed:{value:-1}, errors:{value:skyErrors()},
     detail:{value:detail}, land:{value:null}, reflections:{value:null},
     stains:{value:null}, stainArea:{value:new Vector4()},
+    // How much blood there is, where it starts and how far the sky has broken.
+    gore:{value:0}, cracked:{value:0}, source:{value:new Vector3(0,bay.sea,-30)}, crackAt:{value:new Vector3(0,0.4,-1).normalize()},
+    writing:{value:writingTexture(bay.mural.words,{low})},
   }
   const dome = new Mesh(new SphereGeometry(world.far*0.84,32,16),shader(uniforms,`
     gl_FragColor = vec4(sky(-v),1.);
-  `,{side:BackSide, depthWrite:false,vertex:'P += cameraPosition;',weather:`if (storm > 0.) { ${stormSky} }`}))
+  `,{side:BackSide, depthWrite:false,vertex:'P += cameraPosition;',weather:`${shards} if (storm > 0.) { ${stormSky} } ${brokenSky}`}))
   dome.name = 'sky'
   dome.frustumCulled = false
   dome.renderOrder = 8
@@ -160,6 +167,7 @@ export async function environment(scene, low) {
       target.dispose()
       clouds.dispose()
       uniforms.errors.value.dispose()
+      uniforms.writing.value.dispose()
       detail.dispose()
       uniforms.land.value?.dispose()
     },
@@ -187,8 +195,9 @@ export function finishes(uniforms) {
     c += .28*rim + .32*pow(abs(sin(12.*refl.x+refl.y)),45.);
     c = mix(c,vec3(.85,.992,1.),.53*max(seams.x,seams.y));
     gl_FragColor = vec4(haze(c,d),1.);
-  `,{name:'Curtain wall',vertex:`
+  `,{name:'Curtain wall',weather:overcast+glassRuns,vertex:`
     ${buckle}
+    below = (1.-uv.y)*length(m[1]);
     st *= vec2(length(m[0])*3.7, length(m[1])*.66);
   `})
   const bubble = shader(uniforms,`

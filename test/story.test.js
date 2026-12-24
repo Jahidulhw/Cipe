@@ -101,3 +101,45 @@ test('it goes on even if he never kneels, or if he stands up again', async () =>
   } })
   assert.ok(stood && again.at.gone, 'he can put her down and come back')
 })
+
+test('the balloon pops and he runs home, with the clown always behind him and never running', async () => {
+  const { turn } = clown, at = {}, first = (name, is, time) => { if (is) at[name] ??= time }
+  const small = new Set(), near = []
+  let steps = 0, jumps = 0, was = null, most = 0
+  const run = await play(undefined, { from: 'turn', until: null, stop: 90, each({ time, body, cipe, actor, props, horde, trip, heard, his, tour }) {
+    first('pop', trip.turned, time)
+    first('clown', actor.shown, time)
+    first('up', body.hands === 'flower' && !body.still, time)
+    first('door', trip.opened, time)
+    first('piano', heard.piano?.on, time)
+    first('armed', body.armed, time)
+    first('dry', at.pop && !heard.patter?.on && heard.patter, time)
+    assert.equal(trip.turned, at.pop ? 1 : 0)
+    assert.equal(tour.done, false)
+    assert.equal(his.stains, 1, 'it stays on his hands until he is home')
+    const [stalker] = horde.list.filter(m => m.type === 'stalker')
+    if (!stalker) return
+    for (const m of horde.list) if (m !== stalker) small.add(m)
+    most = Math.max(most, trip.alive)
+    // He walks. If he is suddenly somewhere else, nobody saw him go.
+    const now = { x: stalker.x, z: stalker.z }
+    if (was) {
+      const step = gap(now, was)
+      if (step > 0.5) {
+        jumps++
+        assert.ok(!props.eyes.framed(props.camera, now, 2.9, 0) || props.eyes.covered(props.camera.position, now), 'he turns up where nobody looks')
+      } else steps = Math.max(steps, step * 60)
+    }
+    was = now
+    if (time > 10) near.push(gap(now, cipe))
+  } })
+  const order = ['pop', 'clown', 'up', 'door', 'piano', 'armed', 'dry'].map(name => at[name])
+  assert.ok(order.every(Number.isFinite), JSON.stringify(at))
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), JSON.stringify(at))
+  assert.ok(at.armed - at.up > 2.5, 'he can not fight for the first few seconds')
+  assert.ok(gap(run.cipe, run.layout.door) < 1 && run.time > 15 && run.time < 45, `home after ${run.time.toFixed(0)} s`)
+  assert.ok(steps < clown.monsters.stalker.speed * 1.6, `he goes ${steps.toFixed(1)} m a second`)
+  assert.ok(jumps > 1, 'but he is always nearer than he could be')
+  assert.ok(near.filter(d => d < 17).length > near.length * 0.7, `${Math.max(...near).toFixed(0)} m away at most`)
+  assert.ok(small.size >= 5 && most <= turn.small.most, `${small.size} small ones, ${most} at once`)
+})

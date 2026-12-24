@@ -1,4 +1,5 @@
-import { Group, MathUtils, Mesh, Vector3 } from 'three'
+import { Bone, Float32BufferAttribute, Group, MathUtils, Matrix4, Mesh, Skeleton, SkinnedMesh, Sphere, Uint16BufferAttribute, Vector3 } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { createShadow } from '../guide/rig.js'
 import { createRandom } from '../world/random.js'
 import { sculptClown } from './model.js'
@@ -6,15 +7,26 @@ import { createPaint } from './paint.js'
 import { clown } from './settings.js'
 
 const { clamp, damp, lerp, smoothstep } = MathUtils
-const { acos, atan2, cos, floor, hypot, max, min, PI, sin, sqrt } = Math
+const { abs, acos, atan2, cos, floor, hypot, max, min, PI, sin, sqrt } = Math
 const wrap = angle => atan2(sin(angle), cos(angle))
 const sides = [-1, 1] // his right, then his left
 
 // Each build is modelled once and kept.
-const shapes = new Map()
+const shapes = new Map(), wholes = new Map()
 export function clownShape(build) {
   if (!shapes.has(build)) shapes.set(build, sculptClown(clown.builds[build]))
   return shapes.get(build)
+}
+// All of one in a single mesh, moved by its bones, for when there are many.
+// Each vertex belongs to one bone, and is measured from it.
+function clownWhole(build) {
+  if (!wholes.has(build)) wholes.set(build, mergeGeometries(Object.values(clownShape(build).parts).map(({ flesh }, i) => {
+    const piece = flesh.clone(), n = piece.attributes.position.count
+    piece.setAttribute('skinIndex', new Uint16BufferAttribute(Uint16Array.from({ length: n * 4 }, (_, k) => (k % 4 ? 0 : i)), 4))
+    piece.setAttribute('skinWeight', new Float32BufferAttribute(Float32Array.from({ length: n * 4 }, (_, k) => (k % 4 ? 0 : 1)), 4))
+    return piece
+  })))
+  return wholes.get(build)
 }
 // Free what the graphics card holds of them. They are sent again when needed.
 export function releaseShapes() {
@@ -22,6 +34,7 @@ export function releaseShapes() {
     flesh.dispose()
     glow?.dispose()
   }
+  for (const whole of wholes.values()) whole.dispose()
 }
 
 // Where an arm can go, for side s: the shoulder forward, around and outward,
@@ -47,8 +60,9 @@ const gestures = {
 
 // One clown. He is moved from the outside: update() draws him where s says he
 // is and what he is doing. ground(x, z) is the height of the floor, and
-// step(side, x, z, yaw) is called each time a boot comes down.
-export function createClown({ build = 'tall', ground = () => 0, step = null, seed = 1 } = {}) {
+// step(side, x, z, yaw) is called each time a boot comes down. whole draws
+// him as one mesh.
+export function createClown({ build = 'tall', ground = () => 0, step = null, seed = 1, whole = false } = {}) {
   const { walk, twitch, tilt, neck, key } = clown
   const shape = clownShape(build), paint = createPaint(shape), random = createRandom(seed)
   const { hip, knee, ankle } = shape, thigh = hip - knee, calf = knee - ankle, long = thigh + calf
@@ -57,15 +71,25 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
   const shadow = createShadow()
   root.add(body, shadow)
   for (const [name, part] of Object.entries(shape.parts)) {
-    const bone = new Mesh(part.flesh, paint.hide)
+    const bone = whole ? new Bone() : new Mesh(part.flesh, paint.hide)
     if (part.glow) bone.add(new Mesh(part.glow, paint.glow))
     bone.name = name
     bone.position.copy(part.offset)
     bones[name] = bone
     ;(part.parent ? bones[part.parent] : body).add(bone)
   }
+  if (whole) {
+    const all = Object.values(bones), mesh = new SkinnedMesh(clownWhole(build), paint.hide)
+    mesh.bind(new Skeleton(all, all.map(() => new Matrix4())), new Matrix4())
+    mesh.boundingSphere = new Sphere(new Vector3(0, shape.height / 2, 0), shape.height * 1.1)
+    root.add(mesh)
+  }
   paint.uniforms.seed.value = random() * 7
   const { chest, head } = bones
+  // How far he sticks out in front and behind, for when he lies down.
+  const torso = shape.parts.chest.flesh
+  torso.computeBoundingBox()
+  const front = torso.boundingBox.max.z, behind = -torso.boundingBox.min.z
   const wide = clown.builds[build].shoulder + 0.18
 
   const between = ([least, most]) => least + random() * (most - least)
@@ -115,7 +139,8 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
   }
 
   // s: x, z, yaw and speed; look, a point in the world; from 0 to 1 the
-  // gestures above, hunch, kneel and fall; size, and calm, without twitches.
+  // gestures above, hunch and kneel; fall, to 1 on his face or -1 on his
+  // back; size, and calm, without twitches.
   // cycle, if given, is how far through his steps he is.
   function update(dt, s) {
     const { x, z, yaw = 0, speed = 0, kneel = 0, fall = 0, hunch = 0 } = s
@@ -131,7 +156,7 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
     const before = cycle
     cycle = s.cycle ?? cycle + speed * dt / (2 * stride)
     const reach = stride * planted * going
-    const upright = 1 - max(kneel, fall)
+    const down = abs(fall), upright = 1 - max(kneel, down)
     const settle = sqrt(max(0.01, long ** 2 - min(reach, long * 0.8) ** 2)) - long - (0.008 + walk.bob * going) * hip
     const bob = walk.bob * hip * going * cos(4 * PI * (cycle - planted / 2))
     const height = lerp(hip + settle + bob, thigh * 0.97 + 0.07, kneel)
@@ -142,9 +167,10 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
     root.position.set(x, level, z)
     root.rotation.y = yaw
     root.scale.setScalar(s.size ?? 1)
-    // Down on his face, about his knees.
-    body.rotation.x = fall * (PI / 2 - 0.06)
-    body.position.y = 0.05 * fall
+    // Down flat, along the ground.
+    const across = slopeAt(cos(yaw), -sin(yaw))
+    body.rotation.set(fall * (PI / 2 - 0.06) + slope * down, 0, -across * down, 'ZXY')
+    body.position.y = 0.85 * down * (fall > 0 ? front : behind)
 
     sides.forEach((side, i) => {
       const at = cycle + i / 2, p = at - floor(at)
@@ -159,8 +185,8 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
       // On both knees, with his shins flat behind him.
       const leg = bones['leg' + side], shin = bones['shin' + side], foot = bones['foot' + side]
       leg.rotation.x = lerp(leg.rotation.x, -0.13, kneel)
-      shin.rotation.x = lerp(shin.rotation.x, lerp(PI / 2 + 0.13, 0.13, fall), kneel)
-      foot.rotation.x = lerp(foot.rotation.x, lerp(0.75, 1.1, fall), kneel)
+      shin.rotation.x = lerp(shin.rotation.x, lerp(PI / 2 + 0.13, 0.13, down), kneel)
+      foot.rotation.x = lerp(foot.rotation.x, lerp(0.75, 1.1, down), kneel)
       leg.rotation.z = lerp(leg.rotation.z, side * 0.12, kneel)
     })
 
@@ -211,10 +237,9 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
     const clicks = time * key.clicks * (s.wound ?? 1), whole = floor(clicks)
     bones.key.rotation.z = key.turn * (whole + smoothstep(clicks - whole, 0, 0.22))
 
-    const across = slopeAt(cos(yaw), -sin(yaw))
     shadow.rotation.set(slope, 0, -across, 'ZXY')
     shadow.position.y = 0.02
-    shadow.scale.set(wide, 1, wide * (1 + 1.4 * fall))
+    shadow.scale.set(wide, 1, wide * (1 + 1.4 * down))
     root.updateMatrixWorld(true)
   }
 

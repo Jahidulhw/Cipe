@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { Group } from 'three'
+import { Group, PerspectiveCamera } from 'three'
 import { createMarks } from '../src/blood/marks.js'
 import { blood as bloodSettings } from '../src/blood/settings.js'
 import { createActor } from '../src/clown/actor.js'
+import { createEyes } from '../src/clown/eyes.js'
 import { bay, player, world } from '../src/config.js'
 import { createPlace } from '../src/guide/place.js'
 import { guide } from '../src/guide/settings.js'
@@ -12,6 +13,9 @@ import { createChapters, starts } from '../src/story/chapters.js'
 import { createPosture } from '../src/story/posture.js'
 import { createProps } from '../src/story/props.js'
 import { createLayout } from '../src/world/layout.js'
+import { createHorde } from '../src/world/monsters.js'
+import { createRandom } from '../src/world/random.js'
+import { nextStep } from '../src/world/space.js'
 import { worlds } from '../src/worlds/index.js'
 
 export const aeroBay = worlds.find(map => map.id === guide.tour.map)
@@ -23,7 +27,7 @@ const dt = 1 / 60
 // He follows her, and does what the game asks of him with E and the mouse.
 // plan can say otherwise, each frame: where he looks, where he walks to and
 // how fast, and whether he does as asked. from and until name parts, and
-// gore is the blood setting.
+// gore is the blood setting. In the last part he runs home, and it ends there.
 export async function play(plan = () => ({}), { stop = 200, after = false, each, from = null, until = 'ledge', seed = 5, gore = bloodSettings.standard } = {}) {
   const layout = createLayout(seed, 0, aeroBay)
   const place = createPlace(layout)
@@ -31,12 +35,37 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
   await voice.prepare()
   const body = createBody(), posture = createPosture(), palms = new Group()
   const scene = { add() {} }, music = { hushed: false, hush(on = true) { this.hushed = on } }
-  const actor = createActor({ scene, ground: place.elevation, speaker: null, seed })
+  // Sounds, by name: how often each was played, and whether it still goes on.
+  const heard = {}
+  const speaker = { play(name, { loop } = {}) {
+    const sound = heard[name] ??= { times: 0, on: false }
+    sound.times++
+    sound.on = Boolean(loop)
+    return { get playing() { return sound.on }, to() {}, bend() {}, stop() { sound.on = false } }
+  } }
+  const actor = createActor({ scene, ground: place.elevation, speaker, seed })
   const marks = createMarks({ ground: place.elevation, level: bloodSettings.levels[gore] })
   const blood = { marks, level: marks.level, shade() {} }
   const his = { stains: 0 } // how much of it is on his hands
-  const props = createProps({ scene, sounds: null, place, palms: () => palms, music, actor, blood, stain(level) { his.stains = level } })
+  const eyes = createEyes(layout), view = new PerspectiveCamera(69, 16 / 9, 0.1, world.far)
+  const props = createProps({ scene, sounds: null, place, palms: () => palms, music, actor, eyes, speaker, blood, stain(level) { his.stains = level } })
   props.her = { fade: { value: 0 }, shade: { value: 0 } }
+  // What the game does for the last part.
+  const horde = createHorde({ layout, rng: createRandom(seed) })
+  const trip = props.trip = {
+    layout, door: layout.door, targets: [], turned: 0, opened: false, hits: 0,
+    turn(how) { Object.assign(this, { how, turned: this.turned + 1 }) },
+    open() { this.opened = true },
+    spawn: type => horde.spawn(cipe, () => false, type),
+    place: (type, at, drawn) => horde.place(type, at, cipe, drawn),
+    get alive() { return horde.list.filter(m => Number.isFinite(m.health)).length },
+  }
+  // The way home from where he is, a few steps ahead.
+  function homeward() {
+    let step = cipe
+    for (let i = 0; i < 4 && step; i++) step = nextStep(layout.grid, layout.reach, step.x, step.z)
+    return !step || gap(cipe, layout.door) < 8 ? layout.door : step
+  }
   const tour = createTour({ place, voice, body, chapters: createChapters(props), from })
   const { her } = tour
   const cipe = { x: 0, y: player.eyeHeight, z: bay.entrance.z - world.door.clearance }
@@ -71,6 +100,7 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
     else if (scene === 'stones' && !body.hands) own.to = gap(cipe, place.pebbles) > 1.2 ? place.pebbles : null
     else if (scene === 'bench' && !body.seat) own.to = gap(cipe, place.bench.at(0.45, 0.6)) > 0.5 ? place.bench.at(0.45, 0.6) : null
     if (body.seat && scene !== 'walk') own.to = null // he sits until she sets off
+    if (scene === 'turn') Object.assign(own, { to: homeward(), look: { ...homeward(), y: cipe.y - 0.4 }, speed: world.walk * 1.3 })
     const { look, to, speed, skip, obey } = { ...own, ...plan({ tour, her, cipe, time, near, body, place }) }
     if (look) {
       const dx = look.x - cipe.x, dz = look.z - cipe.z, turn = 4 * dt
@@ -111,6 +141,12 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
     if (skip) tour.skip()
     const falling = her.trip !== null
     if (parts.at(-1) !== tour.part) parts.push(tour.part)
+    if (tour.part === 'turn') {
+      view.position.set(cipe.x, cipe.y, cipe.z)
+      view.rotation.set(pitch, yaw, 0, 'YXZ')
+      props.camera = view
+      horde.update(dt, { player: cipe, hurt() { trip.hits++ } })
+    }
     tour.update(dt, cipe, { ...cipe, dx: -Math.sin(yaw) * Math.cos(pitch), dy: Math.sin(pitch), dz: -Math.cos(yaw) * Math.cos(pitch) })
     props.update(dt, cipe)
     marks.update(dt)
@@ -122,7 +158,8 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
     if (id && lines.at(-1)?.id !== id) lines.push({ id, name: tour.name, mood: her.mood, time, part: tour.part })
     if (tour.scene === 'walk') farthest = Math.max(farthest, gap(her, cipe))
     for (const value of [her.x, her.z, her.yaw, her.speed, her.lean, her.hop, her.base]) assert.ok(Number.isFinite(value), `${tour.scene} at ${time.toFixed(1)}`)
-    each?.({ tour, her, cipe, voice, time, body, posture, props, palms, place, yaw, pitch, actor, music, marks, his })
+    each?.({ tour, her, cipe, voice, time, body, posture, props, palms, place, yaw, pitch, actor, music, marks, his, horde, trip, heard, view, eyes })
+    if (trip.opened && gap(cipe, layout.door) < 0.7) break
   }
   return { tour, her, cipe, voice, place, body, layout, time, lines, scenes, parts, asked, falls, farthest, ids: lines.map(line => line.id) }
 }

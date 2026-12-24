@@ -569,7 +569,7 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     walked = false
     if (!done) act.next()
     body.pressed = body.clicked = false
-    body.aside = !done && !['walk', 'peek', 'carried'].includes(scene) && apart() < 3.2 ? 1 : 0
+    body.aside = !done && !['walk', 'peek', 'carried', 'turn'].includes(scene) && apart() < 3.2 ? 1 : 0
     if (!walked) pace = damp(pace, 0, 10, dt)
     if (scene === 'peek') hide()
     else out = 0

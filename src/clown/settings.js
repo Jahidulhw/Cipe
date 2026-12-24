@@ -67,6 +67,44 @@ export const clown = {
     home: { after: 3.2, time: 2.8, ease: 1.7, down: 0.36, round: 0.42, out: 0.13 },
   },
 
+  // Who comes with him, in place of the usual monsters. The same numbers as
+  // in config.js.
+  monsters: {
+    runner: { share: 0.65, health: 30, speed: 3.4, radius: 0.36, height: 1.38, damage: 9, cooldown: 0.85, windup: 0.26, reach: 0.5, stride: 1.9 },
+    brute: { share: 0.35, health: 108, speed: 1.9, radius: 0.66, height: 2.03, damage: 19, cooldown: 1.5, windup: 0.57, reach: 0.65, stride: 2.4 },
+    // Himself, on the way home. Nothing stops him, and he never runs.
+    stalker: { share: 0, health: Infinity, speed: 1.15, radius: 0.36, height: 2.93, damage: 28, cooldown: 2.1, windup: 0.62, reach: 0.95, stride: 1.6, weight: 0, steady: true },
+  },
+  // The small ones that come after him. rise is how long they take to pop up,
+  // topple to fall over, and lies how long they stay there, at most kept of
+  // them. Their squeaks are heard this near, this often. stock is how many are
+  // made ahead of time.
+  horde: {
+    rise: 0.55, topple: 0.42, lies: 16, kept: 6, spreads: 9, pool: { small: 0.62, stout: 1.05 },
+    heard: 11, every: 0.16, squeak: 0.4, stock: { small: 7, stout: 3 },
+  },
+
+  // The way home. The balloon bursts this long after the silence, creaking
+  // first. He appears by her home, stands for a moment and starts to walk.
+  // Cipe is on his feet after rises, the door opens after opens, and Cipe can
+  // fight again after calm.
+  turn: {
+    still: 1.1, creaks: 0.85, look: 1, appears: 0.42, from: [8.2, 0.9], stands: 1.5, rises: 1.1, down: 0.8, opens: 2.2, calm: 6.2, rains: 7.5,
+    // The small ones: the first, how often after that, and how many at once.
+    // ahead is how many of them wait beside his way home: this many metres
+    // further along it, this far to the side, and not this near the door.
+    small: { first: 3.4, every: [2.2, 3.8], most: 7, stout: 0.24, ahead: { share: 0.75, metres: [13, 26], aside: [2.2, 6], door: 9 } },
+    // His waltz comes from him, and her tune from everywhere, louder nearer
+    // the door.
+    music: { waltz: [1, 0.55], piano: [0.35, 1], after: 3.4, rise: 5, near: 14, far: 80 },
+    // Unseen for this long, he is moved this near to Cipe, nearer as time goes
+    // by. ahead is how often he waits further on instead.
+    stalk: { unseen: 1.15, near: [8.5, 5], closing: 45, ahead: 0.3 },
+    // Balloons on the way: metres along it, how far beside it, and how near
+    // Cipe comes before one bursts.
+    balloons: { count: 7, along: [9, 18, 28, 38, 48, 58, 68], aside: 1.3, near: 2.3, size: 1, drops: 120 },
+  },
+
   // During the tour he stands far away three times, and waves. For each, the
   // places he can stand, [x, z], from best to worst, and a bit of extra size
   // so he can be made out. He has been noticed when he has been on screen this

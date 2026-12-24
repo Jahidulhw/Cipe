@@ -5,7 +5,8 @@ import {
 import { bay } from '../../config.js'
 import { createRandom } from '../../world/random.js'
 import { elevation } from './terrain.js'
-import { batch, shader } from './render.js'
+import { hallRuns } from './gore.js'
+import { batch, overcast, shader } from './render.js'
 
 const white = 0xf6feff, ice = 0x86edff, blue = 0x0775c8
 const pi = Math.PI, tau = 2*pi
@@ -131,7 +132,7 @@ export function architecture(scene, uniforms, finishes, low) {
       float shine = pow(max(0.,dot(refl,sun)),16.);
       vec3 c = mix(vec3(.01,.57,.91),env,.46) + .17*st.y + shine;
       gl_FragColor = vec4(c,.37+.42*rim+.18*(1.-st.y)+.19*abs(n.y));
-    `,{side:DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,name:'Tide Hall glazing'})
+    `,{side:DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,name:'Tide Hall glazing',weather:overcast+hallRuns})
     const pane = new PlaneGeometry()
     const tile = shader(uniforms,`
       vec2 p = P.xz - vec2(${x}.0,${z}.0);

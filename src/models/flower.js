@@ -55,7 +55,7 @@ export function createFlower({ toneMapped = true, height = 0.17, daylight = 1, b
   const petals = paint('#a2f3ee', '#35c9e0', 0.55), middle = paint('#fff0b8', '#ffc45c', 0.9), green = paint('#3f9d6b', '#0b3a24', 0.4)
   const soaked = { value: 0 }
   // More of it on one side.
-  if (bloody) soak(petals, soaked, '.72+6.*p.x+3.*p.z', 9)
+  if (bloody) soak(petals, soaked, '.7+6.*p.x+3.*p.z', 2.6)
   const stem = new Mesh(stalk, green)
   stem.scale.set(0.0052, height, 0.0052)
   stem.position.y = height / 2

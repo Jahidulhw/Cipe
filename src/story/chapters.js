@@ -1,5 +1,6 @@
 import { MathUtils } from 'three'
 import { createEnding } from './ending.js'
+import { createTurn } from './turn.js'
 
 const { clamp, lerp, smootherstep } = MathUtils
 const { cos, hypot, sin, PI } = Math
@@ -283,6 +284,7 @@ export function createChapters(props) {
     },
 
     ...createEnding(props),
+    ...createTurn(props),
   }
 }
 
@@ -296,4 +298,5 @@ export const starts = {
   flower: { her: [35.3, -26.4], him: [35.2, -24.6] },
   quiet: { her: [37.2, -10.2], him: [36, -8.6], hands: 'flower' },
   loss: { her: [47.2, -18.8], him: [46.1, -16.6], hands: 'flower' },
+  turn: { her: [47.6, -20], him: [47.4, -19.6] },
 }

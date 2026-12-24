@@ -1,4 +1,5 @@
 import { Color, DirectionalLight, Fog, HemisphereLight, MathUtils, PerspectiveCamera } from 'three'
+import { createLens } from '../../blood/lens.js'
 import { bay } from '../../config.js'
 import { environment, finishes } from './render.js'
 import { grass, landscape, water } from './land.js'
@@ -6,6 +7,7 @@ import { foliage } from './foliage.js'
 import { architecture } from './city.js'
 import { atmosphere } from './air.js'
 import { createInterference } from './corruption.js'
+import { pooled } from './gore.js'
 import { landmarks } from './props.js'
 
 export async function buildLook(scene, layout, renderer, pause, lowGraphics) {
@@ -41,14 +43,28 @@ export async function buildLook(scene, layout, renderer, pause, lowGraphics) {
   scene.add(ambient,sunlight)
   const {corruption} = bay
   const fog = scene.fog.clone(), grey = new Color(corruption.fog.color)
-  const interference = createInterference(renderer,uniforms)
-  let gloom = 0, dusk = 0
+  const lens = createLens()
+  const interference = createInterference(renderer,uniforms,lens.uniforms)
+  let gloom = 0, dusk = 0, cut = corruption.cut, breaking = false
   return {
-    uniforms,
+    uniforms, lens,
+    // How much blood the bay has in it once it has turned, from 0 to 1.
+    get gore() { return uniforms.gore.value },
+    set gore(amount) { uniforms.gore.value = amount },
+    // How much of it Cipe steps in there, besides the marks.
+    bloody: (x,z) => uniforms.gore.value*pooled(x,z,uniforms.elapsed.value),
     // A cloud over the sun, from 0 to 1, before anything has happened.
     gloom(to) { gloom = to },
-    corrupt() {
-      if (uniforms.elapsed.value < 0) uniforms.elapsed.value = 0
+    // The day breaks. source is where the water turns first. In her story it
+    // is slower, and the sky cracks from a direction, a unit vector.
+    corrupt({ source = null, crack = null } = {}) {
+      if (uniforms.elapsed.value >= 0) return
+      uniforms.elapsed.value = 0
+      if (source) uniforms.source.value.copy(source)
+      if (!crack) return
+      uniforms.crackAt.value.copy(crack)
+      cut = corruption.slow
+      breaking = true
     },
     finishFrame:interference.draw,
     update(dt) {
@@ -62,8 +78,10 @@ export async function buildLook(scene, layout, renderer, pause, lowGraphics) {
       if (uniforms.elapsed.value >= 0) {
         uniforms.elapsed.value += dt
         trees.update(uniforms.elapsed.value)
-        const t = MathUtils.smoothstep(uniforms.elapsed.value,0,corruption.cut)
+        // Never lighter again than the cloud it began under.
+        const t = Math.max(dusk*corruption.gloom,MathUtils.smoothstep(uniforms.elapsed.value,0,cut))
         uniforms.storm.value = t
+        if (breaking) uniforms.cracked.value = 1-(1-Math.min(1,uniforms.elapsed.value/corruption.breaks))**2.4
         ambient.intensity = MathUtils.lerp(2.12,corruption.ambient,t)
         sunlight.intensity = MathUtils.lerp(2.15,corruption.key,t)
         scene.fog.color.lerpColors(fog.color,grey,t)

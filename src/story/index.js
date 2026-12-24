@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import { createActor } from '../clown/actor.js'
+import { createBunch } from '../clown/bunch.js'
 import { createEyes } from '../clown/eyes.js'
 import { createHints } from '../clown/hints.js'
 import { clown } from '../clown/settings.js'
@@ -20,12 +21,13 @@ export function createStory({ sounds, storage, search }) {
   const speaker = createSpeaker(sounds, recipes, clown.sounds, { rate })
   const keepsake = createFlower({ toneMapped: false, height: 0.21, daylight: 0.34, bloody: true })
   return {
-    waiting: guide.waiting,
+    waiting: guide.waiting, speaker,
     // Home again: nothing he carries has blood on it.
     wash() { keepsake.stain(0) },
-    // Put it in a world. blood is that world's, and stain() puts it on his
-    // hands. Returns what the game needs of it there.
-    async join({ built, layout, sounds: soundtrack, pause, blood, stain }) {
+    // Put it in a world. blood is that world's, stain() puts it on his hands,
+    // and trip is what the story can ask of the game there. Returns what the
+    // game needs of it.
+    async join({ built, layout, sounds: soundtrack, pause, blood, stain, trip }) {
       const { scene } = built
       speaker.prepare(pause)
       const body = createBody()
@@ -34,6 +36,9 @@ export function createStory({ sounds, storage, search }) {
       await pause()
       const eyes = createEyes(layout)
       const props = createProps({ scene, sounds, place, palms: () => visitor.rig.palms, music: soundtrack, speaker, actor, eyes, blood, look: built.look, keepsake, stain })
+      props.trip = trip
+      props.bunch = createBunch({ scene, ground: layout.terrain.elevation, blood, speaker })
+      trip.targets.push(props.bunch)
       const from = query.get('part') in starts ? query.get('part') : null
       const visitor = await guide.join({ scene, layout, sounds: soundtrack, place, body, chapters: createChapters(props), from, at: starts[from]?.her })
       props.her = visitor.rig

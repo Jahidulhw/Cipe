@@ -70,7 +70,7 @@ export function createGuide({ sounds, storage = null, search = '', settings = gu
         update(dt, { cipe, yaw, view, skip }) {
           if (dt <= 0 || !started || ended) return null
           if (++frames === 4) culled(true)
-          held = skip && !tour.done ? held + dt : 0
+          held = skip && !tour.done && tour.scene !== 'turn' ? held + dt : 0
           view.getWorldPosition(lens)
           view.getWorldDirection(toward)
           Object.assign(sight, { x: lens.x, y: lens.y, z: lens.z, dx: toward.x, dy: toward.y, dz: toward.z })
@@ -82,8 +82,8 @@ export function createGuide({ sounds, storage = null, search = '', settings = gu
           rig.root.visible = tour.scene === 'carried' || lens.distanceTo(head) > 0.42
 
           hud.say(tour.name, voice.caption)
-          hud.skipping(tour.done ? null : held / spec.skip.hold)
-          hud.point(tour.name, tour.done || ['carried', 'loss', 'gone'].includes(tour.scene) || (tour.scene === 'peek' && !voice.caption) ? null : arrowTo(view, head, innerWidth, innerHeight))
+          hud.skipping(tour.done || tour.scene === 'turn' ? null : held / spec.skip.hold)
+          hud.point(tour.name, tour.done || ['carried', 'loss', 'gone', 'turn'].includes(tour.scene) || (tour.scene === 'peek' && !voice.caption) ? null : arrowTo(view, head, innerWidth, innerHeight))
           if (tour.done) {
             ended = true
             hud.point('', null)

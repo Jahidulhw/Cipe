@@ -31,11 +31,22 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
   const { boxes, half, terrain } = layout
   // While sealed the panel itself blocks movement. Keeping an additional
   // empty zone there would let a player stand safely against the lock.
-  const solid = layout.keepOut && !boxes.some(box => box.kind === 'seal') ? [...boxes, layout.keepOut] : boxes
+  let solid
   const routes = new Map()
+  function fence() {
+    solid = layout.keepOut && !boxes.some(box => box.kind === 'seal') ? [...boxes, layout.keepOut] : boxes
+    routes.clear()
+  }
+  fence()
   let time = 0
-  const kinds = Object.entries(monsters.types).filter(([, type]) => type.share > 0)
+  // Some maps have their own.
+  const types = { ...monsters.types, ...layout.map?.monsters }
+  const kinds = Object.entries(types).filter(([, type]) => type.share > 0)
 
+  function routesFor({ type, spec }) {
+    if (!routes.has(type)) routes.set(type, navigation(layout, solid, spec.radius))
+    return routes.get(type)
+  }
   function chooseType() {
     let roll = rng()
     for (const [name, type] of kinds) {
@@ -47,10 +58,9 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
   // Prefer hidden ground. If a player faces out of a blind corner for a
   // long time, allow a distant, visible emergence instead of stalling.
   function spawn(from, visible = () => false, type = chooseType(), fallback = false) {
-    const spec = monsters.types[type]
+    const spec = types[type]
     const [near, far] = monsters.spawn.distance
-    if (!routes.has(type)) routes.set(type, navigation(layout, solid, spec.radius))
-    const nav = routes.get(type)
+    const nav = routesFor({ type, spec })
     const field = nav.route(from, time)
     let site
     for (let i = 0; i < monsters.spawn.tries; i++) {
@@ -68,15 +78,19 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
       site = point
       break
     }
-    if (!site) return null
-    const { x, z } = site
+    return site ? place(type, site, from) : null
+  }
+
+  // One of them, right here, facing that way. body is how it is drawn.
+  function place(type, { x, z }, from, body = null) {
+    const spec = types[type]
     const monster = {
       type, spec, x, z, y: terrain?.elevation(x, z) ?? 0, facing: Math.atan2(from.x - x, from.z - z),
       health: spec.health * health, maxHealth: spec.health * health,
       cooldown: spec.cooldown * 0.5, flash: 0, pushX: 0, pushZ: 0, dead: false,
       age: 0, stride: 0, winding: 0, impact: 0, enraged: false,
     }
-    monster.body = makeBody(type, monster)
+    monster.body = body ?? makeBody(type, monster)
     list.push(monster)
     monster.body?.sync(monster)
     return monster
@@ -84,6 +98,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
 
   function update(dt, { player, speed = 1, hurt = () => {} }) {
     time += dt
+    makeBody.update?.(dt, player)
     for (const m of list) {
       const { spec } = m
       m.age += dt
@@ -108,10 +123,11 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
       }
 
       const recovering = spec.slam && m.impact > 0
-      const moving = m.age >= monsters.spawn.rise && !m.winding && !recovering && (!clear || distance > reach * 0.8)
+      if (m.held > 0) m.held -= dt // told to wait where it is
+      const moving = m.age >= monsters.spawn.rise && !m.winding && !recovering && !(m.held > 0) && (!clear || distance > reach * 0.8)
       if (moving && (!segmentClear(solid, m.x, m.z, player.x, player.z, spec.radius) ||
         (terrain && terrain.edge(m.x, m.z) < spec.radius + layout.grid.cell))) {
-        const nav = routes.get(m.type)
+        const nav = routesFor(m)
         const field = nav.route(player, time)
         // The player can be closer to a tree than the centre of the
         // nearest walkable cell. Take the final step toward the player.
@@ -132,7 +148,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
         }
       }
       length = Math.hypot(mx, mz) || 1
-      const pace = moving ? spec.speed * speed * haste : 0
+      const pace = moving ? spec.speed * (spec.steady ? 1 : speed) * haste : 0
       const oldX = m.x, oldZ = m.z
       m.x += (mx / length * pace + m.pushX) * dt
       m.z += (mz / length * pace + m.pushZ) * dt
@@ -158,7 +174,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
     if (m.dead) return false
     const length = Math.hypot(dx, dz) || 1
     // A planted slam stays centred on its warning ring.
-    const weight = m.spec.slam && m.winding ? 0 : monsters.types.runner.radius / m.spec.radius
+    const weight = m.spec.weight ?? (m.spec.slam && m.winding ? 0 : monsters.types.runner.radius / m.spec.radius)
     m.pushX += dx / length * push * weight
     m.pushZ += dz / length * push * weight
     m.flash = combat.flash
@@ -177,7 +193,8 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
     makeBody.dispose?.()
   }
 
-  return { list, spawn, update, hit, clear, chooseType }
+  // fence: the seal has gone, so keep them off the threshold.
+  return { list, types, spawn, place, update, hit, clear, chooseType, fence }
 }
 
 // Whether a point is hidden from the eye by tall cover or out of the view.

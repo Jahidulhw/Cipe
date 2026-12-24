@@ -5,7 +5,8 @@ import {
 import { bay } from '../../config.js'
 import { createRandom } from '../../world/random.js'
 import { elevation, wallLine, wallTop } from './terrain.js'
-import { batch, shader } from './render.js'
+import { bloodJets, smeared } from './gore.js'
+import { batch, overcast, shader } from './render.js'
 
 const { atan2, ceil, cos, hypot, sin, sqrt, PI } = Math
 const white = 0xf6feff, aqua = 0x4fe3ec, blue = 0x0b86cf, sand = 0xffe2a4
@@ -108,7 +109,7 @@ export function landmarks(scene, uniforms, { pearl }, low) {
       vec3 c = mix(vec3(.45,.9,1.),vec3(1.),.35+.65*run) + .3*rim;
       float a = (.42+.5*run)*smoothstep(0.,.05,st.x);
       gl_FragColor = vec4(haze(c,d),a);
-    `, { name: 'Fountain', transparent: true, depthWrite: false, side: DoubleSide, vertex: `
+    `, { name: 'Fountain', transparent: true, depthWrite: false, side: DoubleSide, weather: overcast + bloodJets, vertex: `
       P.y += .05*sin(time*3.1+transform[0].x*7.)*st.x*(1.-st.x)*4.;
     ` })
     for (let i = 0; i < jets; i++) {
@@ -140,7 +141,7 @@ export function landmarks(scene, uniforms, { pearl }, low) {
       c *= .74+.3*max(0.,dot(n,sun))+.14*max(0.,n.y);
       c += .28*rim + .12*smoothstep(.93,.97,h);
       gl_FragColor = vec4(haze(c,d),1.);
-    `, { name: 'Wave mural', side: DoubleSide })
+    `, { name: 'Wave mural', side: DoubleSide, weather: overcast + smeared })
     add(wall, painted, white, x, y - 0.12, z, 1, 1, 1, 0, -angle)
     for (const s of [-1, 1]) {
       const a = angle + s * arc / 2, px = x + r * cos(a), pz = z + r * sin(a)

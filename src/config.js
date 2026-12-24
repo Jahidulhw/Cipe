@@ -343,6 +343,11 @@ export const bay = {
     fog: { color: 0x707070, near: 9, far: 72 },
     fractureSeed: 5032, collapseSpread: 3.2, gravity: 9.81,
     skylineFall: 5.4, ash: 1250, lowAsh: 460, ashRange: 16, mistBanks: 68,
+    // When it rains blood, in seconds from the turn, and how far around him.
+    // In her story the colours drain slowly, and the sky takes this long to
+    // break.
+    rain: [1.6, 9.5], drops: 2600, lowDrops: 800, rainRange: 12,
+    slow: 3.4, breaks: 2.2,
   },
   sun: [0.54, 0.52, -0.84],
   skyline: { x: -8, z: -145, height: 82, radius: 10, towers: 52 },
@@ -358,7 +363,7 @@ export const bay = {
   fountain: { jets: 14, from: 4.55, to: 3.05, height: 1.75, thick: 0.045 },
   // A curved wall on the plaza's far rim, facing the path home. Its middle is
   // at this angle from +X towards +Z.
-  mural: { angle: 2.62, radius: 12.5, arc: 1.04, height: 2.8, thick: 0.34 },
+  mural: { angle: 2.62, radius: 12.5, arc: 1.04, height: 2.8, thick: 0.34, words: 'HE SEES YOU' },
   // Pip's favorite spot, where she lives.
   cottage: { x: 57, z: -35.4, radius: 2.3, lamps: 5, flowers: 74, spread: 5.4 },
   // Where Pip and Cipe stop on the way there.

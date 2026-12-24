@@ -4,7 +4,8 @@ import {
 } from 'three'
 import { bay } from '../../config.js'
 import { createRandom } from '../../world/random.js'
-import { batch, shader } from './render.js'
+import { bloodPool, rainPaint, rainShape } from './gore.js'
+import { batch, overcast, shader } from './render.js'
 import { fractureGeometry, plunge, shatter } from './fracture.js'
 import { elevation } from './terrain.js'
 
@@ -45,6 +46,23 @@ function fallout(scene, uniforms, low) {
   return flakes
 }
 
+// The same way, and for a few seconds only: blood comes down with it.
+function rainfall(scene, uniforms, low) {
+  const { drops, lowDrops, rainRange, fractureSeed } = bay.corruption
+  const rand = createRandom(fractureSeed + 1)
+  const geo = new InstancedBufferGeometry()
+  const plane = new PlaneGeometry()
+  geo.setIndex(plane.index)
+  for (const [name,attribute] of Object.entries(plane.attributes)) geo.setAttribute(name,attribute)
+  geo.instanceCount = low ? lowDrops : drops
+  geo.setAttribute('seed',new InstancedBufferAttribute(Float32Array.from({length:geo.instanceCount*4},rand),4))
+  const rain = new Mesh(geo,shader(uniforms,rainPaint(rainRange),{name:'Red rain',transparent:true,depthWrite:false,side:DoubleSide,weather:'',...rainShape(rainRange)}))
+  rain.frustumCulled = false
+  rain.visible = false
+  scene.add(rain)
+  return rain
+}
+
 function orbitGarden(scene, uniforms, finishes, add, ball, ring) {
   const {x,y,z,radius:r} = bay.plaza
   const {pearl} = finishes
@@ -56,7 +74,7 @@ function orbitGarden(scene, uniforms, finishes, add, ball, ring) {
     c = mix(c,env,.35+.44*rim)+.18*seam;
     c += .49*pow(max(dot(refl,sun),.0),60.);
     gl_FragColor = vec4(haze(c,d),1.);
-  `,{name:'Reflecting plaza'})
+  `,{name:'Reflecting plaza',weather:overcast+bloodPool})
   const disc = new CylinderGeometry(1,1,1,96)
   add(disc,floor,white,x,y-.09,z,r,.26,r)
   for (const radius of [r-1,r-.23,4.4,6.8]) add(ring,pearl,white,x,y+.012,z,radius,radius,6,pi/2)
@@ -97,7 +115,7 @@ export function atmosphere(scene, uniforms, finishes, low) {
   const globe = new SphereGeometry(1,48,32), ball = new SphereGeometry(1,20,14)
   const ring = new TorusGeometry(1,.013,6,96)
   const planet = orbitGarden(scene,uniforms,finishes,add,globe,ring)
-  const ash = fallout(scene,uniforms,low)
+  const ash = fallout(scene,uniforms,low), rain = rainfall(scene,uniforms,low)
 
   const balloon = shader(uniforms,`
     float stripe = floor(st.x*24.);
@@ -199,6 +217,7 @@ export function atmosphere(scene, uniforms, finishes, low) {
   return time => {
     const elapsed = uniforms.elapsed.value
     ash.visible = mist.visible = elapsed >= 0
+    rain.visible = elapsed > bay.corruption.rain[0] && elapsed < bay.corruption.rain[1] && uniforms.gore.value > 0
     ray.visible = halo.visible = elapsed < 0
     bubbles.visible = bubble.visible = elapsed < .8
     balloon.visible = wicker.visible = planet.visible = elapsed < bay.corruption.collapseSpread + 3.1

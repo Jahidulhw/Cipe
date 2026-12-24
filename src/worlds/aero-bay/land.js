@@ -5,7 +5,8 @@ import {
 import { bay } from '../../config.js'
 import { createRandom } from '../../world/random.js'
 import { coast, elevation, ramp, surface } from './terrain.js'
-import { shader } from './render.js'
+import { bloodWater, puddles } from './gore.js'
+import { overcast, shader } from './render.js'
 
 const size = bay.terrainSize
 const landUV = `(P.xz / (${size.toFixed(1)}+cellSize) + .5)`
@@ -96,7 +97,7 @@ export async function landscape(scene, layout, uniforms, pause, low) {
       c += storm*wet*(.28*rim+sheen*.78)*(1.-cracks);
     }
     gl_FragColor = vec4(haze(c,d),1.);
-  `,{name:'Bay footpaths',declarations:'attribute vec4 field;',vertex:'tint = field.yzw;'}))
+  `,{name:'Bay footpaths',weather:overcast+puddles,declarations:'attribute vec4 field;',vertex:'tint = field.yzw;'}))
   terrain.name = 'Aero Bay'
   scene.add(terrain)
 }
@@ -126,7 +127,7 @@ export function water(scene, uniforms) {
     c += vec3(1.,.985,.84)*(2.*pow(sunDot,630.)+.31*pow(sunDot,19.));
     c += smoothstep(.65,.85,small.b+ripple.y*.24)*smoothstep(.52,.84,net)*.68;
     gl_FragColor = vec4(haze(c,d),1.);
-  `,{name:'Turquoise bay'}))
+  `,{name:'Turquoise bay',weather:overcast+bloodWater}))
   mesh.position.set(0,bay.sea,-104)
   mesh.name = 'Tidal shallows'
   scene.add(mesh)
