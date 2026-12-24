@@ -6,6 +6,8 @@ import { siteOf } from '../story/ending.js'
 import { createPlace } from '../guide/place.js'
 import { createVoice } from '../guide/voice.js'
 import { createBody } from '../guide/tour.js'
+import { guide } from '../guide/settings.js'
+import { protectFlower } from './protect.js'
 import { createBloom } from '../story/bloom.js'
 import { breakBay } from './bay.js'
 import { createMemories, distance, tracePath } from './memories.js'
@@ -21,7 +23,8 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
   body.armed = false
   const garden = new Group()
   built.scene.add(garden)
-  const bloom = createBloom({ scene: garden, place, sounds })
+  const after = { ...guide.after }
+  const bloom = createBloom({ scene: garden, place, sounds, settings: { ...guide, after } })
   bloom.hush = true
   bloom.begin()
   const bay = breakBay(built, renderer, garden)
@@ -45,6 +48,7 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
     speaker, sounds, music, trip, body, stain,
   })
   bodies.boss = boss.arrive
+  const defense = protectFlower({ actor, flower: bloom.at, speaker, body })
 
   let phase = 'walk', hud
   function change(to) {
@@ -60,7 +64,7 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
     voice.stop()
     hud.update(view)
     body.armed = true
-    trip.place('boss', waiting)
+    defense.begin(trip.place('boss', waiting))
     change('fight')
   }
 
@@ -77,6 +81,12 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
       if (dt <= 0) return
       if (phase === 'walk') walk(dt, cipe, yaw, view)
       else {
+        if (phase === 'fight') {
+          defense.update(dt, boss.monster, cipe)
+          hud.update(view, defense.active ? memories.next : null)
+          if (defense.result === 'saved') after.light = 1
+          if (defense.result === 'missed') after.light = 0.08
+        }
         boss.update(dt, cipe, view)
         if (phase === 'fight' && boss.phase === 'over') {
           body.armed = false
@@ -103,6 +113,6 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
       bloom.leave()
       bay.dispose()
     },
-    get state() { return { phase, boss: boss.phase, next: memories.next.name, line: voice.caption?.id } },
+    get state() { return { phase, protection: defense.result, boss: boss.phase, next: memories.next.name, line: voice.caption?.id } },
   }
 }

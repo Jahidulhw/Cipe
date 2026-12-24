@@ -109,10 +109,13 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
         m.body?.sync(m)
         continue
       }
-      let dx = player.x - m.x, dz = player.z - m.z
+      // A scripted destination uses the same obstacle routing, without
+      // directing the monster's ordinary blows at the player.
+      const goal = m.goal ?? player
+      let dx = goal.x - m.x, dz = goal.z - m.z
       const distance = Math.hypot(dx, dz)
       const reach = spec.radius + playerSpec.radius + spec.reach
-      const clear = distance <= (spec.slam ?? reach) && segmentClear(boxes, m.x, m.z, player.x, player.z)
+      const clear = !m.goal && distance <= (spec.slam ?? reach) && segmentClear(boxes, m.x, m.z, player.x, player.z)
       m.enraged = Boolean(spec.slam && m.health <= spec.enrage * m.maxHealth)
       const haste = m.enraged ? spec.frenzy : 1
       if (m.winding > 0) {
@@ -129,10 +132,10 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
       const recovering = spec.slam && m.impact > 0
       if (m.held > 0) m.held -= dt // told to wait where it is
       const moving = m.age >= monsters.spawn.rise && !m.winding && !recovering && !(m.held > 0) && (!clear || distance > reach * 0.8)
-      if (moving && (!segmentClear(solid, m.x, m.z, player.x, player.z, spec.radius) ||
+      if (moving && (!segmentClear(solid, m.x, m.z, goal.x, goal.z, spec.radius) ||
         (terrain && terrain.edge(m.x, m.z) < spec.radius + layout.grid.cell))) {
         const nav = routesFor(m)
-        const field = nav.route(player, time)
+        const field = nav.route(goal, time)
         // The player can be closer to a tree than the centre of the
         // nearest walkable cell. Take the final step toward the player.
         const step = field[nav.grid.index(m.x, m.z)] > 0 && nextStep(nav.grid, field, m.x, m.z)
@@ -167,7 +170,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
       const step = Math.hypot(m.x - oldX, m.z - oldZ)
       m.stride += step * 2 * Math.PI / spec.stride
       m.walk = Math.min(1, step / (spec.speed * dt || 1))
-      const target = moving && step > 0 ? Math.atan2(mx, mz) : Math.atan2(player.x - m.x, player.z - m.z)
+      const target = moving && step > 0 ? Math.atan2(mx, mz) : Math.atan2(goal.x - m.x, goal.z - m.z)
       const turn = target - m.facing
       if (!m.fixed) m.facing += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 12)
       m.body?.sync(m)
@@ -182,7 +185,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
     m.pushX += dx / length * push * weight
     m.pushZ += dz / length * push * weight
     m.flash = combat.flash
-    m.health -= damage
+    m.health = Math.max(m.healthFloor ?? -Infinity, m.health - damage)
     if (m.health > 0 || m.body?.holds?.(m)) return false
     remove(m)
     return true
