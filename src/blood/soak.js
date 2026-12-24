@@ -42,7 +42,7 @@ export function soak(material, soaked, where, scale = 1, bright = 1) {
   return material
 }
 
-// Blood on what someone wears: named meshes swap to a bloody copy of their
+// Blood on what someone wears: these meshes swap to a bloody copy of their
 // material, and back. Clean, they are exactly as they were. parts are
 // [mesh, where, scale, bright].
 export function createStainable(parts) {
@@ -55,6 +55,8 @@ export function createStainable(parts) {
       if ((to > 0) !== (soaked.value > 0)) wear(to > 0)
       soaked.value = to
     },
+    // More of it, on top of what there is, and at least this much.
+    add(more, least = 0) { this.level = Math.min(1, Math.max(this.level + more, least)) },
     // Wear it for a moment, to have its shaders made.
     try(during) {
       wear(true)
@@ -67,3 +69,9 @@ export function createStainable(parts) {
 export const cipeParts = model => [
   ['Hands', '.86'], ['Cuffs', '.9'], ['Sleeves', 'smoothstep(1.2,.93,p.y)'],
 ].map(([name, where]) => [model.getObjectByName(name), where, 1, 3]).filter(([mesh]) => mesh)
+// The hands he sees himself, in millimetres. Bare, it is on his knuckles and
+// in his palms. The gloves catch it at the front.
+export const fistParts = fists => fists.flatMap(({ children }) => children.map(mesh =>
+  [mesh, 'max((.6+.4*smoothstep(20.,-24.,p.z))*smoothstep(-400.,-60.,p.y),smoothstep(-20.,42.,p.y))', 0.001]))
+export const gloveParts = gloves => gloves.flatMap(({ children }) => children.map(mesh =>
+  [mesh, 'smoothstep(-500.,-70.,p.y+.7*p.x)', 0.001]))

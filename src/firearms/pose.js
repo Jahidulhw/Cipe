@@ -223,6 +223,8 @@ export function createPose() {
     item.object.position.copy(rig.position).sub(offset.copy(model.position).applyQuaternion(rig.quaternion))
   }
   return {
+    rig,
+    gloves: [right, left, wrap],
     update,
     place,
     get aim() {

@@ -22,6 +22,11 @@ export const blood = {
   walls: { reach: 3.2, low: 2.1, size: [0.26, 0.62] },
   // On the screen: at most this many, and how near a hit must be to get there.
   lens: { most: 10, near: 2.3, each: 4, life: [1.6, 3.8] },
+  // On Cipe's hands, sleeves and gloves, from 0 to 1. punch is what each of
+  // his punches adds, and how much there is after the first one. near is the
+  // same for anyone hit right in front of him. A harder hit gives more and a
+  // kill more still, but further away there is less, down to none at reach.
+  hands: { punch: [0.1, 0.42], near: [0.07, 0.32], reach: 9 },
   // Cipe's boots: how much he must step in, how far apart prints are, how much
   // is left after each one, and how big his soles are.
   boots: { wet: 0.25, stride: [0.74, 1.15], apart: 0.1, keeps: 0.83, least: 0.1, wide: 0.062, long: 0.155 },

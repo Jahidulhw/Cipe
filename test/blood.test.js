@@ -2,9 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createMarks } from '../src/blood/marks.js'
 import { blood } from '../src/blood/settings.js'
+import { createStainable, fistParts, gloveParts } from '../src/blood/soak.js'
+import { createPose } from '../src/firearms/pose.js'
+import { createFists } from '../src/world/fists.js'
 import { createRandom } from '../src/world/random.js'
 
-const { marks: spec } = blood
+const { marks: spec, hands } = blood
 
 test('however much there is, there are never more than 150 marks, and the oldest fade first', () => {
   assert.equal(spec.most, 150)
@@ -27,4 +30,24 @@ test('however much there is, there are never more than 150 marks, and the oldest
   // And then it is quiet, and they all go in the end.
   for (let t = 0; t < spec.life + spec.fade + 1; t += 1 / 30) marks.update(1 / 30)
   assert.deepEqual(marks.list, [kept])
+})
+
+test('punches cover his fists and gloves in it, and it all comes off again', () => {
+  const parts = [...fistParts(createFists()), ...gloveParts(createPose().gloves)], clean = parts.map(([mesh]) => mesh.material)
+  const stained = createStainable(parts), wears = () => parts.map(([mesh]) => mesh.material)
+  assert.equal(new Set(parts.map(([mesh]) => mesh.parent)).size, 5, 'two fists, and three gloves for the guns')
+  stained.add(...hands.punch)
+  assert.equal(stained.level, hands.punch[1], 'the first punch shows')
+  assert.ok(wears().every((material, i) => material !== clean[i]))
+  let punches = 1
+  for (let last = 0; stained.level < 1; punches++) {
+    assert.ok(stained.level > last)
+    last = stained.level
+    stained.add(...hands.punch)
+  }
+  assert.ok(punches > 4 && punches < 12, `covered after ${punches}`)
+  stained.add(...hands.near)
+  assert.equal(stained.level, 1)
+  stained.level = 0
+  assert.deepEqual(wears(), clean)
 })

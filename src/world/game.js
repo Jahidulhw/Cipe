@@ -26,7 +26,8 @@ import { createPose } from '../firearms/pose.js'
 import { createFists, poseFist, poseHold } from './fists.js'
 import { createFirearmModel } from '../firearms/models.js'
 import { createBlood } from '../blood/index.js'
-import { cipeParts, createStainable } from '../blood/soak.js'
+import { blood as bloodSettings } from '../blood/settings.js'
+import { cipeParts, createStainable, fistParts, gloveParts } from '../blood/soak.js'
 import { createStory } from '../story/index.js'
 import { createPosture } from '../story/posture.js'
 import { guide as guideSettings } from '../guide/settings.js'
@@ -76,12 +77,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     viewModel.keepsakes[name] = { object, offset, carried }
   }
   const hands = createPose()
-  // Blood on his hands and sleeves, seen by others and by himself. It never
-  // comes home with him.
-  const stained = createStainable([
-    ...cipeParts(cipe.model),
-    ...viewModel.fists.flatMap(fist => fist.children.map(mesh => [mesh, '(.6+.4*smoothstep(20.,-24.,p.z))*smoothstep(-400.,-60.,p.y)', 0.001])),
-  ])
+  // Blood on his hands and sleeves, bare or gloved, seen by others and by
+  // himself. It never comes home with him.
+  const stained = createStainable([...cipeParts(cipe.model), ...fistParts(viewModel.fists), ...gloveParts(hands.gloves)])
   function wash() {
     stained.level = 0
     story.wash()
@@ -186,9 +184,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function compileHands() {
     const { scene, rig, keepsakes } = viewModel
     for (const { object } of Object.values(keepsakes)) rig.add(object)
+    rig.add(hands.rig)
     scene.environment = roomScene.environment
     const made = [renderer.compileAsync(scene, camera), stained.try(() => renderer.compileAsync(scene, camera))]
     for (const { object } of Object.values(keepsakes)) object.removeFromParent()
+    hands.rig.removeFromParent()
     return Promise.all(made)
   }
 
@@ -254,7 +254,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     built.paintFigure(trophies.colors[shelf.count % trophies.colors.length])
     const effects = createShotEffects(built.scene)
     const soundtrack = map.createSounds(sounds)
-    const blood = await createBlood({ renderer, scene: built.scene, look: built.look, layout, low: lowGraphics, pause })
+    const blood = await createBlood({ renderer, scene: built.scene, look: built.look, layout, onHands: (...much) => stained.add(...much), low: lowGraphics, pause })
     await pause()
     const makeBody = map.createBodies?.({ scene: built.scene, ground: layout.terrain.elevation, blood, speaker: story.speaker })
       ?? createMonsterBody(built.scene, map.skins, layout.terrain)
@@ -280,7 +280,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         reward(coinSpec.kill[m.type], 'Boss defeated')
       },
     }
-    const tale = await story.join({ map, built, layout, sounds: soundtrack, pause, blood, trip, bodies: makeBody, stain(level) { stained.level = level } })
+    const tale = await story.join({ map, built, layout, sounds: soundtrack, pause, blood, trip, bodies: makeBody, stain(level) { stained.level = level && Math.max(stained.level, level) } })
     // Compile the world's shaders, plain and cut at the doorway, before it shows.
     await pause()
     await Promise.all([compileViews(built.scene, cut), built.look.compile?.(), tale && compileHands(), bothSides])
@@ -1255,7 +1255,10 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
             landed = true
             if (strike(m, damage, m.x - camera.position.x, m.z - camera.position.z, push)) killed = true
           }
-          if (landed) hud.hit(killed)
+          if (landed) {
+            hud.hit(killed)
+            if (w.blood) stained.add(...bloodSettings.hands.punch)
+          }
         }
         if (w.punch.time >= combat.punch.time) w.punch = null
       }
@@ -1416,7 +1419,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     onHome(callback) { onHome = callback },
     // For automated checks.
     get state() {
-      const base = { space, map: w?.layout.map.id, doorsOpened, shelf: shelf.count, ready: Boolean(w), coins: save.coins, carried: purse.carried }
+      const base = { space, map: w?.layout.map.id, doorsOpened, shelf: shelf.count, ready: Boolean(w), coins: save.coins, carried: purse.carried, stained: stained.level }
       if (!w?.run) return base
       return {
         ...base, phase: w.run.phase, time: w.run.time, locked: w.run.locked, wave: w.run.wave,

@@ -9,11 +9,12 @@ import { createStains } from './stains.js'
 import { createWallMarks } from './walls.js'
 
 const { clamp, lerp } = MathUtils
-const { atan2, hypot, min, PI, random } = Math
+const { atan2, hypot, max, min, PI, random } = Math
 
-// Everything blood does in one world. look is how that world is drawn. If its
-// ground can't be stained there is no blood in it at all, and this is null.
-export async function createBlood({ renderer, scene, look, layout, low = false, pause }) {
+// Everything blood does in one world. look is how that world is drawn, and
+// onHands(more, least) puts some on Cipe's hands. If its ground can't be
+// stained there is no blood in it at all, and this is null.
+export async function createBlood({ renderer, scene, look, layout, onHands = () => {}, low = false, pause }) {
   const { uniforms, lens = null } = look, { elevation } = layout.terrain, { map } = layout
   if (!uniforms?.stains) return null
   const marks = createMarks({ ground: elevation })
@@ -40,10 +41,13 @@ export async function createBlood({ renderer, scene, look, layout, low = false, 
       marks.add('splat', hit.x, hit.z, { y: hit.y, wide, from: 0.6, grow: 0.1, normal: { x: hit.nx, y: hit.ny, z: hit.nz, bend: hit.bend } })
     }
   }
-  // Onto the screen, if it was close to his face.
-  function near(at, much = 1) {
-    const d = hypot(at.x - head.x, at.y - head.y, at.z - head.z)
-    if (d < blood.lens.near * much) lens?.splash(clamp(1.25 - d / (blood.lens.near * much), 0, 1))
+  // Onto the screen and his hands, if it was close to him. far is how much
+  // further than usual it flies, and much how much of it there is.
+  function near(at, far = 1, much = 1) {
+    const d = hypot(at.x - head.x, at.y - head.y, at.z - head.z), screen = blood.lens.near * far
+    const { near: [each, least], reach } = blood.hands, share = max(0, 1 - d / (reach * far))
+    if (d < screen) lens?.splash(clamp(1.25 - d / screen, 0, 1))
+    if (share) onHands(each * much * share, least * share)
   }
 
   return {
@@ -61,7 +65,7 @@ export async function createBlood({ renderer, scene, look, layout, low = false, 
       const far = 0.35 + 0.7 * random(), last = dead ? (gone ? 1.7 : 1.35) : 1
       marks.splash(at.x + toward.x * far, at.z + toward.z * far, { size: (0.24 + 0.22 * hard) * scale * last, count: dead ? 2.6 : 0.6 + hard, drops: dead ? 9 : 3, way: flat, reach: 1.3 + 0.8 * hard })
       land(at, spot.copy(toward), { count: dead ? 3 : 1, size: scale * (gone ? 1.35 : 1) })
-      near(at)
+      near(at, 1, 0.7 + hard + (dead ? 1 : 0))
     },
     // Something full of it bursts, all around.
     burst(at, { size = 1, count = 110, speed = 4.6 } = {}) {
@@ -73,7 +77,7 @@ export async function createBlood({ renderer, scene, look, layout, low = false, 
         const a = random() * 2 * PI
         land(at, spot.set(Math.sin(a), random() * 0.6 - 0.2, Math.cos(a)))
       }
-      near(at, 1.5)
+      near(at, 1.5, 2)
     },
     // at is where Cipe's eyes are, speed how fast he goes and air how far he
     // is off the ground.
