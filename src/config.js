@@ -106,6 +106,9 @@ export const avatar = {
   run: { from: 2.2, to: 6, stride: 1.2, rate: 11, lift: 0.16, lean: 0.2, arms: 2.6, bend: 1.1, drop: 0.05 },
   // A jump: tucked feet while in the air.
   tuck: 0.16,
+  // On his knees: how high his ankles are, how far behind his hips, how far
+  // his toes point back, and how far he bends over.
+  kneel: { ahead: 0.21, ankle: 0.105, heel: 0.1, toes: 2.35, lean: 0.24 },
   camera: {
     back: 1.35, shoulder: 0.62, lift: 0.3, focus: 1.25,
     margin: 0.075, minLift: 0.43, bedHeight: 2.1, ease: 18, corner: 0.32,
@@ -310,6 +313,8 @@ export const world = {
   // It drifts closer and further aside while someone small talks to him, so
   // he doesn't hide her.
   scene: { back: 2.5, lift: 0.4, shoulder: 1.05, ease: 1.5 },
+  // And nearer still while he kneels.
+  kneel: { back: 2.05, lift: 0.3, shoulder: 0.5 },
 }
 
 export const bay = {
@@ -334,6 +339,7 @@ export const bay = {
   },
   corruption: {
     cut: 0.18, interference: 0.72, ambient: 0.98, key: 1.45,
+    gloom: 0.17, // how grey it gets under a cloud, before the turn
     fog: { color: 0x707070, near: 9, far: 72 },
     fractureSeed: 5032, collapseSpread: 3.2, gravity: 9.81,
     skylineFall: 5.4, ash: 1250, lowAsh: 460, ashRange: 16, mistBanks: 68,
@@ -356,7 +362,7 @@ export const bay = {
   // Pip's favorite spot, where she lives.
   cottage: { x: 57, z: -35.4, radius: 2.3, lamps: 5, flowers: 74, spread: 5.4 },
   // Where Pip and Cipe stop on the way there.
-  tour: { loss: { x: 48.6, z: -18.6 } },
+  tour: { loss: { x: 47.6, z: -20 } },
   // No trees within r of these lines: [x, z, x, z, r].
   clearings: [
     [-12, 0, -21, -29, 5], [-21, -26, 24, -20, 3], [24, -20, 36, -27, 4], [36, -26.4, 6, -27, 2.6],

@@ -159,7 +159,10 @@ export function grass(scene, uniforms, low) {
     float wind = sin(1.6*P.x + .48*P.z + time*2.6) + .55*sin(2.8*P.z + time*3.3);
     P.y = field.r-.032;
     wind += storm*(1.35+sin(.62*P.x+.51*P.z-time*5.8));
-    P += (position+vec3(.3,.0,.16)*wind*position.y)*fade*(.68+.69*seed.z);
+    // Flattened where someone lies.
+    float flat_ = stainArea.w > 0. ? texture2D(stains,clamp((P.xz-stainArea.xy)*stainArea.z+.5,0.,1.)).g : 0.;
+    vec3 blade = (position+vec3(.3,.0,.16)*wind*position.y*(1.-flat_))*vec3(1.+.9*flat_,1.-.84*flat_,1.+.9*flat_);
+    P += blade*fade*(.68+.69*seed.z);
     N = vec3(0.,1.,0.);
     tint = mix(vec3(.102,.471,.033),vec3(.59,1.,.076),position.y*2.6+seed.z*.24);
     tint *= field.a*(.84+.25*seed.x);

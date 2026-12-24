@@ -128,6 +128,14 @@ Sit close to the microphone, a little to one side so your breath doesn't thump. 
 | --- | --- | --- |
 | `hear.mp3` | …did you hear that? | Everything has just gone silent. Barely above a whisper, and no smile in it. |
 
+## The end
+
+| File | She says | How to say it |
+| --- | --- | --- |
+| `scream.mp3` | CIPE! | As loud as you can, once. Terrified for him, not for herself. |
+| `home.mp3` | Did you… like my home? | Almost no voice left. She really wants to know. |
+| `last-hum.mp3` | (hums) | The start of her tune, very slowly, weaker with every note. Stop in the middle of it. |
+
 ## Little sounds
 
 She never makes the same one twice in a row, so make each a bit different.

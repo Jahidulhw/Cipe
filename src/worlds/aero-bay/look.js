@@ -42,13 +42,23 @@ export async function buildLook(scene, layout, renderer, pause, lowGraphics) {
   const {corruption} = bay
   const fog = scene.fog.clone(), grey = new Color(corruption.fog.color)
   const interference = createInterference(renderer,uniforms)
+  let gloom = 0, dusk = 0
   return {
+    uniforms,
+    // A cloud over the sun, from 0 to 1, before anything has happened.
+    gloom(to) { gloom = to },
     corrupt() {
       if (uniforms.elapsed.value < 0) uniforms.elapsed.value = 0
     },
     finishFrame:interference.draw,
     update(dt) {
       uniforms.time.value += dt
+      if (uniforms.elapsed.value < 0 && (gloom || dusk)) {
+        dusk = MathUtils.damp(dusk,gloom,1.6,dt)
+        uniforms.storm.value = dusk*corruption.gloom
+        ambient.intensity = MathUtils.lerp(2.12,1.5,dusk)
+        sunlight.intensity = MathUtils.lerp(2.15,1.1,dusk)
+      }
       if (uniforms.elapsed.value >= 0) {
         uniforms.elapsed.value += dt
         trees.update(uniforms.elapsed.value)

@@ -83,7 +83,7 @@ export function createGuide({ sounds, storage = null, search = '', settings = gu
 
           hud.say(tour.name, voice.caption)
           hud.skipping(tour.done ? null : held / spec.skip.hold)
-          hud.point(tour.name, tour.done || tour.scene === 'carried' || (tour.scene === 'peek' && !voice.caption) ? null : arrowTo(view, head, innerWidth, innerHeight))
+          hud.point(tour.name, tour.done || ['carried', 'loss', 'gone'].includes(tour.scene) || (tour.scene === 'peek' && !voice.caption) ? null : arrowTo(view, head, innerWidth, innerHeight))
           if (tour.done) {
             ended = true
             hud.point('', null)

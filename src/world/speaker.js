@@ -90,6 +90,13 @@ export function createSpeaker({ ready }, recipes, levels, { rate = 24000, random
       gain.setValueAtTime(held, t)
       gain.linearRampToValueAtTime(goal * level, t + Math.max(0.005, seconds))
     }
+    // Faster or slower, and so higher or lower.
+    sound.bend = (goal, seconds = 0.5) => {
+      const { playbackRate } = source, t = context.currentTime, held = playbackRate.value
+      playbackRate.cancelScheduledValues(t)
+      playbackRate.setValueAtTime(held, t)
+      playbackRate.linearRampToValueAtTime(goal, t + seconds)
+    }
     sound.stop = (seconds = 0.05) => {
       if (!sound.playing) return
       sound.playing = false

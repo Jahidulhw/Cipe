@@ -1,5 +1,5 @@
 import { MathUtils } from 'three'
-import { clown } from '../clown/settings.js'
+import { createEnding } from './ending.js'
 
 const { clamp, lerp, smootherstep } = MathUtils
 const { cos, hypot, sin, PI } = Math
@@ -282,67 +282,7 @@ export function createChapters(props) {
       yield* say('last-4')
     },
 
-    // Right before her favorite spot, everything stops.
-    *quiet(stage) {
-      const { her, him, body, voice, tour, wait, say, apart } = stage
-      const { stop, still, near, pace, toy, balloon } = clown.quiet, { actor } = props
-      stage.close = true
-      yield* stage.lead(tour.paths.spot, { talk: false, stop })
-      if (apart() > tour.close.far) {
-        yield* stage.gather(tour.close.far)
-        yield* wait(2)
-      }
-      stage.scene = 'quiet'
-      body.pace = pace
-      // In the middle of a note.
-      voice.hum(false)
-      props.hush()
-      stage.be({ mood: 'calm', facing: null, focus: null })
-      yield* wait(still)
-      const beside = side => ({ x: her.x + 6 * sin(her.yaw + side), y: him.y, z: her.z + 6 * cos(her.yaw + side) })
-      for (const side of [1, -1]) {
-        stage.be({ mood: 'wow', focus: beside(side) })
-        yield* wait(0.85)
-      }
-      stage.be({ mood: 'scared', facing: him, focus: him })
-      yield* wait(0.6)
-      yield* say('hear')
-      yield* wait(0.7)
-
-      // Somewhere behind Cipe, a toy starts up. It comes nearer.
-      let time = 0
-      const behind = far => {
-        const d = apart() || 1
-        return { x: him.x + (him.x - her.x) / d * far, z: him.z + (him.z - her.z) / d * far }
-      }
-      const creep = () => {
-        time += stage.dt
-        Object.assign(actor.state, behind(lerp(...toy.far, Math.min(1, time / toy.time))))
-        actor.state.toy = Math.min(1, 0.35 + time / toy.time)
-        const { x, z } = actor.state
-        stage.be({ focus: { x, y: him.y, z } })
-      }
-      while (time < toy.alone) {
-        creep()
-        yield
-      }
-      // And a balloon floats past them, all by itself.
-      const start = behind(1.6), d = apart() || 1, right = { x: (him.z - her.z) / d, z: (her.x - him.x) / d }
-      const goal = { x: her.x + (her.x - him.x) / d * balloon.past + right.x * 1.4, z: her.z + (her.z - him.z) / d * balloon.past + right.z * 1.4 }
-      const from = { x: start.x - right.x * 1.5, y: him.y + balloon.height, z: start.z - right.z * 1.5 }
-      const far = hypot(goal.x - from.x, goal.z - from.z)
-      actor.release(from, { x: (goal.x - from.x) / far * balloon.speed, y: 0.05, z: (goal.z - from.z) / far * balloon.speed })
-      props.sounds3d?.play('rubber', { at: actor.balloon.position })
-      const passed = () => hypot(actor.balloon.position.x - from.x, actor.balloon.position.z - from.z) > far * 0.8
-      while (!passed()) {
-        creep()
-        stage.be({ focus: actor.balloon.position })
-        yield
-      }
-      // It stays there, over the flowers.
-      Object.assign(actor.flow, { x: 0, y: 0.1, z: 0 })
-      if (apart() > near) yield* stage.come(near)
-    },
+    ...createEnding(props),
   }
 }
 
@@ -355,4 +295,5 @@ export const starts = {
   bench: { her: [-20.4, -24.2], him: [-19.6, -22.4] },
   flower: { her: [35.3, -26.4], him: [35.2, -24.6] },
   quiet: { her: [37.2, -10.2], him: [36, -8.6], hands: 'flower' },
+  loss: { her: [47.2, -18.8], him: [46.1, -16.6], hands: 'flower' },
 }

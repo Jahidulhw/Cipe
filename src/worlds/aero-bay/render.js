@@ -1,18 +1,20 @@
 import {
   BackSide, Color, CubeCamera, DoubleSide, Euler, InstancedMesh, LinearMipmapLinearFilter,
   Matrix4, Mesh, Quaternion, RepeatWrapping, ShaderMaterial, SphereGeometry, TextureLoader,
-  Vector3, WebGLCubeRenderTarget,
+  Vector3, Vector4, WebGLCubeRenderTarget,
 } from 'three'
 import { bay, world } from '../../config.js'
 import { skyErrors, stormSky } from './corruption.js'
 import { buckle } from './fracture.js'
+import { bleeding } from '../../blood/stains.js'
 
 // Bay shaders work in display colours so the room's filmic exposure doesn't
 // wash out the greens and blues. All geometry respects the portal clip plane.
 const common = `
   uniform float time, cellSize, storm, elapsed;
   uniform vec3 sun;
-  uniform sampler2D clouds, detail, land, errors, sprig;
+  uniform vec4 stainArea;
+  uniform sampler2D clouds, detail, land, errors, sprig, stains;
   uniform samplerCube reflections;
   varying vec3 P, N, tint;
   varying vec2 st;
@@ -39,7 +41,8 @@ const common = `
   }
 `
 // The scenery has its own baked lighting. Occlude the sun and add a low
-// layer of drifting mist, with enough contrast left for silhouettes.
+// layer of drifting mist, with enough contrast left for silhouettes. Any
+// blood goes on last.
 const overcast = `
   if (storm > 0.) {
     float luma = dot(gl_FragColor.rgb,vec3(.24,.66,.10));
@@ -53,6 +56,7 @@ const overcast = `
     dark = mix(dark,hazeLight,distanceFog);
     gl_FragColor.rgb = mix(gl_FragColor.rgb,vec3(dark),storm);
   }
+  ${bleeding}
 `
 export function shader(uniforms, fragment, {vertex = '', declarations = '', weather = overcast, ...options} = {}) {
   return new ShaderMaterial({
@@ -133,6 +137,7 @@ export async function environment(scene, low) {
     time:{value:0}, sun:{value:new Vector3(...bay.sun).normalize()}, clouds:{value:clouds},
     storm:{value:0}, elapsed:{value:-1}, errors:{value:skyErrors()},
     detail:{value:detail}, land:{value:null}, reflections:{value:null},
+    stains:{value:null}, stainArea:{value:new Vector4()},
   }
   const dome = new Mesh(new SphereGeometry(world.far*0.84,32,16),shader(uniforms,`
     gl_FragColor = vec4(sky(-v),1.);

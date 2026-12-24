@@ -47,11 +47,11 @@ function fakeSound() {
 test('every line and sound has a clean babble until it is recorded', async () => {
   const voice = createVoice({ load: babble })
   await voice.prepare()
-  for (const [id, { says, mood }] of Object.entries(voice.entries)) {
+  for (const [id, { says, mood, notes }] of Object.entries(voice.entries)) {
     const { samples, length, recorded } = voice.clip(id)
     assert.ok(says && mood in guide.faces && mood in spec.moods, id)
     assert.equal(recorded, false)
-    assert.ok(length > 0.25 && length < 5, `${id} lasts ${length.toFixed(2)} s`)
+    assert.ok(length > 0.25 && length < (notes ? 7 : 5), `${id} lasts ${length.toFixed(2)} s`)
     assert.ok(samples.every(Number.isFinite) && samples.every(s => Math.abs(s) < 0.7), id)
     assert.ok(Math.abs(samples[0]) < 0.01 && Math.abs(samples.at(-1)) < 0.01, `${id} starts and ends without a click`)
   }
@@ -74,7 +74,8 @@ test('her voice is high but never shrill, and changes with her mood', () => {
   for (const mood of Object.keys(spec.moods)) for (const { says } of Object.values(lines).slice(0, 6)) {
     const all = pitchOf(speak(says, spec.moods[mood], 9))
     const [low, high] = [0.08, 0.96].map(share => all[Math.floor(all.length * share)]) // a stray reading is no matter
-    assert.ok(low > 215 && high < 500, `${mood}: ${Math.round(low)}-${Math.round(high)} Hz`)
+    // She screams only once.
+    assert.ok(low > 215 && high < (mood === 'scream' ? 660 : 500), `${mood}: ${Math.round(low)}-${Math.round(high)} Hz`)
   }
 })
 

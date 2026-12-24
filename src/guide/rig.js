@@ -171,6 +171,22 @@ export function createRig(character, settings = guide) {
     node.material = paints.get(node.material)
   })
   const mouth = createMouth(parts.head, settings.mouth)
+  // Her colours can fade, from 0 to 1, and a shadow can fall over her.
+  const fade = { value: 0 }, shade = { value: 0 }
+  const dimmed = new Set()
+  model.traverse(({ isMesh, material }) => {
+    if (!isMesh || dimmed.has(material)) return
+    dimmed.add(material)
+    material.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, { fade, shade })
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float fade, shade;')
+        .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+          gl_FragColor.rgb = mix(gl_FragColor.rgb,vec3(dot(gl_FragColor.rgb,vec3(.3,.59,.11)))*vec3(.6,.64,.72),fade);
+          gl_FragColor.rgb *= mix(vec3(1.),vec3(.17,.18,.27),shade);`)
+    }
+    material.customProgramCacheKey = () => 'guide'
+  })
 
   const unit = model.children[0]?.scale.x ?? 1 // metres per unit of the model
   const legs = parts.legs?.map(leg => ({
@@ -391,5 +407,5 @@ export function createRig(character, settings = guide) {
     root.updateMatrixWorld(true)
   }
 
-  return { root, model, parts, palms, paints: [...paints.values()], missing, update, tripLength, eyes }
+  return { root, model, parts, palms, paints: [...paints.values()], missing, update, tripLength, eyes, fade, shade }
 }

@@ -40,6 +40,16 @@ export function createPlace({ door, terrain, boxes, half }) {
       }),
     },
     loss: bay.tour.loss, cottage,
+    // Which way from p there is more room to be pushed, along side (1) or
+    // against it (-1).
+    openSide(p, side, far) {
+      const stuck = way => {
+        const goal = { x: p.x + side.x * way * far, z: p.z + side.z * way * far }, moved = { ...goal }
+        collide(moved, 0.3, boxes, half)
+        return hypot(moved.x - goal.x, moved.z - goal.z)
+      }
+      return stuck(-1) < stuck(1) - 0.05 ? -1 : 1
+    },
     clear(p) {
       collide(p, 0.2, boxes, half)
       terrain.limit(p, 0.2)

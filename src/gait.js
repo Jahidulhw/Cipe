@@ -4,6 +4,7 @@ import { constrain, floorSolids } from './player.js'
 
 const up = new Vector3(0, 1, 0)
 const forward = new Vector3(0, 0, 1)
+const across = new Vector3(1, 0, 0)
 const { clamp, lerp, smoothstep } = MathUtils
 // Where the feet may land and how fast the body can move before a jump
 // counts as a teleport. The worlds beyond the door replace the room's.
@@ -34,11 +35,12 @@ function makeLeg(model, side) {
   thigh.normalize()
   shin.normalize()
   const direction = new Vector3(), bend = new Vector3(), lower = new Vector3()
-  const upperQ = new Quaternion(), lowerQ = new Quaternion(), footQ = new Quaternion()
+  const upperQ = new Quaternion(), lowerQ = new Quaternion(), footQ = new Quaternion(), pitchQ = new Quaternion()
 
   // Solve the knee analytically, then cancel the shin rotation at the ankle.
   // This keeps the sole level as the hips lower to crouch or sit.
-  function pose(target, yaw) {
+  // pitch points the toes down, for kneeling.
+  function pose(target, yaw, pitch = 0) {
     direction.subVectors(target, start)
     const length = clamp(direction.length(), Math.abs(a - b) + 0.001, a + b)
     direction.normalize()
@@ -50,6 +52,7 @@ function makeLeg(model, side) {
     upperQ.setFromUnitVectors(thigh, bend.normalize())
     lowerQ.setFromUnitVectors(shin, lower.normalize())
     footQ.setFromAxisAngle(up, yaw)
+    if (pitch) footQ.multiply(pitchQ.setFromAxisAngle(across, pitch))
     hip(upperQ)
     knee(upperQ.invert().multiply(lowerQ))
     foot(lowerQ.invert().multiply(footQ))
@@ -140,7 +143,7 @@ export function createGait(model, scale) {
     return { facing, swing: Math.cos(phase * Math.PI) * (swing ? 1 : -1) * weight, run }
   }
 
-  function pose(root, facing, seated, bed, air = 0) {
+  function pose(root, facing, seated, bed, air = 0, kneel = 0) {
     const c = Math.cos(facing), s = Math.sin(facing)
     // Lower the pelvis just enough for the supporting leg to reach the floor.
     // Running, it drops only a little: the trailing foot leaves the ground.
@@ -167,12 +170,19 @@ export function createGait(model, scale) {
         leg.ankle.z = lerp(leg.ankle.z, (i ? -0.06 : 0.1) / scale, tuck)
       }
     }
+    // On his knees, sitting back on his heels.
+    if (kneel > 0) legs.forEach((leg, i) => {
+      const { ankle, heel } = avatar.kneel
+      leg.ankle.x = lerp(leg.ankle.x, (i ? -1 : 1) * stance * 0.86 / scale, kneel)
+      leg.ankle.y = lerp(leg.ankle.y, ankle / scale, kneel) + 0.05 * Math.sin(Math.PI * kneel)
+      leg.ankle.z = lerp(leg.ankle.z, -heel / scale, kneel)
+    })
     for (const leg of legs) {
       leg.ankle.y -= root.y / scale
       // Lying down, draw the heels up inside the footboard and bend the knees.
       leg.ankle.y = lerp(leg.ankle.y, 0.32, bed) + 0.46 * Math.sin(Math.PI * bed)
       leg.ankle.z = lerp(leg.ankle.z, 0.02, bed)
-      leg.pose(leg.ankle, angleDelta(facing, leg.yaw))
+      leg.pose(leg.ankle, angleDelta(facing, leg.yaw), avatar.kneel.toes * kneel)
     }
   }
   return { update, pose }

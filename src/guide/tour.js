@@ -14,8 +14,8 @@ export const createBody = () => ({
   ask: '', key: 'E', share: null, // what a key would do now, and how far a hold has got
   hands: null, // 'her', 'stone' or 'flower'
   armed: true, // fists or a gun, if there is nothing else in his hands
-  seat: null, low: 0, still: false, pace: 1, // how he sits, kneels and moves
-  look: null, shove: null, dark: 0, // a point his view turns to, a push, and black
+  seat: null, kneel: null, low: 0, bowed: 0, still: false, pace: 1, // how he sits, kneels and moves
+  look: null, shove: null, put: null, dark: 0, // a point his view turns to, a push, a place to put him, and black
   aside: 0, // how far the shoulder view moves over to show who he is with
 })
 
@@ -61,7 +61,12 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
 
   const to = p => atan2(p.x - her.x, p.z - her.z)
   const apart = () => hypot(him.x - her.x, him.z - her.z)
-  const head = () => ({ x: her.x - cos(her.yaw) * sin(her.lean) * eyes, y: elevation(her.x, her.z) + eyes + her.hop, z: her.z + sin(her.yaw) * sin(her.lean) * eyes })
+  const head = () => {
+    const floor = elevation(her.x, her.z)
+    // On her back it is behind her boots, a little way up.
+    if (her.lie > 0.5) return { x: her.x - sin(her.yaw) * eyes * cos(her.recline), y: floor + her.base + 0.1 + eyes * sin(her.recline), z: her.z - cos(her.yaw) * eyes * cos(her.recline) }
+    return { x: her.x - cos(her.yaw) * sin(her.lean) * eyes, y: floor + eyes + her.hop, z: her.z + sin(her.yaw) * sin(her.lean) * eyes }
+  }
   function sees(p, within) {
     const x = p.x - view.x, y = p.y - view.y, z = p.z - view.z
     return x * view.dx + y * view.dy + z * view.dz > cos(within) * hypot(x, y, z)

@@ -45,6 +45,8 @@ export const guide = {
       sleepy: { pitch: 262, lively: 0.6, speed: 0.75, breath: 0.7, shake: 0 },
       hurt: { pitch: 300, lively: 0.8, speed: 0.85, breath: 0.6, shake: 0.2 },
       calm: { pitch: 290, lively: 0.75, speed: 0.9, breath: 0.5, shake: 0 },
+      scream: { pitch: 450, lively: 1.45, speed: 0.6, breath: 0.25, shake: 0.12 },
+      fading: { pitch: 285, lively: 0.55, speed: 0.62, breath: 0.85, shake: 0.3 },
     },
   },
 
@@ -110,6 +112,13 @@ export const guide = {
     'last-4': { says: "Okay… now my favorite spot. I've never shown anyone.", mood: 'happy' },
 
     hear: { says: '…did you hear that?', mood: 'scared', volume: 0.8 },
+    scream: { says: 'CIPE!', mood: 'scared', tone: 'scream', volume: 1.7 },
+    home: { says: 'Did you… like my home?', mood: 'hurt', tone: 'fading', volume: 0.85 },
+    // Her tune, very slowly. She doesn't finish it.
+    'last-hum': {
+      says: '(hums)', mood: 'hurt', tone: 'fading', shut: true, volume: 0.9, beat: 0.86,
+      notes: [['D4', 0.5], ['G4', 1], ['A4', 0.5], ['B4', 1.5], ['G4', 0.5], ['E4', 1], [null, 0.8], ['D4', 0.5], ['G4', 0.7]],
+    },
   },
   // Little sounds between the lines, never the same one twice in a row. The
   // files are giggle-1.mp3, giggle-2.mp3 and so on, in this order. volume is
@@ -203,7 +212,7 @@ export const guide = {
       stones: [[-19.4, -21.4], [-20.4, -24.2]],
       bench: [[-17.4, -26.5], [-15, -26.2], [-13, -25.4], [-11, -24.2], [-8, -22.1], [-2, -18.2], [4, -16.7], [9.6, -17.8], [14, -19.8], [18, -20.6], [24, -20], [30, -22.6]],
       flower: [[34.6, -24.8], [35.5, -22], [36.5, -16], [37, -9.9]],
-      spot: [[41.6, -11.9], [45.4, -12.8], [47.4, -15], [48.6, -18.3]],
+      spot: [[41.4, -11.7], [44.6, -13.3], [46.3, -16.2], [47.4, -19.4], [48.6, -22.4]],
     },
     close: { far: 4.8, near: 2.6 }, // after the wall she stays nearer: far and near again
     // The wall she can't get over: how near she stands, how near he has to

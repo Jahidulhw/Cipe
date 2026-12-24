@@ -1,4 +1,6 @@
 import { AdditiveBlending, CylinderGeometry, DataTexture, Group, LinearFilter, Mesh, MeshLambertMaterial, SphereGeometry, Sprite, SpriteMaterial } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { soak } from '../blood/soak.js'
 
 const { cos, sin, PI } = Math
 
@@ -30,13 +32,19 @@ const petal = new SphereGeometry(1, 12, 8)
   }
   petal.computeVertexNormals()
 }
+// All six, every other one a little smaller and higher.
+const crown = mergeGeometries(Array.from({ length: 6 }, (_, i) => {
+  const size = i % 2 ? 0.038 : 0.043
+  return petal.clone().scale(size, size, size).rotateY(i * PI / 3).translate(0, i % 2 ? 0.002 : 0, 0)
+}))
 const stalk = new CylinderGeometry(0.5, 0.62, 1, 8), heart = new SphereGeometry(1, 14, 10)
 
 // The flower Pip gives him: six pale petals around a warm heart, and a light
 // of its own. Its stem starts at the origin. toneMapped is off beyond the
 // door, where colours are used as they are. daylight is how much it takes of
-// the light around it, and shine() sets its own, 0 to 1.
-export function createFlower({ toneMapped = true, height = 0.17, daylight = 1 } = {}) {
+// the light around it, and shine() sets its own, 0 to 1. stain() puts blood
+// on it, 0 to 1, if it was made to take any.
+export function createFlower({ toneMapped = true, height = 0.17, daylight = 1, bloody = false } = {}) {
   const root = new Group()
   root.name = 'flower'
   const paint = (color, emissive, strength) => {
@@ -45,6 +53,9 @@ export function createFlower({ toneMapped = true, height = 0.17, daylight = 1 } 
     return material
   }
   const petals = paint('#a2f3ee', '#35c9e0', 0.55), middle = paint('#fff0b8', '#ffc45c', 0.9), green = paint('#3f9d6b', '#0b3a24', 0.4)
+  const soaked = { value: 0 }
+  // More of it on one side.
+  if (bloody) soak(petals, soaked, '.72+6.*p.x+3.*p.z', 9)
   const stem = new Mesh(stalk, green)
   stem.scale.set(0.0052, height, 0.0052)
   stem.position.y = height / 2
@@ -59,13 +70,7 @@ export function createFlower({ toneMapped = true, height = 0.17, daylight = 1 } 
   const head = new Group()
   head.position.y = height
   head.rotation.x = 0.22
-  for (let i = 0; i < 6; i++) {
-    const one = new Mesh(petal, petals)
-    one.rotation.y = i * PI / 3
-    one.scale.setScalar(i % 2 ? 0.038 : 0.043)
-    one.position.y = i % 2 ? 0.002 : 0
-    head.add(one)
-  }
+  head.add(new Mesh(crown, petals))
   const bud = new Mesh(heart, middle)
   bud.scale.set(0.0125, 0.0105, 0.0125)
   bud.position.y = 0.009
@@ -82,6 +87,7 @@ export function createFlower({ toneMapped = true, height = 0.17, daylight = 1 } 
       middle.emissiveIntensity = 0.9 * level
       halo.material.opacity = 0.5 * level
     },
+    stain(level) { soaked.value = level },
     dispose() {
       for (const material of [petals, middle, green, halo.material]) material.dispose()
     },

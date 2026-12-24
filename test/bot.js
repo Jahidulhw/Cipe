@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { Group } from 'three'
+import { createMarks } from '../src/blood/marks.js'
+import { blood as bloodSettings } from '../src/blood/settings.js'
 import { createActor } from '../src/clown/actor.js'
 import { bay, player, world } from '../src/config.js'
 import { createPlace } from '../src/guide/place.js'
@@ -20,8 +22,9 @@ const dt = 1 / 60
 // Plays her story as someone would, at 60 frames a second and without sound.
 // He follows her, and does what the game asks of him with E and the mouse.
 // plan can say otherwise, each frame: where he looks, where he walks to and
-// how fast, and whether he does as asked. from and until name parts.
-export async function play(plan = () => ({}), { stop = 200, after = false, each, from = null, until = 'ledge', seed = 5 } = {}) {
+// how fast, and whether he does as asked. from and until name parts, and
+// gore is the blood setting.
+export async function play(plan = () => ({}), { stop = 200, after = false, each, from = null, until = 'ledge', seed = 5, gore = bloodSettings.standard } = {}) {
   const layout = createLayout(seed, 0, aeroBay)
   const place = createPlace(layout)
   const voice = createVoice({ load: async () => null })
@@ -29,7 +32,11 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
   const body = createBody(), posture = createPosture(), palms = new Group()
   const scene = { add() {} }, music = { hushed: false, hush(on = true) { this.hushed = on } }
   const actor = createActor({ scene, ground: place.elevation, speaker: null, seed })
-  const props = createProps({ scene, sounds: null, place, palms: () => palms, music, actor })
+  const marks = createMarks({ ground: place.elevation, level: bloodSettings.levels[gore] })
+  const blood = { marks, level: marks.level, shade() {} }
+  const his = { stains: 0 } // how much of it is on his hands
+  const props = createProps({ scene, sounds: null, place, palms: () => palms, music, actor, blood, stain(level) { his.stains = level } })
+  props.her = { fade: { value: 0 }, shade: { value: 0 } }
   const tour = createTour({ place, voice, body, chapters: createChapters(props), from })
   const { her } = tour
   const cipe = { x: 0, y: player.eyeHeight, z: bay.entrance.z - world.door.clearance }
@@ -59,7 +66,7 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
     }
     const crumb = follow()
     if (own.to && near > 1.2) own.to = crumb
-    if (body.hands === 'her') own.to = own.look = { ...place.wall(her.x, -2.2), y: place.sea + 1 }
+    if (scene === 'carried') own.to = own.look = { ...place.wall(her.x, -2.2), y: place.sea + 1 }
     else if (body.key === 'Click') own.look = { x: cipe.x + 4, y: cipe.y - 5.5, z: cipe.z - 30 }
     else if (scene === 'stones' && !body.hands) own.to = gap(cipe, place.pebbles) > 1.2 ? place.pebbles : null
     else if (scene === 'bench' && !body.seat) own.to = gap(cipe, place.bench.at(0.45, 0.6)) > 0.5 ? place.bench.at(0.45, 0.6) : null
@@ -70,6 +77,16 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
       yaw += Math.max(-turn, Math.min(turn, wrap(Math.atan2(-dx, -dz) - yaw)))
       pitch += (Math.atan2(look.y - cipe.y, Math.hypot(dx, dz)) - pitch) * 0.1
     }
+    // Where her story puts him, or pushes him.
+    if (body.put) {
+      Object.assign(cipe, { x: body.put.x, z: body.put.z })
+      posture.drop(body.put.low ?? 0)
+    }
+    if (body.shove) {
+      cipe.x += body.shove.x
+      cipe.z += body.shove.z
+    }
+    body.put = body.shove = null
     // The keys, as the game would pass them on.
     if (body.ask && asked.at(-1) !== body.ask) asked.push(body.ask)
     ready = body.ask ? ready + dt : 0
@@ -77,7 +94,7 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
     body.pressed = press && body.key === 'E'
     body.clicked = press && body.key === 'Click'
     body.down = press && body.share !== null
-    if (body.pressed || body.clicked) ready = 0
+    if ((body.pressed || body.clicked) && !body.down) ready = 0
     const left = to && !body.still && !posture.busy ? gap(to, cipe) : 0
     moving = Boolean(to) && gap(to, cipe) > 0.1
     body.moving = moving
@@ -96,6 +113,7 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
     if (parts.at(-1) !== tour.part) parts.push(tour.part)
     tour.update(dt, cipe, { ...cipe, dx: -Math.sin(yaw) * Math.cos(pitch), dy: Math.sin(pitch), dz: -Math.cos(yaw) * Math.cos(pitch) })
     props.update(dt, cipe)
+    marks.update(dt)
     actor.update(dt, cipe)
     voice.update(dt, tour.head(), cipe, yaw)
     if (!falling && her.trip !== null) falls++
@@ -104,7 +122,7 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
     if (id && lines.at(-1)?.id !== id) lines.push({ id, name: tour.name, mood: her.mood, time, part: tour.part })
     if (tour.scene === 'walk') farthest = Math.max(farthest, gap(her, cipe))
     for (const value of [her.x, her.z, her.yaw, her.speed, her.lean, her.hop, her.base]) assert.ok(Number.isFinite(value), `${tour.scene} at ${time.toFixed(1)}`)
-    each?.({ tour, her, cipe, voice, time, body, posture, props, palms, place, yaw, pitch, actor, music })
+    each?.({ tour, her, cipe, voice, time, body, posture, props, palms, place, yaw, pitch, actor, music, marks, his })
   }
   return { tour, her, cipe, voice, place, body, layout, time, lines, scenes, parts, asked, falls, farthest, ids: lines.map(line => line.id) }
 }

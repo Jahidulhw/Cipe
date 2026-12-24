@@ -123,18 +123,18 @@ export function createCipe(model) {
   model.scale.setScalar(scale)
 
   let time = 0, hold = 0, pillow = 0, guard = 0, aim = 0, both = 0
-  // motion, beyond the door: air (jump height), fists (slot 1 is selected)
-  // and punch (0-1 for the left and right fist).
+  // motion, beyond the door: air (jump height), fists (slot 1 is selected),
+  // punch (0-1 for the left and right fist) and kneel (0-1, down on his knees).
   function update(eye, controls, dt, item, motion = {}) {
     // facing is the way a seat faces, if not the desk chair's.
-    const { air = 0, fists = false, punch = [0, 0], gun = null, facing: seatFacing = furniture.chair.yaw } = motion
+    const { air = 0, fists = false, punch = [0, 0], gun = null, facing: seatFacing = furniture.chair.yaw, kneel = 0 } = motion
     time += dt
     const rest = controls.restWeight
     const bed = controls.bedPose ? rest : 0
     const seated = controls.seated() ? rest : 0
     const height = controls.standPose?.position.y ?? eye.position.y
-    const low = clamp((player.eyeHeight - height) / (player.eyeHeight - player.crouchHeight), 0, 1) * (1 - rest)
-    const turnWeight = bed ? smoothstep(bed, 0, 0.42) : rest
+    const low = clamp((player.eyeHeight - height) / (player.eyeHeight - player.crouchHeight), 0, 1) * (1 - rest) * (1 - kneel)
+    const turnWeight = bed ? smoothstep(bed, 0, 0.42) : motion.facing === undefined ? rest : Math.max(rest, kneel)
     const { facing, swing, run } = gait.update(eye, dt, low, turnWeight, seatFacing, air)
     const recline = smoothstep(bed, 0.16, 1) * Math.PI / 2
     model.rotation.set(-recline, facing, 0, 'YXZ')
@@ -144,7 +144,7 @@ export function createCipe(model) {
     const back = avatar.crouchBack * low
     model.position.x -= back * Math.sin(facing)
     model.position.z -= back * Math.cos(facing)
-    gait.pose(model.position, facing, seated, bed, air)
+    gait.pose(model.position, facing, seated, bed, air, kneel)
     if (bed) {
       // Lift the feet onto the mattress after solving the legs. Otherwise
       // the floor constraint pulls them down through the bed as the body rolls.
@@ -163,7 +163,7 @@ export function createCipe(model) {
       lid.upper(0.43 * blink)
       lid.lower(-0.13 * blink)
     }
-    const bend = low * 0.26 + seated * 0.075 + run * avatar.run.lean
+    const bend = low * 0.26 + seated * 0.075 + run * avatar.run.lean + kneel * avatar.kneel.lean
     const slouch = avatar.slouch * (1 - bed - low) - 0.017 * breath
     const lean = bend + slouch
     waist(bend)
@@ -206,7 +206,10 @@ export function createCipe(model) {
       grip.position.set(0.046, -0.087, 0.012)
     }
   }
-  return { model, update, grip }
+  // His own view leaves his body out, except for his arms when they're needed.
+  const arms = ['Hands', 'Cuffs', 'Sleeves'].map(name => model.getObjectByName(name)).filter(Boolean)
+  function showArms(on) { for (const mesh of arms) on ? mesh.layers.enable(0) : mesh.layers.disable(0) }
+  return { model, update, grip, showArms }
 }
 
 export async function loadCipe() {

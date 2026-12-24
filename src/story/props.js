@@ -1,16 +1,23 @@
 import { Vector3 } from 'three'
 import { guide } from '../guide/settings.js'
 import { createFlower } from '../models/flower.js'
+import { createLight } from './light.js'
 import { createStones } from './stones.js'
 
 // What her scenes need from the world: the stones he skips, her flower, the
 // birds, and someone else. palms() is the group between her hands, music the
-// map's, speaker plays sounds in 3D and actor is the clown.
-export function createProps({ scene, sounds, place, palms, music = null, speaker = null, actor = null }) {
+// map's, speaker plays sounds in 3D and actor is the clown. blood is this
+// world's, look its lights, keepsake the flower in his hand, and stain() puts
+// blood on his own hands.
+export function createProps({ scene, sounds, place, palms, music = null, speaker = null, actor = null, eyes = null, blood = null, look = null, keepsake = null, stain = () => {} }) {
   const stones = createStones({ scene, sounds, place })
-  const gift = createFlower({ toneMapped: false, height: 0.21 })
+  const gift = createFlower({ toneMapped: false, height: 0.21, bloody: true })
+  const light = createLight({ scene })
   gift.object.position.set(0, -0.17, 0.1)
   gift.object.scale.setScalar(1.45)
+  // In the world from the start, so it is ready to be drawn.
+  gift.object.visible = false
+  scene.add(gift.object)
   const toward = new Vector3(), side = new Vector3()
   // Two trees full of birds, never far from him.
   let singing = true
@@ -22,7 +29,48 @@ export function createProps({ scene, sounds, place, palms, music = null, speaker
     }
   }
   return {
-    sounds, actor, sounds3d: speaker,
+    sounds, actor, blood, light, sounds3d: speaker,
+    camera: null, // what he sees with
+    her: null, // her rig
+    framed(spot) { return this.camera && eyes ? eyes.framed(this.camera, spot, 2.9, 0.08) : false },
+    // A shadow over her, and her colours going, from 0 to 1.
+    shade(level) { if (this.her) this.her.shade.value = level },
+    fade(level) { if (this.her) this.her.fade.value = level },
+    // The day gets darker, from 0 to 1.
+    gloom: level => look?.gloom?.(level),
+    // She has been hit: a little blood in the grass beside her and on the
+    // flower he dropped. at(ahead, across) is a place around her.
+    wound(at) {
+      const { marks } = blood, side = Math.atan2(at(0, 1).x - at(0).x, at(0, 1).z - at(0).z)
+      const lie = at(0, -0.02), fell = at(-0.72, 0.3), near = at(-0.3, -0.86)
+      marks.press(lie.x, lie.z, { yaw: side, wide: 0.42, long: 0.8, keep: true })
+      marks.press(fell.x, fell.z, { yaw: side, wide: 0.26, long: 0.3, keep: true })
+      marks.add('splat', near.x, near.z, { wide: 0.34, keep: true, yaw: side + 2.6, strength: 0.95 })
+      marks.add('splat', fell.x, fell.z, { wide: 0.2, keep: true, yaw: side - 0.8, strength: 0.9 })
+      for (const [a, r, wide] of [[-0.62, -0.5, 0.05], [-0.95, -0.2, 0.04], [-0.98, 0.42, 0.045], [-1.3, 0.06, 0.032], [-0.5, -1.3, 0.05], [0.42, -0.95, 0.045], [-1.62, -0.24, 0.03]]) {
+        const spot = at(a, r)
+        marks.add('drop', spot.x, spot.z, { wide, keep: true })
+      }
+      gift.object.position.set(fell.x, place.elevation(fell.x, fell.z) + 0.035, fell.z)
+      gift.object.rotation.set(0, side + 0.5, 1.36, 'YXZ')
+      gift.stain(blood.level.amount ? 0.62 : 0)
+      gift.object.visible = true
+      scene.add(gift.object)
+    },
+    // And after: it has spread through the grass, over the flower, and up
+    // his sleeves.
+    after(at) {
+      const { marks, level } = blood, side = Math.atan2(at(0, 1).x - at(0).x, at(0, 1).z - at(0).z)
+      const under = at(0.06, -0.16)
+      marks.pool(under.x, under.z, { size: 0.95, seconds: 15, keep: true, yaw: side })
+      for (const [a, r, wide] of [[0.3, -1.0, 0.5], [-0.55, 0.62, 0.42], [-0.2, -1.5, 0.36]]) {
+        const spot = at(a, r)
+        marks.add('splat', spot.x, spot.z, { wide: wide * level.big, keep: true, from: 0.5, grow: 9, strength: 0.95 })
+      }
+      gift.stain(level.amount)
+      keepsake?.stain(level.amount)
+      stain(level.amount)
+    },
     // No birds and no music, from one moment to the next.
     hush() {
       singing = false
@@ -51,16 +99,20 @@ export function createProps({ scene, sounds, place, palms, music = null, speaker
     },
     flower: {
       show(on) {
+        gift.object.visible = on
         if (on) palms().add(gift.object)
-        else gift.object.removeFromParent()
       },
       // From her hands into his.
-      give() { gift.object.removeFromParent() },
+      give() { gift.object.visible = false },
     },
     update(dt, ear) {
       stones.update(dt)
       if (ear) sing(ear)
     },
-    dispose: () => gift.dispose(),
+    dispose() {
+      gift.object.removeFromParent()
+      gift.dispose()
+      light.dispose()
+    },
   }
 }

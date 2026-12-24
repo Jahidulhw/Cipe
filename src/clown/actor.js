@@ -8,7 +8,7 @@ export function createActor({ scene, ground, speaker, seed = 1 }) {
   const palm = new Vector3(), chest = { x: 0, y: 0, z: 0 }, eye = new Vector3()
   // loud is how much his shoes and the toy in his back can be heard.
   const state = { x: 0, z: 0, yaw: 0, speed: 0, look: eye, hold: 1, wave: 0, reach: 0, loud: 0, toy: 0 }
-  let shown = false, onStep = null, toy = null, frames = 0, carried = true, loose = null
+  let shown = false, onStep = null, toy = null, frames = 0, carried = true, loose = null, watching = null
   const rig = createClown({
     build: 'tall', ground, seed,
     step(side, x, z, yaw) {
@@ -27,7 +27,7 @@ export function createActor({ scene, ground, speaker, seed = 1 }) {
   const under = -40
   rig.root.traverse(node => { node.frustumCulled = false })
 
-  function sounds(dt) {
+  function sounds() {
     if (state.toy > 0 && !toy?.playing) toy = speaker?.play('toy', { at: chest, loop: true, volume: state.toy, rise: 1.2 }) ?? null
     if (toy && state.toy !== toy.volume) {
       if (state.toy > 0) toy.to(state.toy, 0.4)
@@ -54,6 +54,13 @@ export function createActor({ scene, ground, speaker, seed = 1 }) {
       sounds()
       show(false)
     },
+    // The toy in his back runs down and stops.
+    windDown(seconds) {
+      toy?.bend(0.3, seconds)
+      toy?.stop(seconds)
+      toy = null
+      state.toy = 0
+    },
     // It floats off from here with this flow of air, or he has it again.
     release(from, flow = { x: 0, y: 0.3, z: 0 }) {
       carried = false
@@ -77,6 +84,8 @@ export function createActor({ scene, ground, speaker, seed = 1 }) {
       return balloon.position.clone()
     },
     get flow() { return loose },
+    // Look at whatever where() returns, or at Cipe again.
+    watch(where) { watching = where },
     // Turn and walk towards a place at this speed.
     walk(dt, to, speed) {
       const goal = Math.atan2(to.x - state.x, to.z - state.z), turn = Math.atan2(Math.sin(goal - state.yaw), Math.cos(goal - state.yaw))
@@ -87,7 +96,7 @@ export function createActor({ scene, ground, speaker, seed = 1 }) {
     },
     // seen is what he looks at: Cipe's face.
     update(dt, seen) {
-      eye.copy(seen)
+      eye.copy(watching?.() ?? seen)
       if (frames < 4) {
         frames++
         show(true)

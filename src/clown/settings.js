@@ -45,6 +45,28 @@ export const clown = {
     balloon: { speed: 1.15, height: -0.12, past: 4.6 },
   },
 
+  // How he takes her. The toy runs down, and it is quiet. He walks up behind
+  // Cipe, this near, and she runs and shoves Cipe this far aside. His shadow
+  // grows over her, reaching this much of his height, and the screen goes
+  // black. Then she lies this far from Cipe, with her home behind her.
+  loss: {
+    down: 1.5, silence: 0.8, walk: 1.5, behind: 1.15, patience: 3.4, sees: 0.5,
+    dash: 5.8, touch: 0.85, shove: 2.3, turn: 7, eyes: 1.55,
+    cover: 1.15, shadow: [0.12, 0.85], black: 1.1, back: 0.3,
+    apart: 2.3, balloon: { ahead: 4.4, across: 1.5, high: 2.15 },
+    // He kneels when E is held this long, this near. She waits this long.
+    reach: 2.4, hold: 0.8, waits: 16, before: 1.4, after: 1.1,
+    // His view comes down to her over this long. From outside, it comes round
+    // to the side of them: this far round, and down.
+    gaze: { time: 1.5, ease: 3.2, round: 0.72, down: 0.2 },
+    // Her light when he finds her, when she speaks, and at the end of her
+    // tune. Then it goes out over this many seconds, and nothing makes a
+    // sound for ten. He looks at her this long, and then up at her home,
+    // with her still in view.
+    light: [0.95, 0.7, 0.24], out: 1.3, silent: 10,
+    home: { after: 3.2, time: 2.8, ease: 1.7, down: 0.36, round: 0.42, out: 0.13 },
+  },
+
   // During the tour he stands far away three times, and waves. For each, the
   // places he can stand, [x, z], from best to worst, and a bit of extra size
   // so he can be made out. He has been noticed when he has been on screen this

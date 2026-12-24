@@ -69,9 +69,12 @@ export function createVoice({ sounds, duck = () => {}, settings = guide, load = 
     return clip
   }
   function babble(id) {
-    const { says, mood, kind, variant } = entries[id]
-    const how = spec.moods[mood]
-    return keep(id, { samples: kind ? murmur(kind, variant % variants(kind), how, seedOf(id)) : speak(says, how, seedOf(id)), rate })
+    // A line can have its own tone of voice, or be hummed, weaker and weaker.
+    const { says, mood, tone = mood, kind, variant, notes, beat } = entries[id]
+    const how = spec.moods[tone], seed = seedOf(id)
+    const samples = notes ? croon(notes, beat, how, seed).map((s, i, all) => s * (1 - 0.72 * i / all.length))
+      : kind ? murmur(kind, variant % variants(kind), how, seed) : speak(says, how, seed)
+    return keep(id, { samples, rate })
   }
   const clipFor = id => clips.get(id) ?? babble(id)
 
@@ -186,7 +189,7 @@ export function createVoice({ sounds, duck = () => {}, settings = guide, load = 
     get quiet() { return speaking() ? 0 : quiet },
     // The face that goes with it, or null to leave her face as it is.
     get mood() { return speaking() && line.face !== false ? line.mood : null },
-    get caption() { return line && line.time < line.clip.length + spec.hold ? { id: line.id, says: line.says, sound: Boolean(line.kind) } : null },
+    get caption() { return line && line.time < line.clip.length + spec.hold ? { id: line.id, says: line.says, sound: Boolean(line.kind || line.notes) } : null },
     get tempo() { return tune.beat },
     // Her mouth right now: open and wide from 0 to 1, or null at rest.
     get mouth() {
