@@ -75,6 +75,20 @@ export function elevation(x, z) {
   const foundation = ramp(9, 1.6, hallEdge)*ramp(0,4.2,beach)
   return mix(y, h.y, foundation)
 }
+// The low wall along the top of the beach: its middle line and its flat top.
+const { seawall } = bay
+export const wallLine = x => coast(x) + seawall.inland
+export const wallTop = x => elevation(x, wallLine(x)) + seawall.top
+// The ground under feet and shots. It is only ever higher than the terrain
+// where the wall stands, so the terrain itself stays as it was drawn.
+export function footing(x, z) {
+  const ground = elevation(x, z)
+  const { from, to, width, ramp: rise } = seawall
+  if (x < from - rise || x > to + rise || abs(z - wallLine(x)) > width + rise * 2) return ground
+  const slope = (wallLine(x + 0.2) - wallLine(x - 0.2)) / 0.4
+  const away = max(abs(z - wallLine(x)) / hypot(1, slope), from - x + width / 2, x - to + width / 2)
+  return mix(ground, max(ground, wallTop(min(to, max(from, x)))), ramp(width / 2 + rise, width / 2, away))
+}
 export function speedAt(x,z) {
   return z < coast(x) ? bay.wadingSpeed : 1
 }
@@ -99,6 +113,16 @@ export function scenery(seed) {
   round(plaza.x,plaza.z,3.1,12)
   for (const [x,z,r] of bay.domes) round(x,z,r,r+1)
   for (const [x,z,h] of bay.turbines) box('mast', x,z,1.25,1.25,h)
+  // Pip's cottage, her bench and the curved wall behind the globe.
+  const {cottage, bench, mural} = bay
+  round(cottage.x,cottage.z,cottage.radius+0.1,cottage.radius+0.6)
+  const c = abs(cos(bench.yaw)), n = abs(sin(bench.yaw))
+  box('bench',bench.x,bench.z,(bench.width*c+bench.depth*n)*0.8,(bench.width*n+bench.depth*c)*0.8,bench.seat)
+  for (let i=0;i<14;i++) {
+    const a = mural.angle + ((i+0.5)/14-0.5)*mural.arc, length = mural.arc*mural.radius/14
+    box('wall',plaza.x+mural.radius*cos(a),plaza.z+mural.radius*sin(a),
+      length*abs(sin(a))+mural.thick*abs(cos(a)),length*abs(cos(a))+mural.thick*abs(sin(a)),mural.height)
+  }
   const {x,z,w,d,entry,height} = hall
   for (const side of [-1,1]) {
     box('pane',x+side*w/2,z,0.26,d,height)
@@ -107,6 +131,7 @@ export function scenery(seed) {
       box('planter',x+side*(w/2-2),z+sign*(d/2-2),1.4,1.4,1)
     }
   }
+  const cleared = (x, z) => bay.clearings.some(([ax,az,bx,bz,r]) => segment(x,z,ax,az,bx,bz) < r)
   function plant(list,x,z,s) {
     const palm = list === palms
     const size = (palm ? 0.43 : 0.66)*s
@@ -114,14 +139,14 @@ export function scenery(seed) {
     box('trunk',x,z,size,size,(palm ? 6 : 4)*s)
   }
   for (const point of [[-6.9,34,1.1],[9.6,29,0.89],[-13,29,0.8],[14,37,1.25],[-21,35,1.32],
-    [-27,16,0.94],[12,14,0.86],[26,18,1.15],[-34,2,1.1],[-9,55,1.2],[13,59,1.08]]) plant(trees,...point)
+    [-27,16,0.94],[12,14,0.86],[26,18,1.15],[-34,2,1.1],[-9,55,1.2],[13,59,1.08],[60.4,-39.6,1.3]]) plant(trees,...point)
   for (const x of [-31,-26,-15,-11,10,14,35,41,48,61]) plant(palms,x,coast(x)+rng.range(3,7),rng.range(0.86,1.4))
   for (const list of [palms, trees]) {
     const palm = list === palms, count = palm ? bay.palms : bay.trees
     for (let i=0; i<2000 && list.length<count; i++) {
       const x = rng.range(-90,90), z = palm ? coast(x)+rng.range(2,9) : rng.range(-60,92)
       if (edge(x,z)<3 || surface(x,z)<3 || z-coast(x)<(palm ? 2 : 13)) continue
-      if (abs(x)<25 && z<58) continue
+      if ((abs(x)<25 && z<58) || cleared(x,z)) continue
       if (boxes.some(b=>abs(x-b.x)<b.w/2+4 && abs(z-b.z)<b.d/2+4)) continue
       plant(list,x,z,rng.range(0.74,1.42))
     }
@@ -131,7 +156,7 @@ export function scenery(seed) {
 
 // Find the first intersection with a hillside, including from below sea level.
 export function groundRay(origin, direction, maxDistance) {
-  const above = t => origin.y + direction.y*t - elevation(origin.x + direction.x*t, origin.z + direction.z*t)
+  const above = t => origin.y + direction.y*t - footing(origin.x + direction.x*t, origin.z + direction.z*t)
   for (let t=0; t<maxDistance; t+=0.45) {
     if (above(t)>0) continue
     let near = max(0,t-0.45), far = t

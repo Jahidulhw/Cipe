@@ -60,7 +60,7 @@ export const guide = {
     'wait-2': { says: "It's okay… I'll wait for you.", mood: 'calm' },
     'wait-3': { says: 'Mm… are you coming?', mood: 'sleepy' },
     found: { says: 'There you are!', mood: 'happy' },
-    later: { says: 'Okay… come find me at the big globe!', mood: 'happy' },
+    later: { says: "I'll go on ahead… just follow my humming!", mood: 'happy' },
 
     wah: { says: 'Wa—wah!', mood: 'scared' },
     trip: { says: '…What? I was just looking at the ground.', mood: 'calm' },
@@ -73,10 +73,41 @@ export const guide = {
     'look-sea': { says: "Mm… listen. The water's breathing.", mood: 'calm' },
     'look-sky': { says: 'The clouds make me sleepy…', mood: 'sleepy' },
     'look-door': { says: "Your door's still there. I checked.", mood: 'happy' },
+    'look-spot': { says: "Ah— don't peek! That one's for last!", mood: 'shy' },
 
     tada: { says: 'Ta-da! This is the Orbit Garden!', mood: 'happy' },
     quiet: { says: "When it's quiet, you can almost hear it spin.", mood: 'calm' },
-    noise: { says: '…Wait. Did you hear that?', mood: 'scared' },
+
+    'last-1': { says: "There's one more spot… but I'm saving it for last.", mood: 'happy' },
+    shortcut: { says: 'The beach is this way. I know a shortcut!', mood: 'happy' },
+    'ledge-try': { says: 'Nn… was it always this tall?', mood: 'shy' },
+    'ledge-ask': { says: 'Um… Cipe? Could you lift me over?', mood: 'shy' },
+    'ledge-up': { says: "Wah— hehe… you're strong!", mood: 'laugh' },
+    'ledge-way': { says: 'The beach is that way, you know…', mood: 'happy' },
+    'ledge-down': { says: "Thank you… I'll stay close to you, okay?", mood: 'shy' },
+
+    stones: { says: 'This is Mirror Beach! Can you skip stones?', mood: 'happy' },
+    'stones-how': { says: 'Pick a flat one… and throw it nice and low.', mood: 'happy' },
+    'skip-none': { says: 'Plop! …That was a really good plop!', mood: 'laugh' },
+    'skip-none-2': { says: 'The water liked that one. I can tell.', mood: 'happy' },
+    'skip-sand': { says: "It stayed on the beach… so it's safe!", mood: 'laugh' },
+    'skip-some': { says: 'It hopped! Did you see it hop?', mood: 'wow' },
+    'skip-many': { says: "So many! Cipe, you're amazing!", mood: 'wow' },
+    'my-turn': { says: "My turn! Um… don't laugh, okay?", mood: 'shy' },
+    practice: { says: '…I come here by myself a lot.', mood: 'calm' },
+    'last-2': { says: "Next one! Not my favorite, though. That's still last.", mood: 'happy' },
+    nicer: { says: "It's nicer with two, you know?", mood: 'shy' },
+    hall: { says: "That's the Tide Hall. It hums when the tide comes in.", mood: 'calm' },
+
+    bench: { says: 'And this is my nap bench! Sit… just for a minute.', mood: 'happy' },
+    doze: { says: 'The waves go in… and… out… and…', mood: 'sleepy' },
+    wake: { says: "Mm—! I wasn't sleeping! …Did I drool?", mood: 'shy' },
+    'last-3': { says: "Come on! My favorite spot's not far now.", mood: 'happy' },
+
+    'flower-wait': { says: 'Wait… um. Hold out your hand.', mood: 'shy' },
+    flower: { says: "For you. Don't forget me, okay?", mood: 'shy' },
+    'flower-take': { says: 'It glows more when somebody holds it.', mood: 'happy' },
+    'last-4': { says: "Okay… now my favorite spot. I've never shown anyone.", mood: 'happy' },
   },
   // Little sounds between the lines, never the same one twice in a row. The
   // files are giggle-1.mp3, giggle-2.mp3 and so on, in this order. volume is
@@ -87,6 +118,7 @@ export const guide = {
     gasp: [{ says: '(gasps)' }, { says: 'Ah!' }, { says: 'Oh!' }].map(s => ({ ...s, mood: 'wow', volume: 0.65 })),
     mm: [{ says: 'Mm!' }, { says: 'Mm-hm!' }, { says: 'Mm…' }].map(s => ({ ...s, mood: 'happy', volume: 0.75, face: false, shut: true })),
     yawn: [{ says: '(yawns)' }, { says: 'Fwaah…' }, { says: 'Aah… mm…' }].map(s => ({ ...s, mood: 'sleepy', volume: 0.7 })),
+    snooze: [{ says: 'Zzz…' }, { says: 'Mm… zzz…' }, { says: '(a tiny snore)' }].map(s => ({ ...s, mood: 'calm', volume: 0.6, shut: true })),
     effort: [{ says: 'Hup!' }, { says: 'Nn!' }, { says: 'Eh… phew.' }].map(s => ({ ...s, mood: 'happy', volume: 0.75, face: false })),
   },
   // The tune she hums as she walks, in hum.mp3 or by the babble. A new one in
@@ -140,7 +172,7 @@ export const guide = {
     // From the door to the first landmark, down the white path: [x, z].
     route: [[-0.8, 43.2], [0.8, 40], [2.4, 36], [3, 32], [1.5, 28.4], [-0.9, 24.4], [-3.4, 20.3], [-7, 15.9], [-10.4, 11.8]],
     walk: 2.2, hurry: 3.2, // metres a second
-    close: 0.6, // she steps aside when he is nearer than this
+    room: 0.6, // she steps aside when he is nearer than this
     // She stops when he falls this far behind, and goes on once he's near.
     // After waiting this many seconds in all, she goes on alone.
     far: 7, near: 3.6, patience: 45, call: 6.5,
@@ -157,10 +189,33 @@ export const guide = {
       sky: { mood: 'sleepy', sound: 'yawn' },
       door: { mood: 'happy', sound: 'mm' },
       globe: { mood: 'happy', sound: 'mm' },
+      spot: { mood: 'shy', sound: 'giggle' },
       me: { mood: 'shy', sound: 'giggle' },
     },
     arrive: 5, // how near he has to be before she shows him the landmark
-    rest: [-12.4, 8.2], // where she stays afterwards, by the globe
+
+    // The rest of the way, from stop to stop: [x, z]. The wall, the bench and
+    // the other places themselves are part of the map, in src/config.js.
+    paths: {
+      ledge: [[-10.6, 7.4], [-10.9, 3], [-12.9, -2.2], [-15.4, -8], [-17.3, -13.2]],
+      stones: [[-19.4, -21.4], [-20.4, -24.2]],
+      bench: [[-17.4, -26.5], [-15, -26.2], [-13, -25.4], [-11, -24.2], [-8, -22.1], [-2, -18.2], [4, -16.7], [9.6, -17.8], [14, -19.8], [18, -20.6], [24, -20], [30, -22.6]],
+      flower: [[34.6, -24.8], [35.5, -22], [36.5, -16], [37, -9.9]],
+      spot: [[43, -13.8], [46.8, -16.6]],
+    },
+    close: { far: 4.8, near: 2.6 }, // after the wall she stays nearer: far and near again
+    // The wall she can't get over: how near she stands, how near he has to
+    // be to lift her, and how long it takes to pick her up and put her down.
+    ledge: { x: -18.3, stand: 0.72, reach: 2, lift: 0.62, over: 0.95, lost: 13 },
+    // Skipping stones. He throws at this speed, from this high up. A stone
+    // that meets the water flatter than steep, in radians, hops off it with
+    // part of its speed, until it is slower than least.
+    stones: {
+      speed: 13, height: 0.72, gravity: 9.8, steep: 0.5, bounce: 0.62, keep: [0.9, 0.6], least: 3.2,
+      reach: 2.4, throws: 2, extra: 9, idle: 15, many: 4, hers: 9,
+    },
+    // Her nap: how long it takes to doze off, and how long she sleeps.
+    nap: { across: -0.45, his: 0.45, invite: 7, doze: 1.6, sleep: 8.5 },
   },
 }
 

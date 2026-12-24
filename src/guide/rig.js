@@ -182,7 +182,10 @@ export function createRig(character, settings = guide) {
   let cycle = 0
   let mood = 'happy', before = 'happy', blend = 1
   let headYaw = 0, headPitch = 0
-  let wave = 0, present = 0, talk = 0, going = 0
+  let talk = 0, going = 0
+  // How far into each gesture she is, from 0 to 1. Each eases at its own speed.
+  const gestures = { wave: 9, present: 8, reach: 7, offer: 7, shove: 16, limp: 5, cling: 6, nod: 1.6, curl: 6 }
+  const eased = Object.fromEntries(Object.keys(gestures).map(name => [name, 0]))
   const swing = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, tilt: 0 }
 
   function cadence(speed) {
@@ -206,6 +209,11 @@ export function createRig(character, settings = guide) {
   }
 
   const elbow = new Vector3(), socket = new Vector3(), along = new Vector3(), turn = new Quaternion()
+  // Something in her hands goes in here, in metres.
+  const palms = new Group()
+  palms.scale.setScalar(1 / unit)
+  parts.body?.add(palms)
+  const handOf = ({ fore }, to) => to.set(0, 118, 0).applyQuaternion(fore.quaternion).add(fore.position)
   // Ease an arm from the model's own pose to one with the upper arm and the
   // forearm along these directions.
   function placeArm({ upper, fore, side }, reach, point, weight) {
@@ -234,8 +242,10 @@ export function createRig(character, settings = guide) {
 
   // Draw her for this frame. s is where she is and what she is doing:
   // x, z, yaw and speed; mood; look, a point in the world; and, from 0 to 1,
-  // wave, present, lean, open and wide. trip is seconds since she stumbled,
-  // hop a height, and talking keeps her mouth ready between words.
+  // the gestures above, lean, open and wide. trip is seconds since she
+  // stumbled, hop a height, and talking keeps her mouth ready between words.
+  // base is how high her boots are, sit bends her onto a seat and lie puts
+  // her on her back, recline radians up from flat. toss is a throw, 0 to 1.
   function update(dt, s, ground = () => 0) {
     time += dt
     if (s.mood !== mood) {
@@ -248,21 +258,28 @@ export function createRig(character, settings = guide) {
     const speed = s.speed ?? 0
     going = damp(going, smoothstep(speed, 0.08, 0.7), 14, dt)
     cycle = (cycle + cadence(speed) * dt / 2) % 1
+    for (const [name, rate] of Object.entries(gestures)) eased[name] = damp(eased[name], s[name] ?? 0, rate, dt)
+    const { wave, present, reach, offer, shove, limp, cling, nod, curl } = eased
     const trip = s.trip == null ? null : tripAt(s.trip)
     const over = trip?.over ?? 0
-    const slope = Math.atan2(floor - ground(s.x + Math.sin(s.yaw) * 0.8, s.z + Math.cos(s.yaw) * 0.8), 0.8)
+    const { base = 0, sit = 0, lie = 0, recline = 0.14 } = s
+    const grounded = 1 - smoothstep(base, 0.02, 0.3)
+    const slope = Math.atan2(floor - ground(s.x + Math.sin(s.yaw) * 0.8, s.z + Math.cos(s.yaw) * 0.8), 0.8) * grounded
+    const behind = lie && grounded ? Math.atan2(ground(s.x - Math.sin(s.yaw) * 0.8, s.z - Math.cos(s.yaw) * 0.8) - floor, 0.8) * grounded : 0
 
-    root.position.set(s.x, floor, s.z)
+    root.position.set(s.x, floor + base, s.z)
     root.rotation.y = s.yaw + (trip?.shake ?? 0)
-    // Face down with her boots still on the ground, along the slope.
-    tilt.rotation.set(over * (Math.PI / 2 - 0.2 + slope), 0, s.lean ?? 0)
-    tilt.position.y = (s.hop ?? 0) + (trip?.up ?? 0)
+    // Face down with her boots still on the ground, along the slope. On her
+    // back she goes the other way, with her head a little higher.
+    tilt.rotation.set(over * (Math.PI / 2 - 0.2 + slope) - lie * (Math.PI / 2 - recline - behind) + 0.3 * shove, 0, s.lean ?? 0)
+    tilt.position.y = (s.hop ?? 0) + (trip?.up ?? 0) + 0.05 * lie
     const across = Math.atan2(ground(s.x + Math.cos(s.yaw) * 0.3, s.z - Math.sin(s.yaw) * 0.3) - floor, 0.3)
-    shadow.rotation.set(slope, 0, across, 'ZXY')
-    const lying = over * size * 0.36
-    shadow.scale.set(0.27, 1, 0.27 + lying)
-    shadow.position.set(0, 0.02 - lying * Math.sin(slope), lying)
-    shadow.material.opacity = 0.7 / (1 + 6 * tilt.position.y)
+    shadow.rotation.set(lie ? -behind : slope, 0, across, 'ZXY')
+    const lying = (over - lie) * size * 0.36
+    shadow.scale.set(0.27, 1, 0.27 + Math.abs(lying))
+    shadow.position.set(0, 0.02 - base - lying * Math.sin(lie ? -behind : slope), lying)
+    shadow.material.opacity = 0.7 / (1 + 6 * (tilt.position.y - 0.05 * lie + base))
+    shadow.visible = base < 0.75
 
     // The model's own pose: face, head, hands and swinging arms. Its walk is
     // only sampled in the middle, where it repeats.
@@ -279,7 +296,7 @@ export function createRig(character, settings = guide) {
       const bob = animations.bounce / unit * lerp(0.4, -1, smoothstep(speed, 0.6, 2)) * going
       drop = Math.min(0, Math.sqrt(Math.max(0, long * long - reach * reach)) - long - Math.abs(bob))
         + bob * Math.cos(4 * Math.PI * (cycle - 0.25))
-      const slack = 1 - over
+      const slack = 1 - Math.max(over, lie, sit)
       legs.forEach((leg, i) => {
         // Each boot swings around the middle of its half of the stride.
         const p = (cycle - (i ? 0.75 : 0.25) - (1 - planted) / 2 + 2) % 1
@@ -290,17 +307,26 @@ export function createRig(character, settings = guide) {
           s.z + (Math.cos(s.yaw) * z - Math.sin(s.yaw) * leg.hip.position.x) * unit) - floor
         const lift = (arc * animations.lift * going + clamp(step, -0.06, 0.06)) / unit * slack
         placeLeg(leg, drop * slack, z, lift, (0.55 * arc * Math.cos(swinging * Math.PI) * going + slope) * slack + over * 1.15)
+        // Over the edge of a seat, swinging; over his arm; or loose on the ground.
+        const dangle = 0.2 * Math.sin(time * 2.1 + i * 2.4) * (1 - nod)
+        leg.hip.rotation.x += sit * (-1.5 - leg.hip.rotation.x) - lie * lerp(i ? 0.42 : 0.1, 1.15 + 0.1 * i, curl)
+        leg.knee.rotation.x += sit * (1.32 + dangle - leg.knee.rotation.x) + lie * lerp(i ? 0.8 : 0.16, 1.5 + 0.12 * i, curl)
+        leg.foot.rotation.x += sit * (0.12 - leg.foot.rotation.x) + lie * 0.3
+        leg.hip.rotation.z = lie * (1 - curl) * (i ? -0.1 : 0.16)
       })
     }
     if (body) {
-      body.position.y += drop * (1 - over)
-      body.rotation.x = 0.1 * smoothstep(speed, 0.8, 3) + 0.03 * talk
+      body.position.y += drop * (1 - Math.max(over, lie, sit))
+      body.rotation.x = 0.1 * smoothstep(speed, 0.8, 3) + 0.03 * talk + nod * (0.1 + 0.018 * Math.sin(time * 1.5)) - 0.12 * sit * (1 - nod)
+      body.rotation.y += (s.toss == null ? 0 : 0.9 * Math.sin((s.toss - 0.35) * Math.PI)) - 0.1 * lie
+      body.rotation.z = -0.16 * nod * (s.side ?? 1)
     }
 
     // Look: towards the point if there is one, as far as her neck goes.
     const limit = animations.look
     let toYaw = 0, toPitch = 0
-    if (s.look && !over) {
+    if (s.turn) [toYaw, toPitch] = s.turn // where a scene has put her head
+    else if (s.look && !over && !lie) {
       const dx = s.look.x - s.x, dz = s.look.z - s.z
       toYaw = wrap(Math.atan2(dx, dz) - s.yaw)
       toYaw = Math.abs(toYaw) > 2.4 ? 0 : clamp(toYaw, -limit.turn, limit.turn)
@@ -312,7 +338,9 @@ export function createRig(character, settings = guide) {
     if (head) {
       const was = { x: head.rotation.x, y: head.rotation.y, z: head.rotation.z }
       const share = s.look ? 0.45 : 1 // how much of the mood's own turn to keep
-      head.rotation.set(was.x * share + headPitch - 0.07 * talk - 0.35 * over, was.y * share + headYaw, was.z, 'YXZ')
+      const loose = 1 - Math.max(nod, limp) // asleep or worse, her mood no longer moves it
+      head.rotation.set((was.x * share - 0.07 * talk) * loose + headPitch - 0.35 * over + 0.34 * nod + 0.05 * limp,
+        was.y * share * loose + headYaw, was.z * loose - 0.3 * nod * (s.side ?? 1) + 0.1 * limp, 'YXZ')
       // Hair hangs from her head and swings after her.
       const spin = wrap(s.yaw - swing.yaw) / (dt || 1)
       const pitching = (tilt.rotation.x - swing.tilt) / (dt || 1)
@@ -324,22 +352,35 @@ export function createRig(character, settings = guide) {
       swing.x = clamp(swing.x + swing.vx * dt, -0.7, 0.7)
       swing.z = clamp(swing.z + swing.vz * dt, -0.6, 0.6)
       tails?.forEach(tail => {
-        tail.rotation.x += (was.x - head.rotation.x) * 0.9 + swing.x - 0.3 * over
+        tail.rotation.x += (was.x - head.rotation.x) * 0.9 + swing.x - 0.3 * over + lie * lerp(0.12, 0.75, curl)
         tail.rotation.y += (was.y - head.rotation.y) * 0.48
-        tail.rotation.z += swing.z
+        tail.rotation.z += swing.z + (tail === tails[0] ? -1 : 1) * 0.5 * limp
       })
     }
 
-    wave = damp(wave, s.wave ?? 0, 9, dt)
-    present = damp(present, s.present ?? 0, 8, dt)
     if (arms && parts.shoulder) {
       const [right, left] = arms
       const flap = animations.wave.swing * Math.sin(time * animations.wave.speed)
       placeArm(right, [-0.8, 0.18, 0.62], [-0.32 + flap, 1, 0.12], wave)
       for (const arm of [right, left]) {
-        placeArm(arm, [arm.side * 0.95, -0.1, 0.42], [arm.side * 0.8, 0.72, 0.42], present)
-        placeArm(arm, [arm.side * 0.45, 0.8, 0.4], [arm.side * 0.12, 1, 0.2], smoothstep(over, 0.05, 0.6))
+        const { side } = arm
+        placeArm(arm, [side * 0.42, -0.55, 0.05], [side * 0.05, 0.12, 0.9], sit * (1 - present) * 0.9)
+        placeArm(arm, [side * 0.95, -0.1, 0.42], [side * 0.8, 0.72, 0.42], present)
+        placeArm(arm, [side * 0.42, 0.62, 0.62], [side * 0.05, 1, 0.42], reach)
+        placeArm(arm, [side * 0.52, -0.66, 0.56], [-side * 0.52, 0.34, 0.86], offer)
+        placeArm(arm, [side * 0.26, -0.1, 1], [side * 0.06, 0.16, 1], shove)
+        // Loose at her sides, or around his neck with the near one.
+        placeArm(arm, [side * 0.86, -0.5, -0.1], [side * (side < 0 ? 0.5 : 0.95), side < 0 ? -0.75 : 0.1, 0.12], limp)
+        placeArm(arm, side === (s.side ?? 1) ? [side * 0.5, 0.5, 0.7] : [side * 0.45, -0.55, 0.65], side === (s.side ?? 1) ? [side * 0.35, 0.75, 0.55] : [-side * 0.6, 0.1, 0.7], cling)
+        placeArm(arm, [side * 0.45, 0.8, 0.4], [side * 0.12, 1, 0.2], smoothstep(over, 0.05, 0.6))
       }
+      // A throw: the arm goes back low, then round to the front.
+      if (s.toss != null) {
+        const t = smootherstep(s.toss, 0.3, 0.75), weight = smoothstep(s.toss, 0, 0.16) * (1 - smoothstep(s.toss, 0.82, 1))
+        placeArm(right, [lerp(-0.95, 0.1, t), -0.34, lerp(-0.6, 0.95, t)], [lerp(-0.8, 0.4, t), lerp(-0.12, 0.1, t), lerp(-0.75, 0.9, t)], weight)
+      }
+      // What she holds sits between her hands.
+      palms.position.copy(handOf(right, elbow)).add(handOf(left, socket)).multiplyScalar(0.5)
     }
 
     if (mouth) {
@@ -350,5 +391,5 @@ export function createRig(character, settings = guide) {
     root.updateMatrixWorld(true)
   }
 
-  return { root, model, parts, missing, update, tripLength, eyes }
+  return { root, model, parts, palms, paints: [...paints.values()], missing, update, tripLength, eyes }
 }

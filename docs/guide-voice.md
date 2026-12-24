@@ -45,7 +45,7 @@ Sit close to the microphone, a little to one side so your breath doesn't thump. 
 | `wait-2.mp3` | It's okay… I'll wait for you. | Gentle and patient, in no hurry at all. |
 | `wait-3.mp3` | Mm… are you coming? | Sleepy after a long wait. Stretch the "mm". |
 | `found.mp3` | There you are! | Quick, relieved and happy. |
-| `later.mp3` | Okay… come find me at the big globe! | A small sigh on "okay", then cheerful again. |
+| `later.mp3` | I'll go on ahead… just follow my humming! | He's taking his time, and that's fine. Cheerful, already walking off. |
 
 ## The fall
 
@@ -66,6 +66,7 @@ Sit close to the microphone, a little to one side so your breath doesn't thump. 
 | `look-sea.mp3` | Mm… listen. The water's breathing. | Almost a whisper, and slow. Leave a gap after "listen". |
 | `look-sky.mp3` | The clouds make me sleepy… | Half a yawn. Let it fade away. |
 | `look-door.mp3` | Your door's still there. I checked. | Kind, and a bit proud of herself. |
+| `look-spot.mp3` | Ah— don't peek! That one's for last! | He has seen her favorite spot from far away. Flustered, laughing at herself. |
 
 ## At the globe
 
@@ -73,7 +74,53 @@ Sit close to the microphone, a little to one side so your breath doesn't thump. 
 | --- | --- | --- |
 | `tada.mp3` | Ta-da! This is the Orbit Garden! | Proud and bouncy, arms wide open. |
 | `quiet.mp3` | When it's quiet, you can almost hear it spin. | Soft and calm, with your eyes closed. |
-| `noise.mp3` | …Wait. Did you hear that? | The smile is gone. Small, breathy, a little shaky. |
+
+## Over the sea wall
+
+| File | She says | How to say it |
+| --- | --- | --- |
+| `last-1.mp3` | There's one more spot… but I'm saving it for last. | Bursting to tell him, and just managing not to. |
+| `shortcut.mp3` | The beach is this way. I know a shortcut! | Very sure of herself. |
+| `ledge-try.mp3` | Nn… was it always this tall? | Out of breath after jumping at it. Puzzled, as if the wall had grown. |
+| `ledge-ask.mp3` | Um… Cipe? Could you lift me over? | Small and embarrassed, quicker towards the end. |
+| `ledge-up.mp3` | Wah— hehe… you're strong! | A squeak as she leaves the ground, then a giggle. |
+| `ledge-way.mp3` | The beach is that way, you know… | He's carrying her around in circles. Teasing, not in a hurry to get down. |
+| `ledge-down.mp3` | Thank you… I'll stay close to you, okay? | Shy and warm. She means it. |
+
+## Skipping stones
+
+| File | She says | How to say it |
+| --- | --- | --- |
+| `stones.mp3` | This is Mirror Beach! Can you skip stones? | Proud of the beach, then eager. |
+| `stones-how.mp3` | Pick a flat one… and throw it nice and low. | Like a very small teacher. |
+| `skip-none.mp3` | Plop! …That was a really good plop! | His stone sank at once. She's delighted anyway, and not joking. |
+| `skip-none-2.mp3` | The water liked that one. I can tell. | Kind and quite serious. |
+| `skip-sand.mp3` | It stayed on the beach… so it's safe! | He never reached the water. A giggle, then good news. |
+| `skip-some.mp3` | It hopped! Did you see it hop? | As if nobody had ever done it before. |
+| `skip-many.mp3` | So many! Cipe, you're amazing! | Long, open "so". She's in awe. |
+| `my-turn.mp3` | My turn! Um… don't laugh, okay? | Brave, then suddenly not. |
+| `practice.mp3` | …I come here by myself a lot. | Quiet. The first thing she says that's a little lonely. Don't push it. |
+| `last-2.mp3` | Next one! Not my favorite, though. That's still last. | Bright again, wagging a finger. |
+| `nicer.mp3` | It's nicer with two, you know? | Looking at her feet. |
+| `hall.mp3` | That's the Tide Hall. It hums when the tide comes in. | Soft and calm, as they walk past. |
+
+## Her nap
+
+| File | She says | How to say it |
+| --- | --- | --- |
+| `bench.mp3` | And this is my nap bench! Sit… just for a minute. | Happy, and already getting comfortable. |
+| `doze.mp3` | The waves go in… and… out… and… | Slower with every word. She doesn't make it to the end. |
+| `wake.mp3` | Mm—! I wasn't sleeping! …Did I drool? | Wide awake in a second and far too loud, then a whisper. |
+| `last-3.mp3` | Come on! My favorite spot's not far now. | Pretending none of that happened. |
+
+## The flower
+
+| File | She says | How to say it |
+| --- | --- | --- |
+| `flower-wait.mp3` | Wait… um. Hold out your hand. | Nervous. She has been planning this. |
+| `flower.mp3` | For you. Don't forget me, okay? | The softest line of all. Light, not sad: she doesn't know. |
+| `flower-take.mp3` | It glows more when somebody holds it. | Relieved, watching it in his hand. |
+| `last-4.mp3` | Okay… now my favorite spot. I've never shown anyone. | A deep breath, then a secret. |
 
 ## Little sounds
 
@@ -94,6 +141,9 @@ She never makes the same one twice in a row, so make each a bit different.
 | `yawn-1.mp3` | (yawns) | A big one: a long breath in, a long sigh out, lips closing at the end. |
 | `yawn-2.mp3` | Fwaah… | She tries to hide it and can't. |
 | `yawn-3.mp3` | Aah… mm… | It sneaks up on her. |
+| `snooze-1.mp3` | Zzz… | Fast asleep, lips shut: a long breath in and out. |
+| `snooze-2.mp3` | Mm… zzz… | A mumble in the middle of a dream. |
+| `snooze-3.mp3` | (a tiny snore) | One small snore she would deny. |
 | `effort-1.mp3` | Hup! | A tiny jump. |
 | `effort-2.mp3` | Nn! | Pushing herself up off the ground, lips shut. |
 | `effort-3.mp3` | Eh… phew. | Getting up, then letting the breath go. |

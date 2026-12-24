@@ -126,7 +126,8 @@ export function createCipe(model) {
   // motion, beyond the door: air (jump height), fists (slot 1 is selected)
   // and punch (0-1 for the left and right fist).
   function update(eye, controls, dt, item, motion = {}) {
-    const { air = 0, fists = false, punch = [0, 0], gun = null } = motion
+    // facing is the way a seat faces, if not the desk chair's.
+    const { air = 0, fists = false, punch = [0, 0], gun = null, facing: seatFacing = furniture.chair.yaw } = motion
     time += dt
     const rest = controls.restWeight
     const bed = controls.bedPose ? rest : 0
@@ -134,7 +135,7 @@ export function createCipe(model) {
     const height = controls.standPose?.position.y ?? eye.position.y
     const low = clamp((player.eyeHeight - height) / (player.eyeHeight - player.crouchHeight), 0, 1) * (1 - rest)
     const turnWeight = bed ? smoothstep(bed, 0, 0.42) : rest
-    const { facing, swing, run } = gait.update(eye, dt, low, turnWeight, furniture.chair.yaw, air)
+    const { facing, swing, run } = gait.update(eye, dt, low, turnWeight, seatFacing, air)
     const recline = smoothstep(bed, 0.16, 1) * Math.PI / 2
     model.rotation.set(-recline, facing, 0, 'YXZ')
     model.position.copy(eye.position)

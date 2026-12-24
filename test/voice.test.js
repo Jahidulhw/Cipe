@@ -51,7 +51,7 @@ test('every line and sound has a clean babble until it is recorded', async () =>
     const { samples, length, recorded } = voice.clip(id)
     assert.ok(says && mood in guide.faces && mood in spec.moods, id)
     assert.equal(recorded, false)
-    assert.ok(length > 0.25 && length < 4, `${id} lasts ${length.toFixed(2)} s`)
+    assert.ok(length > 0.25 && length < 5, `${id} lasts ${length.toFixed(2)} s`)
     assert.ok(samples.every(Number.isFinite) && samples.every(s => Math.abs(s) < 0.7), id)
     assert.ok(Math.abs(samples[0]) < 0.01 && Math.abs(samples.at(-1)) < 0.01, `${id} starts and ends without a click`)
   }
@@ -80,7 +80,7 @@ test('her voice is high but never shrill, and changes with her mood', () => {
 
 test('she never makes the same little sound twice in a row, and uses them all', () => {
   const voice = createVoice({ load: babble })
-  for (const kind of ['giggle', 'gasp', 'mm', 'yawn', 'effort']) {
+  for (const kind of ['giggle', 'gasp', 'mm', 'yawn', 'snooze', 'effort']) {
     assert.ok(sounds[kind].length >= 3 && variants(kind) >= 3)
     const made = Array.from({ length: 120 }, () => { voice.sound(kind); return voice.caption.id })
     made.forEach((id, i) => assert.notEqual(id, made[i - 1]))

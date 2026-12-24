@@ -1,7 +1,7 @@
 import { MathUtils } from 'three'
 import { bay, world } from '../config.js'
 import { collide } from '../world/space.js'
-import { coast } from '../worlds/aero-bay/terrain.js'
+import { coast, wallLine } from '../worlds/aero-bay/terrain.js'
 
 const { asin, atan2, cos, hypot, sin } = Math
 const wrap = angle => atan2(sin(angle), cos(angle))
@@ -9,7 +9,7 @@ const wrap = angle => atan2(sin(angle), cos(angle))
 // What the guide knows about the map she shows him: where the door is, how
 // the ground runs, and the sights. Each sight is an upright cylinder.
 export function createPlace({ door, terrain, boxes, half }) {
-  const { plaza, garden, hall, turbines, skyline, sea } = bay
+  const { plaza, garden, hall, turbines, skyline, sea, cottage, bench } = bay
   const upright = (x, z, r, low, high, look = (low + high) / 2) => ({ x, z, r, low, high, y: look })
   const sights = {
     garden: [upright(garden.x, garden.z, garden.radius + 1, garden.y, garden.y + 22)],
@@ -19,6 +19,7 @@ export function createPlace({ door, terrain, boxes, half }) {
     tower: [upright(skyline.x, skyline.z, skyline.radius * 1.6, 0, skyline.height)],
     globe: [upright(plaza.x, plaza.z, 4.4, plaza.y + 1, plaza.y + 10.5, plaza.y + 6)],
     door: [upright(door.x, door.z, world.door.width / 2 + world.door.frame, 0, world.door.height)],
+    spot: [upright(cottage.x, cottage.z, cottage.radius + 0.6, terrain.elevation(cottage.x, cottage.z), terrain.elevation(cottage.x, cottage.z) + 4)],
   }
   let point = null
 
@@ -26,6 +27,19 @@ export function createPlace({ door, terrain, boxes, half }) {
     door, edge: world.door.width / 2 + world.door.frame, thick: 0.12,
     elevation: terrain.elevation,
     globe: { x: plaza.x, y: plaza.y + 6, z: plaza.z },
+    sea, coast,
+    pebbles: bay.pebbles,
+    // Places past the globe. A point on the sea wall, so far up the beach
+    // from its middle, and one by the bench, across it and out in front.
+    wall: (x, inland = 0) => ({ x, y: terrain.elevation(x, wallLine(x)) + 0.4, z: wallLine(x) + inland }),
+    bench: {
+      ...bench, y: terrain.elevation(bench.x, bench.z),
+      at: (across, ahead) => ({
+        x: bench.x + across * cos(bench.yaw) - ahead * sin(bench.yaw),
+        z: bench.z - across * sin(bench.yaw) - ahead * cos(bench.yaw),
+      }),
+    },
+    loss: bay.tour.loss, cottage,
     clear(p) {
       collide(p, 0.2, boxes, half)
       terrain.limit(p, 0.2)

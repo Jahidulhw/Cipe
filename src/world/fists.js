@@ -1,4 +1,4 @@
-import { Group, MathUtils } from 'three'
+import { Group, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import { batch, block, group, mat, oval, turned } from '../models/kit.js'
 import { fistView } from '../config.js'
 
@@ -38,6 +38,17 @@ export function createFists() {
   const left = hand.clone()
   left.scale.x *= -1
   return [left, hand]
+}
+
+// The right hand holding something upright, such as a stem, or a pebble
+// between its thumb and finger. offset is from the middle of the fist.
+const upright = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(
+  new Vector3(0.03, -0.96, -0.27), new Vector3(-0.42, 0.23, -0.88), new Vector3(0.905, 0.14, -0.4)))
+export function poseHold(hand, seconds, object, offset) {
+  hand.position.set(0.2, -0.205 + 0.004 * Math.sin(seconds * 1.7), -0.43)
+  hand.quaternion.copy(upright)
+  object.position.copy(hand.position).add(offset)
+  object.rotation.set(0.26, 0, 0.1)
 }
 
 export function poseFist(hand, extension, seconds) {

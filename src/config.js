@@ -307,6 +307,9 @@ export const world = {
   walk: 3.6, sprint: 6.4, crouch: 1.8,
   jump: { speed: 4.8, gravity: 17 }, // about 0.68 m high, 0.56 s in the air
   camera: { back: 3.4, lift: 0.55, shoulder: 0.55, ease: 14, margin: 0.25 },
+  // It drifts closer and further aside while someone small talks to him, so
+  // he doesn't hide her.
+  scene: { back: 2.5, lift: 0.4, shoulder: 1.05, ease: 1.5 },
 }
 
 export const bay = {
@@ -337,6 +340,28 @@ export const bay = {
   },
   sun: [0.54, 0.52, -0.84],
   skyline: { x: -8, z: -145, height: 82, radius: 10, towers: 52 },
+  // Along Pip's tour, past the globe. The low wall follows the shoreline,
+  // this far inland. Its top is above the ground in the middle, and feet
+  // climb it over a ramp on both sides.
+  seawall: { from: -35.4, to: -4.8, inland: 10.2, width: 0.56, top: 0.78, ramp: 0.62, step: 1.7 },
+  // yaw is the way it faces, like the camera's: 0 looks down -Z.
+  bench: { x: 36, z: -26.4, yaw: 0.88, width: 1.9, depth: 0.5, seat: 0.42 },
+  // Flat stones for skipping, by the water.
+  pebbles: { x: -21.6, z: -25.1 },
+  // Jets from a ring in the plaza floor up onto the globe's stand.
+  fountain: { jets: 14, from: 4.55, to: 3.05, height: 1.75, thick: 0.045 },
+  // A curved wall on the plaza's far rim, facing the path home. Its middle is
+  // at this angle from +X towards +Z.
+  mural: { angle: 2.62, radius: 12.5, arc: 1.04, height: 2.8, thick: 0.34 },
+  // Pip's favorite spot, where she lives.
+  cottage: { x: 57, z: -35.4, radius: 2.3, lamps: 5, flowers: 74, spread: 5.4 },
+  // Where Pip and Cipe stop on the way there.
+  tour: { loss: { x: 48.6, z: -18.6 } },
+  // No trees within r of these lines: [x, z, x, z, r].
+  clearings: [
+    [-12, 0, -21, -29, 5], [-21, -26, 24, -20, 3], [24, -20, 36, -27, 4], [36, -26.4, 6, -27, 2.6],
+    [36, -26, 37, -9, 3.4], [37, -9, 50, -20, 4], [46, -14, 57, -36, 5.5], [57, -35.4, 57, -42, 6], [27, 12, 30, 15, 3],
+  ],
 }
 
 // The street gate opens onto the courts. The running lanes and infield

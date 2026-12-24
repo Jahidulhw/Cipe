@@ -53,7 +53,7 @@ export function createHud(root = document.body) {
     wave: $('.run-wave'), title: $('.wave-heading strong'), progress: $('.wave-heading span'), boss: $('.run-boss i'),
     bars: $('.run-bars'), health: $('.run-health'), stamina: $('.run-stamina'),
     hp: $('.health b'), energy: $('.stamina b'),
-    prompt: $('.run-prompt'), promptText: $('.run-prompt span'), hold: $('.run-hold i'),
+    prompt: $('.run-prompt'), key: $('.run-prompt kbd'), promptText: $('.run-prompt span'), hold: $('.run-hold i'),
     message: $('.run-message'), hurt: $('.run-hurt'), fade: $('.run-fade'),
     bank: $('.run-bank'), purse: $('.run-purse'), weapons: $('.run-weapons'),
     ammo: $('.run-ammo'), ammoCount: $('.run-ammo b'), ammoName: $('.run-ammo span'), ammoReload: $('.run-ammo i'),
@@ -120,8 +120,14 @@ export function createHud(root = document.body) {
         parts.stamina.style.setProperty('--fill', `${stamina*100}%`)
       })
     },
-    // text with E shown before it, and hold progress from 0 to 1 or null.
-    prompt(text, hold = null) {
+    // text with its key shown before it, if there is one, and hold progress
+    // from 0 to 1 or null. low keeps it clear of a face in the middle.
+    prompt(text, hold = null, key = 'E', low = false) {
+      set('low', low, v => parts.prompt.classList.toggle('low', v))
+      set('key', key, v => {
+        parts.key.textContent = v
+        parts.key.style.display = v ? '' : 'none'
+      })
       set('prompt', text, v => {
         parts.promptText.textContent = v
         parts.prompt.classList.toggle('shown', Boolean(v))

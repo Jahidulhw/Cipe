@@ -6,6 +6,7 @@ import { foliage } from './foliage.js'
 import { architecture } from './city.js'
 import { atmosphere } from './air.js'
 import { createInterference } from './corruption.js'
+import { landmarks } from './props.js'
 
 export async function buildLook(scene, layout, renderer, pause, lowGraphics) {
   const env = await environment(scene, lowGraphics)
@@ -29,6 +30,7 @@ export async function buildLook(scene, layout, renderer, pause, lowGraphics) {
   await pause()
   trees.flowers()
   trees.flush()
+  landmarks(scene,uniforms,paint,lowGraphics)
   water(scene,uniforms)
   grass(scene,uniforms,lowGraphics)
   const float = atmosphere(scene,uniforms,paint,lowGraphics)

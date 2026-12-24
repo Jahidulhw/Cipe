@@ -30,26 +30,23 @@ export function createGuide({ sounds, storage = null, search = '', settings = gu
     })
     return loading
   }
-  // Not her voice: her landing on the path, and something far away.
+  // Not her voice: her landing on the path.
   const effects = {
     thump() {
       sounds.tone({ from: 150, to: 58, length: 0.16, peak: 0.24 })
       sounds.hiss({ from: 900, to: 260, length: 0.13, peak: 0.12, q: 0.7 })
-    },
-    rumble() {
-      sounds.tone({ from: 58, to: 36, length: 2.4, peak: 0.26 })
-      sounds.hiss({ from: 130, to: 60, length: 2.2, peak: 0.34, q: 0.8 })
     },
   }
 
   return {
     // Is the tour still to be seen on this map?
     waiting: id => id === spec.map && (again || !seen),
-    // Put her in a world, hiding. Returns what the game needs of her there.
-    async join({ scene, layout, sounds: soundtrack }) {
+    // Put her in a world, hiding, or at the start of a later part. body is
+    // what Cipe does and holds in her scenes. Returns what the game needs.
+    async join({ scene, layout, sounds: soundtrack, place = createPlace(layout), body, chapters, from = null, at = null }) {
       const { rig, voice, hud } = await load()
-      const place = Object.assign(createPlace(layout), effects)
-      const tour = createTour({ place, voice, settings, eyes: rig.eyes })
+      const tour = createTour({ place: Object.assign(place, effects), voice, settings, eyes: rig.eyes, body, chapters, from })
+      if (at) tour.stage.put(...at)
       const lens = new Vector3(), toward = new Vector3()
       const sight = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: -1 }
       let started = false, ended = false, held = 0, frames = 0
@@ -68,12 +65,12 @@ export function createGuide({ sounds, storage = null, search = '', settings = gu
           hud.show(true)
         },
         // cipe is his head, view the active camera, and skip whether the key
-        // is down. Returns true in the frame the tour ends.
+        // is down. Returns 'end' in the frame the tour ends, and 'skip' once
+        // he has held the key: then the game fades out and calls skip().
         update(dt, { cipe, yaw, view, skip }) {
-          if (dt <= 0 || !started) return false
+          if (dt <= 0 || !started || ended) return null
           if (++frames === 4) culled(true)
           held = skip && !tour.done ? held + dt : 0
-          if (held >= spec.skip.hold) tour.skip()
           view.getWorldPosition(lens)
           view.getWorldDirection(toward)
           Object.assign(sight, { x: lens.x, y: lens.y, z: lens.z, dx: toward.x, dy: toward.y, dz: toward.z })
@@ -82,18 +79,28 @@ export function createGuide({ sounds, storage = null, search = '', settings = gu
           voice.update(dt, head, cipe, yaw)
           rig.update(dt, tour.her, place.elevation)
           // Never fill the screen with the back of her head.
-          rig.root.visible = lens.distanceTo(head) > 0.42
+          rig.root.visible = tour.scene === 'carried' || lens.distanceTo(head) > 0.42
 
           hud.say(tour.name, voice.caption)
           hud.skipping(tour.done ? null : held / spec.skip.hold)
-          hud.point(tour.name, tour.done || (tour.scene === 'peek' && !voice.caption) ? null : arrowTo(view, head, innerWidth, innerHeight))
-          if (!tour.done || ended) return false
+          hud.point(tour.name, tour.done || tour.scene === 'carried' || (tour.scene === 'peek' && !voice.caption) ? null : arrowTo(view, head, innerWidth, innerHeight))
+          if (tour.done) {
+            ended = true
+            hud.point('', null)
+            finished()
+            return 'end'
+          }
+          return held >= spec.skip.hold ? 'skip' : null
+        },
+        skip() {
+          tour.skip()
           ended = true
+          rig.root.visible = false
+          hud.say('', null)
+          hud.skipping(null)
           hud.point('', null)
           finished()
-          return true
         },
-        scare: () => tour.scare(),
         pause: on => voice.pause(on),
         leave() {
           voice.stop(0.05)
@@ -104,7 +111,7 @@ export function createGuide({ sounds, storage = null, search = '', settings = gu
         },
         get state() {
           const { x, z, mood, trip } = tour.her
-          return { scene: tour.scene, done: tour.done, progress: tour.progress, name: tour.name, x, z, mood, trip,
+          return { scene: tour.scene, part: tour.part, done: tour.done, progress: tour.progress, name: tour.name, x, z, mood, trip,
             caption: voice.caption?.says ?? null, humming: voice.humming, mouth: tour.her.open }
         },
         tour, voice, rig,

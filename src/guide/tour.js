@@ -5,10 +5,26 @@ const { clamp, damp, lerp, smoothstep } = MathUtils
 const { atan2, cos, exp, hypot, max, min, sin, PI } = Math
 const wrap = angle => atan2(sin(angle), cos(angle))
 
+// What Cipe can do in her scenes, and what they ask of his body. The game
+// fills in the first half every frame and follows the second.
+export const createBody = () => ({
+  pressed: false, down: false, clicked: false, moving: false, // E, a click and the walking keys
+  first: false, // he sees through his own eyes
+  arms: { x: 0, y: 1, z: 0, yaw: 0 }, // between his forearms when they're held out
+  ask: '', key: 'E', share: null, // what a key would do now, and how far a hold has got
+  hands: null, // 'her', 'stone' or 'flower'
+  armed: true, // fists or a gun, if there is nothing else in his hands
+  seat: null, low: 0, still: false, pace: 1, // how he sits, kneels and moves
+  look: null, shove: null, dark: 0, // a point his view turns to, a push, and black
+  aside: 0, // how far the shoulder view moves over to show who he is with
+})
+
 // What she does, scene by scene. Each scene is a generator that runs a step
 // per frame, so it reads from top to bottom like a script. Nothing here draws
-// or makes a sound: her pose is in `her`, and lines go to the voice.
-export function createTour({ place, voice, settings = guide, eyes = settings.size * 0.75, random = Math.random }) {
+// or makes a sound: her pose is in `her`, and lines go to the voice. This
+// file has the ways she moves and her first scenes. The rest are chapters,
+// which get the same tools as `stage`.
+export function createTour({ place, voice, settings = guide, eyes = settings.size * 0.75, random = Math.random, body = createBody(), chapters = {}, from = null }) {
   const { tour, animations, tune } = settings
   const { door, elevation } = place
 
@@ -29,15 +45,19 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
   const her = {
     ...spot, yaw: atan2(front.x, front.z), speed: 0, mood: 'shy', look: null,
     wave: 0, present: 0, lean: 0, trip: null, hop: 0, open: 0, wide: 0.5, talking: false,
+    base: 0, sit: 0, lie: 0, recline: 0.14, turn: null, side: 1, toss: null, light: 1,
+    reach: 0, offer: 0, shove: 0, limp: 0, cling: 0, nod: 0, curl: 0,
   }
   let dt = 0, view = null
   const him = { x: 0, y: 0, z: 0 }, stroll = { x: 0, z: 0 } // where Cipe is, and how he's moving
-  let scene = 'peek', done = false, known = false, afraid = false
+  let scene = 'peek', done = false, known = false
   let mood = 'shy' // when neither a line nor a sight decides her face
   let focus = null // what a scene has her look at
   let facing = null // who she turns to, or null to face the way she walks
   let heading = her.yaw, pace = 0, walked = false
-  let out = 0, hopping = null, time = 0
+  let out = 0, hopping = null, height = 1, time = 0
+  let pin = null // holds her somewhere: a function that returns where, each frame
+  let close = false // she stays by his side from the sea wall on
 
   const to = p => atan2(p.x - her.x, p.z - her.z)
   const apart = () => hypot(him.x - her.x, him.z - her.z)
@@ -53,7 +73,36 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     voice.say(id)
     while (voice.speaking) yield
   }
-  const hop = () => { hopping = 0 }
+  const hop = (high = 1) => {
+    hopping = 0
+    height = high
+  }
+  // Something he can do with E, or by holding it, once he is close enough.
+  // Ends true when he has done it, or false when meanwhile() says so. She
+  // reminds him now and then.
+  function* ask(text, { near = () => apart() < 2, hold = 0, remind = [], every = 11, meanwhile } = {}) {
+    let held = 0, idle = 0, n = 0, did = false
+    while (!did) {
+      const can = near()
+      held = can && body.down ? held + dt : max(0, held - 2 * dt)
+      did = can && (hold ? held >= hold : body.pressed)
+      if (did) break
+      body.ask = can ? text : ''
+      body.share = can && hold ? held / hold : null
+      idle += dt
+      if (remind.length && idle > every && !voice.speaking) {
+        const next = remind[n++ % remind.length]
+        if (next in settings.lines) voice.say(next)
+        else voice.sound(next)
+        idle = 0
+      }
+      if (meanwhile?.() === false) break
+      yield
+    }
+    body.ask = ''
+    body.share = null
+    return did
+  }
 
   // The whole way from here to the landmark, and how far along she is.
   let way = null, s = 0
@@ -97,10 +146,10 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     return best
   }
   // He has gone on ahead: after him, down the path and then straight to him,
-  // and a new way from there. False if he can't be caught.
+  // and a new way from there.
   function* catchUp() {
     while (apart() > 2.2) {
-      if ((waited += dt) > tour.patience) return false
+      if ((waited += dt) > tour.patience) break
       if (along(him) > s + 2) stride(tour.hurry)
       else {
         heading = to(him)
@@ -112,7 +161,6 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     }
     const here = along(spot), left = tour.route.filter(([x, z]) => along({ x, z }) > here + 1)
     setOut(left.length ? left : tour.route.slice(-1))
-    return true
   }
 
   // Behind the door: how far across he can see from where he stands. His
@@ -183,8 +231,8 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     mood = 'shy'
   }
 
-  // Waiting for him: she turns to him and calls now and then. Ends true when
-  // he's near enough, or false once she has waited long enough.
+  // Waiting for him: she turns to him and calls now and then, for as long
+  // as it takes.
   const calls = ['wait-1', 'wait-2', 'yawn', 'wait-3', 'mm']
   let called = 0, waited = 0, since = 0, reply = 0
   function call() {
@@ -199,17 +247,15 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
       const next = calls[called++ % calls.length]
       if (next in settings.lines) voice.say(next)
       else voice.sound(next)
-      reply = since + tour.call
+      reply = since + tour.call * (1 + min(3, since / 40)) // less often as time goes by
     }
-    return waited < tour.patience
   }
   function* gather(near) {
     since = 0
     while (apart() > near) {
-      if (!call()) return false
+      call()
       yield
     }
-    return true
   }
 
   // Out from behind the door, a wave, and her name.
@@ -226,8 +272,8 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
       stride(1.3)
       yield
     }
-    if (apart() > 4.5 && along(him) > s + 3 && !(yield* catchUp())) return false
-    if (!(yield* gather(4.5))) return false
+    if (apart() > 4.5 && along(him) > s + 3) yield* catchUp()
+    yield* gather(4.5)
     mood = 'shy'
     facing = focus = him
     yield* wait(0.45)
@@ -242,40 +288,57 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     yield* wait(0.35)
     voice.say('follow')
     yield* wait(0.9)
-    return true
   }
 
-  // Down the path to the landmark, never too far ahead of him.
+  // Down a path to the next stop, never too far ahead of him. Once she has
+  // waited long enough she goes on alone, humming, and waits for him there.
+  // said is what she says on the way: how far along, from 0 to 1, and a line.
   let tripped = false
-  function* lead() {
+  function* lead(points = null, { said = [], stumble = false, talk = true, song = true } = {}) {
+    if (points) setOut(points)
+    const lines = [...said]
     scene = 'walk'
     focus = facing = null
     mood = 'happy'
-    voice.hum(true)
-    let waiting = false
+    chatty = talk
+    voice.hum(song)
+    waited = 0
+    let waiting = false, alone = false
     while (s < way.length - 0.05) {
+      const { far, near } = close ? tour.close : tour
       const gap = apart(), first = along(him) > s + 1.5
-      if (!waiting && gap > tour.far && !first) {
+      if (!waiting && !alone && gap > far && !first) {
         waiting = true
         since = 0
         voice.hum(false)
-      } else if (waiting && (gap < tour.near || first)) {
-        waiting = false
+      } else if ((waiting || alone) && (gap < near || first)) {
+        waiting = alone = false
         focus = facing = null
         mood = 'happy'
-        voice.hum(true)
+        voice.hum(song)
         if (since > 2.5) found()
+        since = 0
       }
-      if (waiting && !call()) return false
+      if (waiting) call()
+      if (waiting && waited > tour.patience) {
+        waiting = false
+        alone = true
+        waited = 0
+        focus = facing = null
+        mood = 'happy'
+        voice.say('later')
+        voice.hum(song)
+      }
       // Quick if he is on her heels or in front, slow if he drops behind.
       const speed = waiting ? 0 : first ? tour.hurry
-        : gap < 4 ? lerp(tour.hurry, tour.walk, smoothstep(gap, 1.2, 2.6)) : lerp(tour.walk, tour.walk * 0.7, smoothstep(gap, 4, tour.far))
+        : gap < near + 0.4 ? lerp(tour.hurry, tour.walk, smoothstep(gap, near * 0.33, near * 0.72)) : lerp(tour.walk, tour.walk * 0.7, smoothstep(gap, near + 0.4, far))
       stride(speed)
-      if (!tripped && !waiting && s > tour.trip.from && s < way.length - 5 && voice.quiet > 0.7
+      if (stumble && !tripped && !waiting && !alone && s > tour.trip.from && s < way.length - 5 && voice.quiet > 0.7
         && (s > tour.trip.to || gap < 8 && sees(head(), tour.trip.watching))) yield* trip()
+      if (lines.length && !waiting && !alone && s >= lines[0][0] * way.length && voice.quiet > 0.8) voice.say(lines.shift()[1])
       yield
     }
-    return true
+    chatty = false
   }
   let greeted = 0
   function found() {
@@ -331,12 +394,12 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     mood = 'happy'
   }
 
-  // The first landmark, and a sound that doesn't belong here.
+  // The first landmark.
   function* arrive() {
     scene = 'arrive'
     voice.hum(false)
     facing = focus = him
-    if (!(yield* gather(tour.arrive))) return false
+    yield* gather(tour.arrive)
     mood = 'happy'
     facing = focus = him
     yield* wait(0.45)
@@ -350,71 +413,64 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     yield* say('quiet')
     mood = 'calm'
     yield* wait(1.3)
-    place.rumble?.()
-    mood = 'scared'
-    voice.sound('gasp')
-    facing = null
-    focus = { x: her.x + front.x * 60, y: 4, z: her.z + front.z * 60 } // out over the water
-    yield* wait(1)
-    facing = focus = him
-    yield* say('noise')
-    yield* wait(0.3)
-    return true
   }
 
-  // By the globe. The next part of her story starts from here.
-  function* rest() {
-    scene = 'rest'
+  // The scenes in order. Her story can start from any of them.
+  const stage = {
+    her, him, body, place, voice, settings, tour,
+    get dt() { return dt }, get time() { return time }, get view() { return view },
+    get scene() { return scene }, set scene(name) { scene = name },
+    set close(on) { close = on }, set pin(where) { pin = where }, get pin() { return pin },
+    // Her face when nothing else decides it, what she looks at and who she turns to.
+    be(manner) {
+      if ('mood' in manner) mood = manner.mood
+      if ('focus' in manner) focus = manner.focus
+      if ('facing' in manner) facing = manner.facing
+    },
+    // Put her down somewhere else at once.
+    put(x, z, yaw = her.yaw) {
+      Object.assign(spot, { x, z })
+      nudge.x = nudge.z = pace = 0
+      Object.assign(her, { x, z, yaw })
+      heading = yaw
+      facing = null
+    },
+    wait, say, ask, hop, lead, gather, setOut, toEnd, stride, apart, to, sees, head, random,
+  }
+  const scenes = {
+    *meet() {
+      yield* peek()
+      yield* meet()
+      yield* lead(null, { stumble: true })
+    },
+    globe: arrive,
+    ...Object.fromEntries(Object.entries(chapters).map(([name, chapter]) => [name, () => chapter(stage)])),
+  }
+  function* story(first) {
+    const names = Object.keys(scenes)
+    for (const name of names.slice(names.indexOf(first))) {
+      part = name
+      yield* scenes[name]()
+    }
+    done = body.armed = true
     voice.hum(false)
-    facing = focus = null
-    setOut([tour.rest])
-    yield* toEnd(afraid ? tour.hurry : tour.walk)
-    while (true) {
-      const near = apart() < 9
-      facing = focus = near ? him : null
-      mood = afraid ? 'scared' : 'happy'
-      yield
-    }
   }
-
-  function* story() {
-    yield* peek()
-    const stayed = (yield* meet()) && (yield* lead()) && (yield* arrive())
-    if (!stayed) voice.say('later')
-    done = true
-    if (!stayed) yield* alone(tour.walk)
-    yield* rest()
+  let part = from ?? 'meet', chatty = true
+  let act = story(part)
+  body.armed = false // nothing to fight here
+  // Starting later, she already knows him and has had her fall.
+  if (part !== 'meet') {
+    known = tripped = true
+    scene = 'walk'
   }
-  // The rest of the way without him.
-  function* alone(speed) {
-    scene = 'rest'
-    focus = facing = null
-    mood = 'happy'
-    her.wave = her.present = 0
-    // Get up first, if she was lying down.
-    for (; her.trip !== null; her.trip += dt) {
-      if (her.trip > animations.trip.fall + animations.trip.lie + animations.trip.rise) {
-        her.trip = null
-        break
-      }
-      yield
-    }
-    if (!way) {
-      const corner = spotAt((place.edge + 0.42) * side, -tour.peek.back - 0.05)
-      const beside = spotAt(tour.greet.across * side, tour.greet.ahead)
-      setOut([[corner.x, corner.z], [beside.x, beside.z], ...tour.route])
-    }
-    yield* toEnd(speed)
-  }
-  let act = story()
 
   // He walks into her: she steps aside to let him by, but stays near her
   // place, and goes back to it when there is room.
   const reach = 1.6
   function makeRoom() {
     const x = spot.x + nudge.x - him.x, z = spot.z + nudge.z - him.z
-    const d = hypot(x, z) || 1e-3, over = tour.close - d
-    if (over > 0 && her.trip === null && scene !== 'peek') {
+    const d = hypot(x, z) || 1e-3, over = tour.room - d
+    if (over > 0 && her.trip === null && scene !== 'peek' && !rooted()) {
       let dx = x / d, dz = z / d
       const speed = hypot(stroll.x, stroll.z)
       if (speed > 0.6) {
@@ -430,16 +486,17 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
         nudge.x *= reach / far
         nudge.z *= reach / far
       }
-    } else if (pace > 0.3 || d > tour.close + 1) {
+    } else if (pace > 0.3 || d > tour.room + 1) {
       nudge.x = damp(nudge.x, 0, 1.4, dt)
       nudge.z = damp(nudge.z, 0, 1.4, dt)
     }
     const was = { x: her.x, z: her.z }
     her.x = spot.x + nudge.x
     her.z = spot.z + nudge.z
-    if (scene !== 'peek') place.clear(her)
-    return hypot(her.x - was.x, her.z - was.z) / dt
+    if (scene !== 'peek' && !rooted()) place.clear(her)
+    return rooted() ? 0 : hypot(her.x - was.x, her.z - was.z) / dt
   }
+  const rooted = () => Boolean(pin) || her.sit > 0 || her.lie > 0
 
   // She looks where he looks, and has something to say about most of it.
   const { looks, sights } = tour
@@ -467,7 +524,7 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     if (seen && dwell > start && dwell < start + looks.keep) {
       const id = `look-${seen}`
       // Not while she's about to fall over, or before they've set off.
-      const free = s > 6 && (tripped || s < tour.trip.to - 3)
+      const free = chatty && s > (tripped ? 3 : 6) && (tripped || s < tour.trip.to - 3)
       if (free && voice.quiet > looks.pause) {
         if (settings.lines[id] && !said.has(id)) {
           said.add(id)
@@ -492,7 +549,9 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     Object.assign(him, { x: cipe.x, y: cipe.y, z: cipe.z })
     view = lens
     walked = false
-    act.next()
+    if (!done) act.next()
+    body.pressed = body.clicked = false
+    body.aside = !done && !['walk', 'peek', 'carried'].includes(scene) && apart() < 3.2 ? 1 : 0
     if (!walked) pace = damp(pace, 0, 10, dt)
     if (scene === 'peek') hide()
     else out = 0
@@ -500,12 +559,18 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     if (facing) heading = to(facing)
     her.yaw += wrap(heading - her.yaw) * (1 - exp(-animations.turn * dt))
     her.speed = scene === 'peek' ? 0 : min(3.4, max(pace, moved * 0.8))
+    if (pin) {
+      Object.assign(her, pin())
+      Object.assign(spot, { x: her.x, z: her.z })
+      heading = her.yaw
+      her.speed = nudge.x = nudge.z = 0
+    }
 
     if (hopping !== null) {
       hopping += dt / animations.hop.time
       if (hopping >= 1) hopping = null
     }
-    her.hop = hopping === null ? 0 : 4 * animations.hop.height * hopping * (1 - hopping)
+    her.hop = hopping === null ? 0 : 4 * animations.hop.height * height * hopping * (1 - hopping)
     if (scene !== 'peek') {
       const sway = voice.humming ? animations.sway * sin(PI * time / (2 * tune.beat)) : 0
       her.lean = damp(her.lean, sway, 7, dt)
@@ -520,23 +585,19 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
   }
 
   return {
-    her, update, head,
+    her, update, head, body, stage,
     get scene() { return scene },
+    get part() { return part },
     get done() { return done },
     get progress() { return way ? s / way.length : 0 },
     get waiting() { return !done && facing === him && since > 0 && apart() > tour.near },
     get name() { return known ? settings.name : '???' },
-    // Straight to the end: the game starts, and she goes on to the globe.
+    // The end of it, wherever she is.
     skip() {
       if (done) return
       done = true
       voice.stop()
-      act = (function* () {
-        yield* alone(tour.hurry)
-        yield* rest()
-      })()
+      Object.assign(body, createBody(), { arms: body.arms })
     },
-    // The monsters are here.
-    scare() { afraid = true },
   }
 }
