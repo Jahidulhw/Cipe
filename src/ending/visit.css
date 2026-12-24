@@ -6,3 +6,7 @@ body[data-ending]:not([data-ending="fight"]) #reticle,
 body[data-ending]:not([data-ending="fight"]) #run .run-bars {
   display: none;
 }
+.final-visit { position: fixed; inset: 0; pointer-events: none; filter: grayscale(1); }
+body:not(.playing) .final-visit { display: none; }
+.final-visit .guide-arrow { background: #10101188; border: none; font-weight: 500; }
+.final-visit .guide-line { bottom: 12vh; background: #101010b0; border: none; }
