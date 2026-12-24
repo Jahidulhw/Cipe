@@ -26,6 +26,7 @@ Sit close to the microphone, a little to one side so your breath doesn't thump. 
 | Calm | Slow and even |
 | Sleepy | Lower, slower, almost a sigh |
 | Scared | Thin and a little shaky |
+| Hurt | Weak and slow, more air than voice, a breath between the words |
 
 ## At the door
 
@@ -132,9 +133,9 @@ Sit close to the microphone, a little to one side so your breath doesn't thump. 
 
 | File | She says | How to say it |
 | --- | --- | --- |
-| `scream.mp3` | CIPE! | As loud as you can, once. Terrified for him, not for herself. |
+| `scream.mp3` | CIPE! | As loud as you can, once. Terrified for him, not for herself. Step back from the microphone for this one. |
 | `home.mp3` | Did you… like my home? | Almost no voice left. She really wants to know. |
-| `last-hum.mp3` | (hums) | The start of her tune, very slowly, weaker with every note. Stop in the middle of it. |
+| `last-hum.mp3` | (hums) | The start of her tune, very slowly, weaker with every note. Stop in the middle of it. The notes are at the bottom of this page. |
 
 ## Little sounds
 
@@ -176,3 +177,15 @@ Hum it once, lips shut, soft and relaxed. It's 16 seconds long at 120 beats a mi
 | 4 | D ½, E ½, G 1, A ½, F♯ 1, E ½, G 3, rest 1 | so ½, la ½, do 1, re ½, ti 1, la ½, do 3, rest 1 |
 
 D, E and F♯ (so, la and ti) are the ones just below G. High D is the one above it.
+
+On every later trip, the flower that grows where she died hums it too, from the same file.
+
+### Her last hum
+
+`last-hum.mp3` is the start of the same tune, at 70 beats a minute. That makes it about 6 seconds long.
+
+| Notes | The same in do-re-mi |
+| --- | --- |
+| D ½, G 1, A ½, B 1½, G ½, E 1, a breath, D ½, G ½ | so ½, do 1, re ½, mi 1½, do ½, la 1, a breath, so ½, do ½ |
+
+Leave it hanging on that last G, as if she meant to go on.
