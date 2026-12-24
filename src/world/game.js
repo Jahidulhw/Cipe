@@ -941,6 +941,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   }
 
   function reward(amount, source) {
+    if (w.story?.rewards === false) return
     purse.add(amount)
     hud.coins(save.coins, purse.carried)
     hud.reward(amount, source)
@@ -1362,7 +1363,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     })
 
     // While sealed the objective is the current wave. Afterward point home.
-    hud.encounter(w.story?.touring ? { locked: false } : run, horde.list, horde.types)
+    hud.encounter(w.story?.encounter ?? (w.story?.touring ? { locked: false } : run), horde.list, horde.types)
     hud.homeward(run.locked ? null : homeMarker(view, camera.position, layout.door, innerWidth, innerHeight))
     hud.bars(w.health / combat.health, stamina.value / staminaSpec.max)
     hud.weapons(armed() ? slots() : [], w.slot)

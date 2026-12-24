@@ -1,17 +1,21 @@
 import { Group } from 'three'
+import { createActor } from '../clown/actor.js'
+import { createBoss } from '../clown/boss.js'
+import { createEyes } from '../clown/eyes.js'
+import { siteOf } from '../story/ending.js'
 import { createPlace } from '../guide/place.js'
 import { createVoice } from '../guide/voice.js'
 import { createBody } from '../guide/tour.js'
 import { createBloom } from '../story/bloom.js'
 import { breakBay } from './bay.js'
-import { createMemories, tracePath } from './memories.js'
+import { createMemories, distance, tracePath } from './memories.js'
 import { createVisitHud } from './hud.js'
 import './visit.css'
 
 // A separate visit to the same Eco. It owns the encounter clock from the
 // threshold onwards, even if the original tour hasn't been played yet.
 export async function createFinalVisit(world, { sounds, speaker, entered }) {
-  const { built, layout, renderer, sounds: music } = world
+  const { built, layout, renderer, sounds: music, blood, trip, bodies, stain } = world
   const place = createPlace(layout)
   const body = createBody()
   body.armed = false
@@ -30,20 +34,56 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
   const trace = tracePath(built.scene, place)
   await memories.prepare(world.pause)
 
+  // He's in the grass before Cipe gets there. The horde takes charge of
+  // this same actor only when the walk ends, so he can't stalk the tour.
+  const site = siteOf(place), waiting = site.at(0.4)
+  const actor = createActor({ scene: built.scene, ground: place.elevation, speaker, seed: layout.seed })
+  actor.appear(waiting.x, waiting.z, site.yaw, { hunch: 0.3 })
+  actor.watch(() => bloom.at)
+  const boss = createBoss({
+    scene: built.scene, actor, eyes: createEyes(layout), layout, blood,
+    speaker, sounds, music, trip, body, stain,
+  })
+  bodies.boss = boss.arrive
+
   let phase = 'walk', hud
+  function change(to) {
+    phase = to
+    document.body.dataset.ending = to
+  }
+  function walk(dt, cipe, yaw, view) {
+    trace.update(dt)
+    memories.update(dt, cipe, yaw)
+    hud.update(view, memories.next, voice.caption)
+    if (!memories.ready || distance(cipe, bloom.at) > 8) return
+    trace.hide()
+    voice.stop()
+    hud.update(view)
+    body.armed = true
+    trip.place('boss', waiting)
+    change('fight')
+  }
+
   return {
-    body, bloom, touring: true,
+    body, bloom, actor, boss, speaker, touring: true, rewards: false,
+    get encounter() { return { phase: 'boss', final: true, locked: phase === 'fight' } },
     start() {
       entered()
       hud = createVisitHud()
-      document.body.dataset.ending = phase
+      change('walk')
       return true
     },
     update(dt, { cipe, yaw, view }) {
       if (dt <= 0) return
-      trace.update(dt)
-      memories.update(dt, cipe, yaw)
-      hud.update(view, memories.next, voice.caption)
+      if (phase === 'walk') walk(dt, cipe, yaw, view)
+      else {
+        boss.update(dt, cipe, view)
+        if (phase === 'fight' && boss.phase === 'over') {
+          body.armed = false
+          change('won')
+        }
+      }
+      actor.update(dt, cipe)
       bloom.update(dt, cipe, yaw)
       speaker.update(cipe, yaw)
     },
@@ -57,10 +97,12 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
       hud?.dispose()
       trace.dispose()
       voice.stop()
+      boss.leave()
+      actor.dispose()
       speaker.silence()
       bloom.leave()
       bay.dispose()
     },
-    get state() { return { phase, next: memories.next.name, line: voice.caption?.id } },
+    get state() { return { phase, boss: boss.phase, next: memories.next.name, line: voice.caption?.id } },
   }
 }
