@@ -6,7 +6,7 @@ Pip already talks in soft made-up babble. Record a line, save it under its file 
 
 1. Record one line per file, as an MP3. In Windows Sound Recorder, choose MP3 as the recording format in its settings.
 2. Save it in `public/voice/guide/` under the exact name in the tables below, all lowercase.
-3. Reload the game. Add `?tour` to the address to see the tour again.
+3. Reload the game. Add `?tour` to the address to see the tour again. This only works in the game on your own PC, not on the public site.
 
 The game cuts the silence at both ends and evens out the volume, so don't worry about either. If you change the words, change them in `src/guide/settings.js` too, because the subtitles come from there.
 

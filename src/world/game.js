@@ -61,7 +61,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   const hud = createHud()
   const sounds = createSounds()
   const rotation = createRotation(worlds)
-  const story = createStory({ sounds, save, search: location.search })
+  // Only while developing, the address can ask for her story again: ?tour,
+  // or ?tour&part=bench. Players get it once.
+  const story = createStory({ sounds, save, search: import.meta.env.DEV ? location.search : '' })
   // The first door opens to the map with the story, until it has been told.
   rotation.choose(worlds.find(map => story.waiting(map.id)))
   const shelf = createShelfRecord()

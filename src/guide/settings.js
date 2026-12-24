@@ -179,7 +179,8 @@ export const guide = {
   },
 
   // Her story. It plays on the first trip to this map, until it has been told
-  // or skipped once. Add ?tour to the address to see it again.
+  // or skipped once. While developing, add ?tour to the address to see it
+  // again.
   tour: {
     map: 'aero-bay',
     // Hold this key to skip.
