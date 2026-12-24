@@ -86,7 +86,8 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
   }
   const owner = mesh => items.find(item => item.object.getObjectById(mesh.id))
 
-  function add({ id, name, object, spot, scale = 1, rest = new Quaternion(), hold = {}, rigid = false }) {
+  // away: it has a place here, but Cipe hasn't brought it home yet.
+  function add({ id, name, object, spot, scale = 1, rest = new Quaternion(), hold = {}, rigid = false, away = false }) {
     // Its own geometry, since soft items bend when they land.
     object.traverse(mesh => { if (mesh.isMesh) mesh.geometry = mesh.geometry.clone() })
     // Pivot the item about its own centre so it can be posed anywhere.
@@ -105,9 +106,11 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     const restBox = new Box3().setFromObject(pivot, true)
     const size = restBox.getSize(new Vector3())
     const item = {
-      id, name, object: pivot, scale, rigid, rest: rest.clone(), restBox, state: 'placed', fall: null,
+      id, name, object: pivot, scale, rigid, away, rest: rest.clone(), restBox, state: 'placed', fall: null,
       hold: {
         pose: hold.pose,
+        hand: hold.hand ?? null, // drawn around it in his own view
+        palm: hold.palm, // how it sits in his palm, seen by others
         size: (hold.size ?? hands.size) / Math.max(size.x, size.y, size.z),
         turn: new Quaternion().setFromEuler(new Euler(...(hold.turn ?? [-1.1, 0.35, 0.5]))),
         offset: new Vector3(...(hold.offset ?? hands.offset)),
@@ -134,7 +137,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
   }
   function goHome(item) {
     item.fall = null
-    if (!item.home) {
+    if (!item.home || item.away) {
       item.state = 'stored'
       return stow(item)
     }
@@ -164,6 +167,8 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
   }
   function showHeld() {
     grip?.clear()
+    for (const { hold: { hand } } of items) hand?.removeFromParent()
+    if (held()?.hold.hand) rig.add(held().hold.hand)
     for (const item of slots) {
       if (!item) continue
       if (item === held()) {
@@ -179,9 +184,11 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
             item.carried = item.object.clone()
             item.carried.name = 'held-' + item.id
             item.carried.traverse(node => node.layers.set(furniture.dresser.mirror.bodyLayer))
+            const size = item.scale / grip.getWorldScale(new Vector3()).x
             item.carried.position.setScalar(0)
             item.carried.quaternion.copy(item.rest)
-            item.carried.scale.setScalar(item.scale / grip.getWorldScale(new Vector3()).x)
+            item.carried.scale.setScalar(size)
+            item.hold.palm?.(item.carried, size)
           }
           grip.add(item.carried)
         }
@@ -774,6 +781,25 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
         if (!slots.includes(null)) return false
         pickUp(item)
       } else if (selected !== slot) select(slot)
+      return true
+    },
+    // Into his hand, whatever else he carries. With no slot left, something
+    // that has its own place in the room goes back there.
+    take(id) {
+      const item = items.find(i => i.id === id)
+      if (!item) return false
+      if (!slots.includes(item) && !slots.includes(null)) {
+        const slot = slots.findIndex(i => i.home)
+        if (slot < 0) return false
+        const other = slots[slot]
+        slots[slot] = null
+        goHome(other)
+      }
+      item.away = false
+      const slot = slots.indexOf(item)
+      if (slot < 0) pickUp(item)
+      else if (slot !== selected) select(slot)
+      solids = null
       return true
     },
     // Into a free hotbar slot without changing what is in hand.

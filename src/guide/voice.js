@@ -78,21 +78,22 @@ export function createVoice({ sounds, duck = () => {}, settings = guide, load = 
   }
   const clipFor = id => clips.get(id) ?? babble(id)
 
-  // Look for recordings, then make what is missing, a little at a time.
-  async function prepare(pause = async () => {}) {
-    const found = await Promise.all([...Object.keys(entries), 'hum'].map(async id => [id, await load(url(id))]))
+  // Look for recordings, then make what is missing, a little at a time: all of
+  // it, or only these.
+  async function prepare(pause = async () => {}, only = [...Object.keys(entries), 'hum']) {
+    const found = await Promise.all(only.map(async id => [id, await load(url(id))]))
     for (const [id, clip] of found) if (clip) keep(id, clip)
-    for (const id of Object.keys(entries)) {
-      if (clips.has(id)) continue
+    for (const id of only) {
+      if (id === 'hum' || clips.has(id)) continue
       babble(id)
       await pause()
     }
-    if (clips.has('hum')) return
+    if (clips.has('hum') || !only.includes('hum')) return
     const parts = []
     for (const [i, phrase] of tune.phrases.entries()) {
       // Each breath takes exactly its beats, so the tune keeps time.
       const part = new Float32Array(Math.round(phrase.reduce((sum, [, beats]) => sum + beats, 0) * tune.beat * rate))
-      part.set(croon(phrase, tune.beat, spec.moods.happy, i + 1).subarray(0, part.length))
+      part.set(croon(phrase, tune.beat, spec.moods[tune.mood], i + 1).subarray(0, part.length))
       parts.push(part)
       await pause()
     }

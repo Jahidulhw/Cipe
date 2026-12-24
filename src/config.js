@@ -231,6 +231,16 @@ export const throwing = {
   tops: { desk: 1.15, chair: 1.3, basket: 0.32, dresser: furniture.dresser.h + 0.23, hardCase: 0.4, lockbox: 0.15 },
 }
 
+// Her flower, once Cipe has it: how tall it is, how much of the room's light it
+// takes, and where it sits in his fist. At home it lies across the books on the
+// dresser: how far its head is propped up, how it is rolled about its stem, and
+// how wide it is to pick up. Its picture in the hotbar is seen from here.
+export const keepsake = {
+  height: 0.21, daylight: 0.34, hold: [-0.022, -0.1, -0.02],
+  spot: { x: -0.2, z: 0.02, yaw: 0.5, under: 0.5 },
+  lean: 0.2, roll: Math.PI / 2, grab: 0.075, picture: [0.3, 0.66, 0.69],
+}
+
 // The printed body pillow, at 75% of its exported size, lying flat along the
 // wall side of the bed. Its home is where it settles when dropped on its spot,
 // its underside bending onto the bolster, checked by test/items.test.js.

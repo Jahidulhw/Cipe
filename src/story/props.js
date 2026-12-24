@@ -79,11 +79,24 @@ export function createProps({ scene, sounds, place, palms, music = null, speaker
       for (const tree of trees) tree.song?.stop(0.04)
       music?.hush?.()
     },
-    // Without her story, the day sounds as it always does.
-    calm() {
+    // Without her story it is a day like any other, and nothing is left of
+    // the clown or of what he did.
+    clear() {
       singing = false
       for (const tree of trees) tree.song?.stop(1)
       music?.hush?.(false)
+      actor?.vanish()
+      actor?.take()
+      actor?.watch(null)
+      light.out()
+      gift.object.visible = false
+      this.shade(0)
+      this.fade(0)
+      this.gloom(0)
+      blood?.shade?.(null)
+      blood?.clear?.()
+      keepsake?.stain(0)
+      stain(0)
     },
     // His go, the way he looks, or hers.
     throwStone(from, view) {

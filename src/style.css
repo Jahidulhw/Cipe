@@ -279,6 +279,8 @@ kbd:last-child {
 .run-fade { position: absolute; inset: 0; background: #07050b; opacity: 0; }
 /* The room's own prompt is replaced by the run's while beyond the door. */
 .in-world #hotbar, .in-world #prompt, .in-world #toast { display: none !important; }
+#hotbar, .run-info { transition: opacity 1.8s; }
+.bare #hotbar, .bare .run-info { opacity: 0; transition-duration: 0s; }
 .run-bank, .run-reward { color: #ffda64; display: inline-flex; align-items: center; gap: 6px; }
 .run-bank::before, .run-reward::before, .armory-balance::before, .coin-price::before {
   content: ''; display: inline-block; width: 1.35em; height: 1.35em; border-radius: 50%;

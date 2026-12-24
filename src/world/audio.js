@@ -72,6 +72,12 @@ export function createSounds() {
     door() {
       for (const [i, f] of [330, 415, 494, 659].entries()) tone({ from: f, length: 0.5, peak: 0.12, delay: i * 0.06 })
     },
+    // Shut again, close by.
+    shut() {
+      tone({ from: 96, to: 42, length: 0.24, peak: 0.34 })
+      hiss({ from: 430, to: 110, length: 0.17, peak: 0.17, q: 0.8 })
+      tone({ type: 'square', from: 1500, to: 900, length: 0.025, peak: 0.045, delay: 0.1 })
+    },
     warn() {
       tone({ type: 'sawtooth', from: 90, to: 70, length: 0.9, peak: 0.25 })
       tone({ type: 'sawtooth', from: 135, to: 100, length: 0.9, peak: 0.15, delay: 0.1 })

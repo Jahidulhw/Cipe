@@ -80,7 +80,9 @@ export function createHud(root = document.body) {
       parts.reward.classList.remove('shown')
     },
     shelf(count) { set('shelf', count, n => { parts.shelf.textContent = `Shelf ${n}/${trophies.total}` }) },
-    door(n) { set('number', n, v => { parts.number.textContent = `Door ${v}` }) },
+    door(n) { set('number', n, v => { parts.number.textContent = v && `Door ${v}` }) },
+    // Nothing on the screen but the room, for a while.
+    bare(on) { set('bare', on, v => document.body.classList.toggle('bare', v)) },
     carrying(on) { set('carry', on, v => parts.carry.classList.toggle('shown', v)) },
     encounter(run, list) {
       set('locked', run.locked, v => parts.wave.classList.toggle('shown', v))

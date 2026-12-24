@@ -51,6 +51,12 @@ export function createLight({ scene, color = '#8ff5ff' }) {
       halo.visible = level > 0.004
       sparks.visible = lit > 0.01
     },
+    // Gone at once.
+    out() {
+      level = 0
+      for (const p of paths) Object.assign(p, { on: 0, keep: false })
+      halo.visible = sparks.visible = false
+    },
     dispose() {
       halo.removeFromParent()
       sparks.removeFromParent()

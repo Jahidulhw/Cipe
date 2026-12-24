@@ -7,6 +7,7 @@ import { createDoorControl } from './door.js'
 import { createCeilingLight } from './lights.js'
 import { createHeightMap, createItems, obstacles } from './items.js'
 import { addPillow } from './pillow.js'
+import { addKeepsake } from './keepsake.js'
 import { addDecoy } from './models/decoy.js'
 import { createComputerView } from './computer.js'
 import { createDesktop } from './desktop.js'
@@ -61,6 +62,7 @@ const doorway = createDoorControl(scene, { solid: doorSolid, obstacle: obstacles
 const items = createItems({ scene, camera, renderer, grip: cipe.grip, heightMap: createHeightMap(renderer, scene) })
 addPillow(items, scene)
 addDecoy(items)
+addKeepsake(items, { kept: save.story === 'told' })
 scene.add(cipe.model)
 const controls = createPlayer(camera, canvas, { surfaceAt, computer, onPause(paused) {
   desktop.pause(paused)
@@ -84,10 +86,12 @@ function syncGuns() {
 }
 syncGuns()
 save.subscribe(syncGuns)
-// Home through the door with a gun in hand: it stays in hand.
+// Home through the door with a gun in hand: it stays in hand. So does her
+// flower, the first time.
 journey.onHome(id => {
   syncGuns()
-  if (id && id !== 'fist' && items.item(id)) items.equip(id)
+  if (id === 'flower') items.take(id)
+  else if (id && id !== 'fist' && items.item(id)) items.equip(id)
 })
 
 function leavePC() {

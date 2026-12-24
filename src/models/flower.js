@@ -38,6 +38,10 @@ const crown = mergeGeometries(Array.from({ length: 6 }, (_, i) => {
   return petal.clone().scale(size, size, size).rotateY(i * PI / 3).translate(0, i % 2 ? 0.002 : 0, 0)
 }))
 const stalk = new CylinderGeometry(0.5, 0.62, 1, 8), heart = new SphereGeometry(1, 14, 10)
+// Only light: nothing can touch it.
+class Halo extends Sprite {
+  raycast() {}
+}
 
 // The flower Pip gives him: six pale petals around a warm heart, and a light
 // of its own. Its stem starts at the origin. toneMapped is off beyond the
@@ -76,7 +80,7 @@ export function createFlower({ toneMapped = true, height = 0.17, daylight = 1, b
   bud.position.y = 0.009
   head.add(bud)
   root.add(head)
-  const halo = new Sprite(new SpriteMaterial({ map: glowTexture(), color: '#8ff5ff', transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped, opacity: 0.5 }))
+  const halo = new Halo(new SpriteMaterial({ map: glowTexture(), color: '#8ff5ff', transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped, opacity: 0.5 }))
   halo.scale.setScalar(0.34)
   halo.position.y = height + 0.012
   root.add(halo)

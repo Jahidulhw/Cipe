@@ -136,7 +136,7 @@ export const guide = {
   // G, like the map's music. Each row is one breath: [note, beats], or null
   // for a rest.
   tune: {
-    beat: 0.5,
+    beat: 0.5, mood: 'happy',
     phrases: [
       [['D4', 0.5], ['G4', 1], ['A4', 0.5], ['B4', 1.5], ['G4', 0.5], ['E4', 1], ['G4', 0.5], ['D4', 2], [null, 0.5]],
       [['D4', 0.5], ['G4', 1], ['A4', 0.5], ['D5', 1], ['B4', 0.5], ['A4', 0.5], ['A4', 3], [null, 1]],
@@ -164,11 +164,24 @@ export const guide = {
     hair: { stiffness: 46, damping: 6.5 }, // how her hair swings after her
   },
 
-  // The start of the tour. It plays on the first trip to this map, until it
-  // has been finished or skipped once. Add ?tour to the address to see it again.
+  // The first time home without her nothing is said, and there is nothing on
+  // the screen for this long.
+  home: 9,
+
+  // On later trips a flower grows where she died and hums her tune, slower:
+  // how tall it is, how much bigger than the one she gave him, and its head on
+  // top of that, how much light it gives and takes, how far that reaches, and
+  // how it moves in the wind. Its hum is this loud, up to this near, and fades
+  // past that.
+  after: {
+    height: 0.26, size: 1.9, head: 1.4, light: 0.5, daylight: 0.36, glow: 2.6, sway: [0.07, 0.9],
+    hum: { volume: 0.5, near: 1.8, fade: 1.2, beat: 0.64, mood: 'calm' },
+  },
+
+  // Her story. It plays on the first trip to this map, until it has been told
+  // or skipped once. Add ?tour to the address to see it again.
   tour: {
     map: 'aero-bay',
-    storageKey: 'cipe.tour',
     // Hold this key to skip.
     skip: { key: 'KeyX', label: 'X', hold: 0.7 },
     // Behind the door: which side she looks out from (1 is the right when you

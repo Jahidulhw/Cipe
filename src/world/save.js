@@ -1,13 +1,13 @@
 import { coins, retiredGuns } from '../config.js'
 import { gunIds, gunSpec } from './guns.js'
 
-const blank = () => ({ coins: 0, owned: [], equipped: [], ammo: {} })
+const blank = () => ({ coins: 0, owned: [], equipped: [], ammo: {}, story: '' })
 export { gunIds }
 // The world hotbar holds fists and up to this many guns.
 export const carryLimit = 4
 
-// Coins in the bank, guns bought for good, which are on the hotbar and the
-// rounds owned for each. Kept in the browser's storage.
+// Coins in the bank, guns bought for good, which are on the hotbar, the
+// rounds owned for each, and how her story ended. Kept in the browser's storage.
 export function createSave(storage = null) {
   let data = blank()
   try {
@@ -18,6 +18,7 @@ export function createSave(storage = null) {
   // Guns from the old Gun Shop are gone: their price comes back as coins.
   const refund = data.owned.reduce((sum, id) => sum + (retiredGuns[id] ?? 0), 0)
   data.coins += refund
+  if (!['told', 'skipped'].includes(data.story)) data.story = ''
   data.owned = data.owned.filter(id => gunSpec(id))
   data.equipped = data.equipped.filter(id => data.owned.includes(id)).slice(0, carryLimit)
   for (const id of Object.keys(data.ammo)) if (!gunSpec(id)) delete data.ammo[id]
@@ -34,6 +35,13 @@ export function createSave(storage = null) {
     get loadout() { return gunIds.filter(id => data.equipped.includes(id)) },
     ammo: id => data.ammo[id] ?? 0,
     get refunded() { return refund },
+    // Her story is told once: '' until then, and 'told' or 'skipped' after.
+    get story() { return data.story },
+    tell(how) {
+      if (data.story === 'told') return // he has the flower: nothing takes that back
+      data.story = how
+      changed()
+    },
     // Returns 'ok', or why not: 'owned', 'coins', 'unknown'. A bought gun
     // goes on the hotbar if there is room.
     buy(id) {

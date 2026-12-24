@@ -120,9 +120,9 @@ export function createSpeaker({ ready }, recipes, levels, { rate = 24000, random
       Object.assign(ear, { x: head.x, y: head.y, z: head.z, yaw })
       if (context && !paused) for (const sound of live) aim(sound)
     },
-    pause(on) {
+    pause(on, ease = 0.03) {
       paused = on
-      out?.gain.setTargetAtTime(on ? 0 : 1, context.currentTime, 0.03)
+      out?.gain.setTargetAtTime(on ? 0 : 1, context.currentTime, ease)
     },
     // Everything off.
     silence(seconds = 0.05) { for (const sound of live) sound.stop(seconds) },

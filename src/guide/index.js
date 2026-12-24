@@ -10,16 +10,8 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 0))
 
 // The tour guide in the game. She is loaded with the first world that needs
 // her, kept for the session, and stands in one world at a time.
-export function createGuide({ sounds, storage = null, search = '', settings = guide }) {
+export function createGuide({ sounds, settings = guide }) {
   const { tour: spec } = settings
-  const again = new URLSearchParams(search).has('tour')
-  let seen = false
-  try { seen = storage?.getItem(spec.storageKey) === 'seen' } catch { /* storage blocked: show the tour */ }
-  function finished() {
-    seen = true
-    try { storage?.setItem(spec.storageKey, 'seen') } catch { /* see above */ }
-  }
-
   let loading = null, music = null
   function load() {
     loading ??= loadGuide(settings).then(rig => {
@@ -39,8 +31,6 @@ export function createGuide({ sounds, storage = null, search = '', settings = gu
   }
 
   return {
-    // Is the tour still to be seen on this map?
-    waiting: id => id === spec.map && (again || !seen),
     // Put her in a world, hiding, or at the start of a later part. body is
     // what Cipe does and holds in her scenes. Returns what the game needs.
     async join({ scene, layout, sounds: soundtrack, place = createPlace(layout), body, chapters, from = null, at = null }) {
@@ -87,7 +77,6 @@ export function createGuide({ sounds, storage = null, search = '', settings = gu
           if (tour.done) {
             ended = true
             hud.point('', null)
-            finished()
             return 'end'
           }
           return held >= spec.skip.hold ? 'skip' : null
@@ -99,7 +88,6 @@ export function createGuide({ sounds, storage = null, search = '', settings = gu
           hud.say('', null)
           hud.skipping(null)
           hud.point('', null)
-          finished()
         },
         pause: on => voice.pause(on),
         leave() {

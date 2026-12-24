@@ -60,8 +60,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   const hud = createHud()
   const sounds = createSounds()
   const rotation = createRotation(worlds)
-  const story = createStory({ sounds, storage: window.localStorage, search: location.search })
-  // The first door opens to the map with the story, until he has seen it.
+  const story = createStory({ sounds, save, search: location.search })
+  // The first door opens to the map with the story, until it has been told.
   rotation.choose(worlds.find(map => story.waiting(map.id)))
   const shelf = createShelfRecord()
   const trophyShelf = createTrophies(roomScene, shelf.count)
@@ -111,6 +111,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   let fade = 0, fadeTarget = 0, afterFade = null
   let hold = 0, holding = false, rattle = 0
   let preparing = false
+  let bare = 0 // seconds with nothing on the screen but the room
   let w = null // the world beyond the door, made ahead of time
   let lastRoomView = null
   const lastEye = camera.position.clone()
@@ -269,7 +270,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       place: (type, at, body) => w.horde.place(type, at, camera.position, body),
       get alive() { return w.horde.list.filter(m => Number.isFinite(m.health)).length },
     }
-    const tale = story.waiting(map.id) ? await story.join({ built, layout, sounds: soundtrack, pause, blood, trip, stain(level) { stained.level = level } }) : null
+    const tale = await story.join({ map, built, layout, sounds: soundtrack, pause, blood, trip, stain(level) { stained.level = level } })
     // Compile the world's shaders, plain and cut at the doorway, before it shows.
     await pause()
     await Promise.all([compileViews(built.scene, cut), tale && compileHands(), bothSides])
@@ -331,6 +332,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function updateHome(dt) {
     stepFade(dt)
     hud.update(dt)
+    hud.bare((bare = Math.max(0, bare - dt)) > 0)
     if (doorway.angle > 0) w?.built.animate(dt)
     shakeHandle(dt)
     const aimed = controls.active() && !controls.resting() && doorway.inView(camera) && !busy()
@@ -361,7 +363,10 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     lastEye.copy(camera.position)
     // Back home: once he is clear of the door it shuts, and the next world is made.
     if (w?.entered && doorway.open && local(roomEnd, camera.position).ahead > portal.shut) doorway.toggle()
-    if (w?.entered && !doorway.open && doorway.angle === 0) unload()
+    if (w?.entered && !doorway.open && doorway.angle === 0) {
+      if (w.story?.over) sounds.shut()
+      unload()
+    }
   }
 
   // The handle rattles: the shut leaf shakes on its hinges.
@@ -399,11 +404,13 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       w.horde = createHorde({ layout: w.layout, rng: w.rng, health: w.run.settings.health, makeBody: w.makeBody })
       w.health = combat.health
       stamina.reset()
-      if (w.story) w.story.start()
-      else explain()
+      if (!w.story?.start()) explain()
     }
     space = 'world'
+    hud.bare(false)
+    bare = 0
     w.sounds.enter?.()
+    w.story?.pause(false)
     w.air = controls.air
     w.rise = controls.rise
     camera.position.applyMatrix4(w.toWorld)
@@ -444,9 +451,12 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   }
 
   // Back through the opening into the room: bank the coins and any figure.
+  // The first time without her nothing is said, and he still has her flower.
   function comeHome() {
+    const alone = Boolean(w.story?.over)
     space = 'room'
     w.sounds.pause?.(true)
+    w.story?.pause(true)
     controls.resumeRoom(w.air, w.rise)
     camera.position.applyMatrix4(w.toRoom)
     camera.rotation.y -= w.link.theta
@@ -471,22 +481,23 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       if (shelf.add() >= 0) {
         trophyShelf.show(shelf.count)
         hud.shelf(shelf.count)
-        sounds.pickup()
+        if (!alone) sounds.pickup()
         notes.push(`Figure saved on the shelf: ${shelf.count}/${trophies.total}`)
       }
     }
     hud.carrying(false)
     hud.coins(save.coins, null)
-    hud.say(notes.length ? notes.join(' · ') : 'Home safe.', 3.5)
+    hud.say(alone ? '' : notes.length ? notes.join(' · ') : 'Home safe.', 3.5)
+    if (alone) bare = guideSettings.home
     lastEye.copy(camera.position)
-    onHome(currentId())
+    onHome(alone ? 'flower' : currentId())
   }
 
   // Wake up in bed with nothing he carried.
   function blackout() {
     if (busy()) return
     fadeTo(1, () => {
-      const carrying = w.carrying
+      const carrying = w.carrying, alone = Boolean(w.story?.over)
       space = 'room'
       controls.resumeRoom(0, 0)
       roomScene.add(cipe.model)
@@ -512,7 +523,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       lastEye.copy(camera.position)
       controls.lieDown()
       const gone = [carrying && 'the figure', lost && `${lost} coins`].filter(Boolean).join(' and ')
-      hud.say('You woke up in bed.' + (gone ? ` You lost ${gone}.` : ''), 4.5)
+      hud.say(alone ? '' : 'You woke up in bed.' + (gone ? ` You lost ${gone}.` : ''), 4.5)
+      if (alone) {
+        bare = guideSettings.home
+        onHome('flower')
+      }
       renderer.shadowMap.needsUpdate = true
       fadeTo(0, null)
     })
@@ -1232,6 +1247,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (told === 'end') explain()
     if (told === 'skip') fadeTo(1, () => {
       w.story.skip()
+      w.posture.reset()
       explain()
       fadeTo(0, null)
     })
