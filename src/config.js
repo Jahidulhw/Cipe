@@ -289,8 +289,8 @@ export const seat = {
 
 // Trips through the bedroom door. Metres, seconds, m/s.
 export const journey = {
-  // On the ending branch the normal bedroom door previews the final visit in development.
-  finalVisit: import.meta.env?.DEV === true,
+  // Off until the story selects the ending, except on the ending branch's dev server.
+  finalVisit: import.meta.env?.DEV === true && import.meta.env.ENDING_PREVIEW === true,
   hold: 0.6, // seconds of holding E on the bedroom door before it swings open
   fade: 0.45, // seconds to fade to black when waking up in bed
   quiet: 15, // seconds before the first monsters

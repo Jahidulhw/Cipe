@@ -1,16 +1,63 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Group } from 'three'
+import { EqualStencilFunc, Group } from 'three'
+import { bay, journey } from '../config.js'
 import { createPlace } from '../guide/place.js'
 import { createBody } from '../guide/tour.js'
 import { createVoice } from '../guide/voice.js'
 import { siteOf } from '../story/ending.js'
 import { createLayout } from '../world/layout.js'
 import eco from '../worlds/aero-bay/index.js'
+import { breakBay } from './bay.js'
 import { createFarewell } from './farewell.js'
 import { createMemories } from './memories.js'
 
 const place = createPlace(createLayout(16, 0, eco))
+
+test('the final visit is off without the development preview or story progression', () => {
+  assert.equal(journey.finalVisit, false)
+})
+
+test('the doorway shows broken Eco in grey and the flower keeps its colour after entry', () => {
+  const garden = new Group(), passes = []
+  const uniforms = { elapsed: { value: -1 }, cracked: { value: 0 } }
+  const look = {
+    uniforms,
+    corrupt() { uniforms.elapsed.value = 0 },
+    update() {
+      assert.equal(uniforms.cracked.value, 1)
+      assert.ok(uniforms.elapsed.value >= bay.corruption.rain[1] + bay.corruption.skylineFall)
+      this.broken = true
+    },
+    finishFrame() {},
+    restore() { this.broken = false },
+  }
+  const built = { look }
+  const renderer = {
+    autoClear: true,
+    getDrawingBufferSize: size => size.set(1, 1),
+    copyFramebufferToTexture() {},
+    render({ material }) {
+      assert.equal(this.autoClear, false)
+      assert.equal(material.stencilWrite, true)
+      assert.equal(material.stencilFunc, EqualStencilFunc)
+      passes.push([material.stencilRef, material.uniforms.flower.value])
+    },
+  }
+  const visit = breakBay(built, renderer, garden)
+  assert.ok(look.broken)
+  assert.equal(garden.visible, false)
+  visit.preview()
+  assert.deepEqual(passes, [[1, false]])
+  assert.equal(renderer.autoClear, true)
+  passes.length = 0
+  built.finishFrame()
+  assert.deepEqual(passes, [[0, false], [1, true]])
+  visit.restore()
+  assert.equal(look.broken, false)
+  assert.equal(built.finishFrame, look.finishFrame)
+  visit.dispose()
+})
 
 test('rushing from the ledge to the stones queues the second line and backtracking never repeats it', () => {
   const voice = createVoice()
