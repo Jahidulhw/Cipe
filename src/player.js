@@ -469,6 +469,11 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
       jumpQueued = false
       keys.delete('KeyC')
     },
+    // Straight onto his feet, while nobody can see.
+    stand() {
+      lying = move = null
+      restWeight = 0
+    },
     get restWeight() { return restWeight },
     get standPose() { return lying?.stand },
     get bedPose() { return lying?.kind === 'bed' ? lying : null },

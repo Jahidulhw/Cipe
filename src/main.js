@@ -16,6 +16,7 @@ import { createViews } from './views.js'
 import { createJourney } from './world/game.js'
 import { createFirearms } from './firearms/game.js'
 import { save } from './world/save.js'
+import { createReplay } from './story/replay.js'
 
 const canvas = document.querySelector('canvas')
 // The stencil buffer masks the doorway when the world beyond it is drawn.
@@ -130,6 +131,7 @@ document.addEventListener('wheel', event => {
 }, { passive: true })
 let previousTime = performance.now()
 let landing = false
+if (import.meta.env.DEV) createReplay({ active: controls.active, play: journey.replay })
 // Lets automated checks place the camera without pointer lock.
 if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, journey, render: () => { needsRender = true } }
 

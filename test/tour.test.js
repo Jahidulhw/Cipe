@@ -68,14 +68,14 @@ test('he walks into her: she steps aside and stays near her place', async () => 
 })
 
 test('the tour can be skipped in every scene, even halfway through the fall', async () => {
-  for (const [from, scenes] of [[null, ['peek', 'greet', 'walk', 'trip', 'arrive']], ['ledge', ['ledge', 'carried']], ['stones', ['stones']], ['bench', ['bench', 'asleep']], ['flower', ['flower']]]) for (const scene of scenes) {
+  for (const [from, scenes] of [[null, ['peek', 'greet', 'walk', 'trip', 'arrive']], ['ledge', ['ledge', 'carried']], ['stones', ['stones']], ['bench', ['bench', 'asleep']], ['flower', ['flower']], ['quiet', ['quiet']], ['loss', ['loss', 'gone']]]) for (const scene of scenes) {
     let skipped = null
     const run = await play(({ tour, her, time }) => {
       const skip = skipped === null && tour.scene === scene && (scene !== 'trip' || her.trip > guide.animations.trip.fall)
       if (skip) skipped = time
       return { skip }
     }, { from, until: 'none', after: true, stop: 75, each({ tour, voice, body, time }) {
-      if (skipped !== null && time > skipped) assert.ok(tour.done && !voice.speaking && !voice.humming && !body.ask && !body.hands && !body.seat && body.armed, `nothing left after skipping the ${scene}`)
+      if (skipped !== null && time > skipped) assert.ok(tour.done && !voice.speaking && !voice.humming && !body.ask && !body.hands && !body.seat && !body.kneel && !body.still && !body.dark && body.armed, `nothing left after skipping the ${scene}`)
     } })
     assert.ok(skipped !== null, `reached the ${scene}`)
     assert.equal(run.tour.scene, scene, 'and it stays over')

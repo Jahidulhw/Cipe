@@ -373,3 +373,11 @@ kbd:last-child {
 }
 .guide-arrow.shown { opacity: 1; }
 .guide-arrow svg { width: 18px; height: 18px; color: #7ff0df; filter: drop-shadow(0 0 4px #37d8c08c); }
+
+/* For testing: the parts of her story, with J. */
+#replay {
+  position: fixed; left: 18px; top: 50%; transform: translateY(-50%); display: none; flex-direction: column; gap: 5px;
+  padding: 12px 16px 13px 12px; border-radius: 14px; background: #201b28e8; border: 1px solid #ffffff26; font-size: 14px; color: #e4ddf2;
+}
+.playing #replay.shown { display: flex; }
+#replay b { font-size: 13px; color: #7ff0df; }

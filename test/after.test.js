@@ -12,7 +12,9 @@ import { woodFinishes } from '../src/models/finishes.js'
 import { batch } from '../src/models/kit.js'
 import { addStorage } from '../src/models/storage.js'
 import { createRoom } from '../src/room.js'
+import { starts } from '../src/story/chapters.js'
 import { createStory } from '../src/story/index.js'
+import { parts } from '../src/story/replay.js'
 import { createLayout } from '../src/world/layout.js'
 import { createSave } from '../src/world/save.js'
 import { worlds } from '../src/worlds/index.js'
@@ -59,6 +61,14 @@ test('her story is told once in a save, and having her flower is never taken bac
   fresh.tell('skipped')
   assert.ok(!story.waiting(guide.tour.map))
   assert.ok(createStory({ sounds, save: fresh, search: '?tour' }).waiting(guide.tour.map), 'the address can ask for it again')
+  // The list for testing can ask for any part of it, or for a later trip.
+  const asked = createStory({ sounds, save: createSave(memory()) })
+  for (const { id } of parts) {
+    asked.next(id)
+    assert.equal(asked.waiting(guide.tour.map), id !== 'later', id)
+  }
+  assert.ok(parts.every(({ id }) => id in starts || ['start', 'home'].includes(id)))
+  assert.equal(new Set(parts.map(({ key }) => key)).size, parts.length)
 })
 
 test('he comes home with her flower in his hand, and it lives on the books from then on', () => {

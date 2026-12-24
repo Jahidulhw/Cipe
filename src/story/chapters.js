@@ -295,8 +295,9 @@ export const starts = {
   ledge: { her: [-10.4, 11.8], him: [-8.8, 13.6] },
   stones: { her: [-18.9, -19.6], him: [-18.3, -18.9] },
   bench: { her: [-20.4, -24.2], him: [-19.6, -22.4] },
-  flower: { her: [35.3, -26.4], him: [35.2, -24.6] },
+  flower: { her: [35.3, -26.4], him: [34.2, -28] },
   quiet: { her: [37.2, -10.2], him: [36, -8.6], hands: 'flower' },
   loss: { her: [47.2, -18.8], him: [46.1, -16.6], hands: 'flower' },
   turn: { her: [47.6, -20], him: [47.4, -19.6] },
+  later: { her: [47.6, -20], him: [45.2, -16.1] }, // her flower, once she is gone
 }

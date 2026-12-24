@@ -111,6 +111,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   let fade = 0, fadeTarget = 0, afterFade = null
   let hold = 0, holding = false, rattle = 0
   let preparing = false
+  let orders = 0 // goes up when what lies beyond the door has to be made again
   let bare = 0 // seconds with nothing on the screen but the room
   let w = null // the world beyond the door, made ahead of time
   let lastRoomView = null
@@ -237,7 +238,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     preparing = true
     const pause = () => new Promise(resolve => setTimeout(resolve, 0))
     await pause()
-    const level = doorsOpened
+    const level = doorsOpened, order = orders
     const map = rotation.next()
     const seed = (Math.random() * 2 ** 31) >>> 0
     const layout = createLayout(seed, level, map)
@@ -277,7 +278,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     await meetShaders(pause)
     // A dev selection may change while shaders compile. Keep builds serial
     // and never show a stale preview, even with several quick key presses.
-    if (map !== rotation.next()) {
+    if (map !== rotation.next() || order !== orders) {
       soundtrack.dispose?.()
       tale?.leave()
       makeBody.dispose?.()
@@ -331,6 +332,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
   function updateHome(dt) {
     stepFade(dt)
+    if (space === 'world') return // straight there, while it was black
     hud.update(dt)
     hud.bare((bare = Math.max(0, bare - dt)) > 0)
     if (doorway.angle > 0) w?.built.animate(dt)
@@ -421,7 +423,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       camera.position.x += facing.x * world.door.clearance
       camera.position.z += facing.z * world.door.clearance
       if (w.story?.begin) {
-        [camera.position.x, camera.position.z] = w.story.begin
+        const { at, her: [x, z] } = w.story.begin
+        ;[camera.position.x, camera.position.z] = at
+        const y = w.layout.terrain.elevation(x, z)
+        camera.position.y = w.layout.terrain.elevation(...at) + player.eyeHeight
+        turnTo({ x, y: y + guideSettings.size, z, ease: Infinity }, 1)
         w.story.begin = null
       }
       w.boomReady = false
@@ -493,34 +499,43 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     onHome(alone ? 'flower' : currentId())
   }
 
+  // Out of the world without the door. Returns the coins he had on him.
+  function leave() {
+    space = 'room'
+    controls.resumeRoom(0, 0)
+    roomScene.add(cipe.model)
+    detachWeapon()
+    wash()
+    setAim(false)
+    setGround(null)
+    worldResolution(false)
+    camera.far = roomFar
+    camera.fov = baseFov
+    camera.updateProjectionMatrix()
+    doorway.set(false)
+    setDoorway(false)
+    unload()
+    const lost = purse.lose()
+    hud.world(false)
+    hud.door('')
+    hud.carrying(false)
+    hud.coins(save.coins, null)
+    return lost
+  }
+  // On his feet, somewhere in the room.
+  function standAt({ x, z, yaw }) {
+    camera.position.set(x, player.eyeHeight, z)
+    camera.rotation.set(0, yaw, 0, 'YXZ')
+    lastEye.copy(camera.position)
+  }
+
   // Wake up in bed with nothing he carried.
   function blackout() {
     if (busy()) return
     fadeTo(1, () => {
       const carrying = w.carrying, alone = Boolean(w.story?.over)
-      space = 'room'
-      controls.resumeRoom(0, 0)
-      roomScene.add(cipe.model)
-      detachWeapon()
-      wash()
-      setAim(false)
-      setGround(null)
-      worldResolution(false)
-      camera.far = roomFar
-      camera.fov = baseFov
-      camera.updateProjectionMatrix()
-      doorway.set(false)
-      setDoorway(false)
-      unload()
-      const lost = purse.lose()
-      hud.world(false)
-      hud.door('')
-      hud.carrying(false)
-      hud.coins(save.coins, null)
-      const { x, z, yaw } = journey.wake
-      camera.position.set(x, player.eyeHeight, z)
-      camera.rotation.set(0, yaw, 0, 'YXZ')
-      lastEye.copy(camera.position)
+      const lost = leave()
+      standAt(journey.wake)
       controls.lieDown()
       const gone = [carrying && 'the figure', lost && `${lost} coins`].filter(Boolean).join(' and ')
       hud.say(alone ? '' : 'You woke up in bed.' + (gone ? ` You lost ${gone}.` : ''), 4.5)
@@ -530,6 +545,51 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       }
       renderer.shadowMap.needsUpdate = true
       fadeTo(0, null)
+    })
+  }
+
+  // For testing: straight to a part of her story, to a later trip there, or
+  // home for the first time without her. What he carries is lost.
+  function replay(part) {
+    if (busy()) return
+    holding = false
+    fadeTo(1, () => {
+      const map = worlds.find(({ id }) => id === guideSettings.tour.map), home = part === 'home'
+      story.next(home ? null : part)
+      if (home) {
+        save.tell('told')
+        rotation.entered(map)
+      } else rotation.choose(map)
+      orders++
+      if (space === 'world') {
+        if (views.thirdPerson !== w.third) views.toggle()
+        doorsOpened = w.level // it doesn't get harder
+        leave()
+      } else {
+        doorway.set(false)
+        setDoorway(false)
+        if (w) unload()
+        else prepare()
+      }
+      // Just inside the door, and out of it as soon as there is a world.
+      const ahead = front(roomEnd), step = portal.shut + 0.1
+      const inside = { x: roomEnd.x + ahead.x * step, z: roomEnd.z + ahead.z * step, yaw: Math.atan2(-ahead.x, -ahead.z) }
+      controls.stand()
+      const go = () => {
+        if (!home && !w) return fadeTo(1, go)
+        if (home) {
+          standAt(inside)
+          hud.say('')
+          sounds.shut()
+          bare = guideSettings.home
+          onHome('flower')
+        } else {
+          standAt({ x: roomEnd.x, z: roomEnd.z, yaw: inside.yaw + Math.PI })
+          enterWorld()
+        }
+        fadeTo(0, null)
+      }
+      go()
     })
   }
 
@@ -1307,7 +1367,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       w.sounds.pause?.(paused)
       w.story?.pause(paused)
     },
-    useDoor, updateHome, update, drawDoorway,
+    useDoor, updateHome, update, drawDoorway, replay,
     say: (text, time = 2) => hud.say(text, time),
     // Called on getting home with a gun ID, 'fist', or null for empty hands.
     onHome(callback) { onHome = callback },

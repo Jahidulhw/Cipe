@@ -72,7 +72,9 @@ export function createGuide({ sounds, settings = guide }) {
           rig.root.visible = tour.scene === 'carried' || lens.distanceTo(head) > 0.42
 
           hud.say(tour.name, voice.caption)
-          hud.skipping(tour.done || tour.scene === 'turn' ? null : held / spec.skip.hold)
+          // No reminder in the quiet scenes, but the key still works there.
+          const still = ['quiet', 'loss', 'gone'].includes(tour.scene) && !held
+          hud.skipping(tour.done || still || tour.scene === 'turn' ? null : held / spec.skip.hold)
           hud.point(tour.name, tour.done || ['carried', 'loss', 'gone', 'turn'].includes(tour.scene) || (tour.scene === 'peek' && !voice.caption) ? null : arrowTo(view, head, innerWidth, innerHeight))
           if (tour.done) {
             ended = true

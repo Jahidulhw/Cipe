@@ -25,8 +25,9 @@ export function createStory({ sounds, save, search = '' }) {
   const keepsake = createFlower({ toneMapped: false, height: 0.21, daylight: 0.34, bloody: true })
   let again = query.has('tour') // once more, whatever the save says
   let from = query.get('part') // and from this part on
+  let later = false // or a later trip, whatever the save says
   const here = id => id === settings.tour.map
-  const waiting = id => here(id) && (again || !save.story)
+  const waiting = id => here(id) && !later && (again || !save.story)
   function finished(how) {
     again = false
     from = null
@@ -58,8 +59,8 @@ export function createStory({ sounds, save, search = '' }) {
       get touring() { return !skipped && visitor.touring },
       // The day has broken, so she is gone: from here on it has been told.
       get over() { return over },
-      // Where Cipe begins, if not at the door.
-      begin: start?.him ?? null,
+      // Where Cipe begins, if not at the door, and where she is from there.
+      begin: start ? { at: start.him, her: start.her } : null,
       start() {
         visitor.start()
         return true
@@ -109,12 +110,17 @@ export function createStory({ sounds, save, search = '' }) {
   // Later on. He finds her flower there, and it hums.
   async function visit({ built, layout, sounds: soundtrack, pause }) {
     const { scene } = built, place = createPlace(layout), body = createBody()
+    const { him: at, her } = starts.later
     const bloom = createBloom({ scene, place, sounds, music: soundtrack })
     await bloom.prepare(pause)
     bloom.begin()
     return {
-      body, touring: false, over: false, begin: null,
-      start: () => false,
+      body, touring: false, over: false,
+      begin: later ? { at, her } : null,
+      start() {
+        later = false
+        return false
+      },
       update(dt, { cipe, yaw }) {
         bloom.update(dt, cipe, yaw)
         speaker.update(cipe, yaw)
@@ -135,6 +141,13 @@ export function createStory({ sounds, save, search = '' }) {
 
   return {
     waiting, speaker,
+    // For testing: what the next trip there is. A part of her story, 'start'
+    // for all of it, 'later' for a trip after it, or null for what is due.
+    next(part) {
+      later = part === 'later'
+      again = Boolean(part) && !later
+      from = again && part in starts ? part : null
+    },
     // Home again: nothing he carries has blood on it.
     wash() { keepsake.stain(0) },
     // Put it in a world: the map, what was built of it, its blood, and trip,
