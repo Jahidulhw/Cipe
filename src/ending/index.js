@@ -11,6 +11,7 @@ import { guide } from '../guide/settings.js'
 import { protectFlower } from './protect.js'
 import { createBloom } from '../story/bloom.js'
 import { createColour, spreadTime } from './colour.js'
+import { createFarewell } from './farewell.js'
 import { breakBay } from './bay.js'
 import { createMemories, distance, tracePath } from './memories.js'
 import { createVisitHud } from './hud.js'
@@ -54,6 +55,7 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
 
   const colour = createColour(built.scene, renderer, bloom.at)
   let phase = 'walk', hud, time = 0
+  const farewell = createFarewell({ place, site, body, built, renderer, voice, speaker, change })
   function change(to) {
     phase = to
     time = 0
@@ -88,12 +90,9 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
       after.light = guide.after.light
       change('colour')
     } else if (phase === 'colour') {
-      body.dark = Math.max(0, 1 - time)
-      if (time >= spreadTime) {
-        body.still = false
-        change('daylight')
-      }
-    }
+      body.dark = Math.max(0, 1 - time, Math.min(1, time - spreadTime + 1))
+      if (time >= spreadTime) farewell.sit(bloom.at)
+    } else farewell.update(phase, time, dt, cipe, view, hud, bloom.at)
   }
 
   return {
@@ -101,6 +100,9 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
     get encounter() { return { phase: 'boss', final: true, locked: phase === 'fight' } },
     start() {
       entered()
+      // The entrance disappears behind him. No invisible posts left there.
+      layout.seal(false)
+      for (const box of layout.boxes.filter(b => b.kind === 'door')) layout.boxes.splice(layout.boxes.indexOf(box), 1)
       hud = createVisitHud()
       change('walk')
       return true
@@ -126,7 +128,7 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
       speaker.update(cipe, yaw)
     },
     draw(view) {
-      if (phase !== 'colour') return false
+      if (phase !== 'colour') return farewell.draw(phase, time, view.aspect, bloom.at)
       colour.draw(time, view.aspect)
       return true
     },
@@ -147,6 +149,6 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
       bay.dispose()
       colour.dispose()
     },
-    get state() { return { phase, time, protection: defense.result, boss: boss.phase, next: memories.next.name, line: voice.caption?.id } },
+    get state() { return { phase, time, protection: defense.result, boss: boss.phase, door: phase === 'door' ? farewell.door : null, next: memories.next.name, line: voice.caption?.id } },
   }
 }
