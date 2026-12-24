@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { journey } from '../config.js'
 import { createActor } from '../clown/actor.js'
 import { createBoss } from '../clown/boss.js'
 import { createBunch } from '../clown/bunch.js'
@@ -28,7 +29,7 @@ export function createStory({ sounds, save, search = '' }) {
   let from = query.get('part') // and from this part on
   let later = null // or a later trip, whatever the save says: all of it, or its last fight
   const here = id => id === settings.tour.map
-  const waiting = id => here(id) && !later && (again || !save.story)
+  const waiting = id => here(id) && !later && (again || journey.finalVisit || !save.story)
   function finished(how) {
     again = false
     from = null
@@ -174,7 +175,7 @@ export function createStory({ sounds, save, search = '' }) {
     async join(world) {
       if (!here(world.map.id)) return null
       speaker.prepare(world.pause)
-      if (later === 'finalVisit') {
+      if (later === 'finalVisit' || (journey.finalVisit && !later && !again)) {
         const { createFinalVisit } = await import('../ending/index.js')
         return createFinalVisit(world, { sounds, speaker, entered: () => { later = null } })
       }
