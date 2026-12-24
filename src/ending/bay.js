@@ -49,6 +49,16 @@ export function breakBay(built, renderer, garden) {
     try { quad.render(renderer) } finally { renderer.autoClear = auto }
   }
   return {
+    restore() {
+      built.finishFrame = look.finishFrame
+      look.restore()
+      garden.traverse(({ material }) => {
+        if (material) {
+          material.stencilWrite = false
+          material.alphaTest = 0
+        }
+      })
+    },
     dispose() {
       frame.value?.dispose()
       quad.dispose()

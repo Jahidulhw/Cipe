@@ -63,6 +63,17 @@ export async function buildLook(scene, layout, renderer, pause, lowGraphics) {
       cut = corruption.slow
       breaking = true
     },
+    // Return this same bay to daylight, including the retired leaf batches.
+    restore() {
+      uniforms.elapsed.value = -1
+      uniforms.storm.value = uniforms.cracked.value = gloom = dusk = 0
+      breaking = false
+      trees.update(-1)
+      float(uniforms.time.value)
+      scene.fog = fog.clone()
+      ambient.intensity = 2.12
+      sunlight.intensity = 2.15
+    },
     finishFrame:interference.draw, compile:interference.compile,
     update(dt) {
       uniforms.time.value += dt

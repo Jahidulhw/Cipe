@@ -1,6 +1,7 @@
 import { Group } from 'three'
 import { createActor } from '../clown/actor.js'
 import { createBoss } from '../clown/boss.js'
+import { clown } from '../clown/settings.js'
 import { createEyes } from '../clown/eyes.js'
 import { siteOf } from '../story/ending.js'
 import { createPlace } from '../guide/place.js'
@@ -9,6 +10,7 @@ import { createBody } from '../guide/tour.js'
 import { guide } from '../guide/settings.js'
 import { protectFlower } from './protect.js'
 import { createBloom } from '../story/bloom.js'
+import { createColour, spreadTime } from './colour.js'
 import { breakBay } from './bay.js'
 import { createMemories, distance, tracePath } from './memories.js'
 import { createVisitHud } from './hud.js'
@@ -50,9 +52,11 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
   bodies.boss = boss.arrive
   const defense = protectFlower({ actor, flower: bloom.at, speaker, body })
 
-  let phase = 'walk', hud
+  const colour = createColour(built.scene, renderer, bloom.at)
+  let phase = 'walk', hud, time = 0
   function change(to) {
     phase = to
+    time = 0
     document.body.dataset.ending = to
   }
   function walk(dt, cipe, yaw, view) {
@@ -68,6 +72,30 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
     change('fight')
   }
 
+  function afterFight(dt, cipe, view) {
+    if (phase === 'won') {
+      // Keep the original beat of silence and the full piano after the
+      // finisher. Progress even if the browser has no audio device.
+      boss.update(dt, cipe, view)
+      body.dark = Math.min(1, time / clown.boss.finish.tune * 1.4)
+      if (time <= clown.boss.finish.tune) return
+      actor.vanish()
+      if (boss.lost) boss.lost.lump.visible = false
+      bodies.dispose()
+      blood?.clear()
+      stain(0)
+      bay.restore()
+      after.light = guide.after.light
+      change('colour')
+    } else if (phase === 'colour') {
+      body.dark = Math.max(0, 1 - time)
+      if (time >= spreadTime) {
+        body.still = false
+        change('daylight')
+      }
+    }
+  }
+
   return {
     body, bloom, actor, boss, speaker, touring: true, rewards: false,
     get encounter() { return { phase: 'boss', final: true, locked: phase === 'fight' } },
@@ -79,23 +107,28 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
     },
     update(dt, { cipe, yaw, view }) {
       if (dt <= 0) return
+      time += dt
       if (phase === 'walk') walk(dt, cipe, yaw, view)
-      else {
-        if (phase === 'fight') {
-          defense.update(dt, boss.monster, cipe)
-          hud.update(view, defense.active ? memories.next : null)
-          if (defense.result === 'saved') after.light = 1
-          if (defense.result === 'missed') after.light = 0.08
-        }
+      else if (phase === 'fight') {
+        defense.update(dt, boss.monster, cipe)
+        hud.update(view, defense.active ? memories.next : null)
+        if (defense.result === 'saved') after.light = 1
+        if (defense.result === 'missed') after.light = 0.08
         boss.update(dt, cipe, view)
-        if (phase === 'fight' && boss.phase === 'over') {
-          body.armed = false
+        if (boss.phase === 'over') {
+          Object.assign(body, { armed: false, still: true, ask: '', share: null })
+          hud.update(view)
           change('won')
         }
-      }
+      } else afterFight(dt, cipe, view)
       actor.update(dt, cipe)
       bloom.update(dt, cipe, yaw)
       speaker.update(cipe, yaw)
+    },
+    draw(view) {
+      if (phase !== 'colour') return false
+      colour.draw(time, view.aspect)
+      return true
     },
     pause(on) {
       voice.pause(on)
@@ -112,7 +145,8 @@ export async function createFinalVisit(world, { sounds, speaker, entered }) {
       speaker.silence()
       bloom.leave()
       bay.dispose()
+      colour.dispose()
     },
-    get state() { return { phase, protection: defense.result, boss: boss.phase, next: memories.next.name, line: voice.caption?.id } },
+    get state() { return { phase, time, protection: defense.result, boss: boss.phase, next: memories.next.name, line: voice.caption?.id } },
   }
 }

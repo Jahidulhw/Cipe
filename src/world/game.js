@@ -1101,6 +1101,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // camera hangs back through the doorway, with the other side in the opening.
   const turn = new Quaternion(), upAxis = new Vector3(0, 1, 0)
   function drawFromWorld(view) {
+    if (w.story?.draw?.(view)) return 'world'
     const near = bodyNearDoorway()
     if (!w.run.locked && view === follow && local(w.link.world, view.position).ahead < 0) {
       // The lens is in the room: carry it there and look out through the doorway.
