@@ -35,6 +35,16 @@ export const clown = {
   // much air slows it, and how the wind moves it.
   balloon: { radius: 0.185, string: 1.25, lift: 5.2, drag: 2.4, wind: 0.85, color: '#8c0a10' },
 
+  // Right before her favorite spot. She stops this far along the way, stands
+  // still and listens. The toy is heard from behind Cipe, from far to near.
+  // Then his balloon floats past, this high over Cipe's eyes and this far
+  // beyond her. Cipe walks slower from here on.
+  quiet: {
+    stop: 0.86, still: 1.5, near: 2.9, pace: 0.6,
+    toy: { far: [14, 4.5], time: 9, alone: 2.6 },
+    balloon: { speed: 1.15, height: -0.12, past: 4.6 },
+  },
+
   // During the tour he stands far away three times, and waves. For each, the
   // places he can stand, [x, z], from best to worst, and a bit of extra size
   // so he can be made out. He has been noticed when he has been on screen this

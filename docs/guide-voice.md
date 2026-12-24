@@ -122,6 +122,12 @@ Sit close to the microphone, a little to one side so your breath doesn't thump. 
 | `flower-take.mp3` | It glows more when somebody holds it. | Relieved, watching it in his hand. |
 | `last-4.mp3` | Okay… now my favorite spot. I've never shown anyone. | A deep breath, then a secret. |
 
+## The quiet
+
+| File | She says | How to say it |
+| --- | --- | --- |
+| `hear.mp3` | …did you hear that? | Everything has just gone silent. Barely above a whisper, and no smile in it. |
+
 ## Little sounds
 
 She never makes the same one twice in a row, so make each a bit different.

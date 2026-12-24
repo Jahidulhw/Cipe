@@ -26,11 +26,12 @@ export function createStory({ sounds, storage, search }) {
       speaker.prepare(pause)
       const body = createBody()
       const place = createPlace(layout)
-      const props = createProps({ scene, sounds, place, palms: () => visitor.rig.palms })
+      const actor = createActor({ scene, ground: layout.terrain.elevation, speaker, seed: layout.seed })
+      await pause()
+      const props = createProps({ scene, sounds, place, palms: () => visitor.rig.palms, music: soundtrack, speaker, actor })
       const from = query.get('part') in starts ? query.get('part') : null
       const visitor = await guide.join({ scene, layout, sounds: soundtrack, place, body, chapters: createChapters(props), from, at: starts[from]?.her })
-      await pause()
-      const actor = createActor({ scene, ground: layout.terrain.elevation, speaker, seed: layout.seed })
+      body.hands = starts[from]?.hands ?? null
       const hints = createHints({ actor, eyes: createEyes(layout), body })
       return {
         body, visitor,
@@ -41,7 +42,7 @@ export function createStory({ sounds, storage, search }) {
         // Returns 'end' when her story is over, or 'skip' when he skipped it.
         update(dt, seen) {
           const { cipe, yaw, view } = seen, { tour } = visitor
-          props.update(dt)
+          props.update(dt, cipe)
           const told = visitor.update(dt, seen)
           if (dt > 0) hints.update(dt, { cipe, view, part: tour.part, scene: tour.scene })
           actor.update(dt, cipe)
@@ -51,6 +52,7 @@ export function createStory({ sounds, storage, search }) {
         skip() {
           visitor.skip()
           hints.leave()
+          props.calm()
         },
         pause(on) {
           visitor.pause(on)

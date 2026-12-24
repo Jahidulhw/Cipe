@@ -8,6 +8,7 @@ export function createSounds({ ready, warn }) {
   let context, gain, source, started, offset = 0
   let cue = 'day', paused = true
   let level = 1 // turned down while someone talks
+  let still = false // and off when everything goes quiet
 
   const tracks = Object.entries(bay.music).map(async ([name, track]) => {
     try {
@@ -28,7 +29,7 @@ export function createSounds({ ready, warn }) {
     source.loop = true
     source.loopStart = loopStart
     source.loopEnd = loopEnd
-    gain.gain.value = volume * level
+    gain.gain.value = still ? 0 : volume * level
     source.connect(gain)
     started = context.currentTime
     source.start(started, offset)
@@ -40,6 +41,7 @@ export function createSounds({ ready, warn }) {
     source.disconnect()
     source = null
   }
+  const settle = seconds => { if (source) gain.gain.setTargetAtTime(still ? 0 : bay.music[cue].volume * level, context.currentTime, seconds) }
   function pause(value) {
     paused = value
     if (paused) stop()
@@ -64,6 +66,7 @@ export function createSounds({ ready, warn }) {
     },
     hunt() {
       if (cue === 'hunt') return
+      still = false
       stop()
       offset = 0
       cue = 'hunt'
@@ -73,7 +76,12 @@ export function createSounds({ ready, warn }) {
     // Softer or back to full, over this many seconds.
     duck(to, seconds = 0.15) {
       level = to
-      if (source) gain.gain.setTargetAtTime(bay.music[cue].volume * level, context.currentTime, seconds)
+      settle(seconds)
+    },
+    // Silence, or the music again.
+    hush(on = true, seconds = 0.05) {
+      still = on
+      settle(seconds)
     },
     pause,
     dispose() {

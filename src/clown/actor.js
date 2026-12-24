@@ -8,7 +8,7 @@ export function createActor({ scene, ground, speaker, seed = 1 }) {
   const palm = new Vector3(), chest = { x: 0, y: 0, z: 0 }, eye = new Vector3()
   // loud is how much his shoes and the toy in his back can be heard.
   const state = { x: 0, z: 0, yaw: 0, speed: 0, look: eye, hold: 1, wave: 0, reach: 0, loud: 0, toy: 0 }
-  let shown = false, onStep = null, toy = null, frames = 0, carried = true
+  let shown = false, onStep = null, toy = null, frames = 0, carried = true, loose = null
   const rig = createClown({
     build: 'tall', ground, seed,
     step(side, x, z, yaw) {
@@ -19,7 +19,10 @@ export function createActor({ scene, ground, speaker, seed = 1 }) {
   })
   const balloon = createBalloon()
   scene.add(rig.root, balloon.object)
-  const show = on => { rig.root.visible = balloon.object.visible = on }
+  const show = on => {
+    rig.root.visible = on
+    balloon.object.visible = (on && carried) || Boolean(loose)
+  }
   // Drawn a few times under the ground first, so he is ready when he is needed.
   const under = -40
   rig.root.traverse(node => { node.frustumCulled = false })
@@ -51,12 +54,29 @@ export function createActor({ scene, ground, speaker, seed = 1 }) {
       sounds()
       show(false)
     },
-    // He has let go of it, or has it again.
-    give(on) {
-      carried = on
-      state.hold = on ? 1 : 0
-      balloon.object.visible = on && shown
+    // It floats off from here with this flow of air, or he has it again.
+    release(from, flow = { x: 0, y: 0.3, z: 0 }) {
+      carried = false
+      state.hold = 0
+      loose = flow
+      balloon.place(from.x, from.y, from.z)
+      show(shown)
     },
+    take() {
+      carried = true
+      loose = null
+      state.hold = 1
+      show(shown)
+    },
+    // It is gone. Returns where it was.
+    burst() {
+      carried = false
+      loose = null
+      state.hold = 0
+      show(shown)
+      return balloon.position.clone()
+    },
+    get flow() { return loose },
     // Turn and walk towards a place at this speed.
     walk(dt, to, speed) {
       const goal = Math.atan2(to.x - state.x, to.z - state.z), turn = Math.atan2(Math.sin(goal - state.yaw), Math.cos(goal - state.yaw))
@@ -81,11 +101,12 @@ export function createActor({ scene, ground, speaker, seed = 1 }) {
         }
         return
       }
+      Object.assign(chest, { x: state.x, y: ground(state.x, state.z) + 1.9, z: state.z })
+      sounds()
+      if (loose) balloon.update(dt, null, loose)
       if (!shown) return
       rig.update(dt, state)
-      Object.assign(chest, { x: state.x, y: ground(state.x, state.z) + 1.9, z: state.z })
       if (carried) balloon.update(dt, rig.palm(1, palm))
-      sounds()
     },
     dispose() {
       toy?.stop()

@@ -257,6 +257,18 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
       yield
     }
   }
+  // Or she goes to him, without a word.
+  function* come(near, speed = tour.walk) {
+    facing = null
+    while (apart() > near) {
+      heading = to(him)
+      step(speed)
+      spot.x += sin(her.yaw) * pace * dt
+      spot.z += cos(her.yaw) * pace * dt
+      yield
+    }
+    facing = him
+  }
 
   // Out from behind the door, a wave, and her name.
   function* meet() {
@@ -293,8 +305,9 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
   // Down a path to the next stop, never too far ahead of him. Once she has
   // waited long enough she goes on alone, humming, and waits for him there.
   // said is what she says on the way: how far along, from 0 to 1, and a line.
+  // stop is how much of the way she goes.
   let tripped = false
-  function* lead(points = null, { said = [], stumble = false, talk = true, song = true } = {}) {
+  function* lead(points = null, { said = [], stumble = false, talk = true, song = true, stop = 1 } = {}) {
     if (points) setOut(points)
     const lines = [...said]
     scene = 'walk'
@@ -304,7 +317,7 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     voice.hum(song)
     waited = 0
     let waiting = false, alone = false
-    while (s < way.length - 0.05) {
+    while (s < way.length * stop - 0.05) {
       const { far, near } = close ? tour.close : tour
       const gap = apart(), first = along(him) > s + 1.5
       if (!waiting && !alone && gap > far && !first) {
@@ -435,7 +448,7 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
       heading = yaw
       facing = null
     },
-    wait, say, ask, hop, lead, gather, setOut, toEnd, stride, apart, to, sees, head, random,
+    wait, say, ask, hop, lead, gather, come, setOut, toEnd, stride, apart, to, sees, head, random,
   }
   const scenes = {
     *meet() {

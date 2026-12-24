@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { Group } from 'three'
+import { createActor } from '../src/clown/actor.js'
 import { bay, player, world } from '../src/config.js'
 import { createPlace } from '../src/guide/place.js'
 import { guide } from '../src/guide/settings.js'
@@ -26,13 +27,16 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
   const voice = createVoice({ load: async () => null })
   await voice.prepare()
   const body = createBody(), posture = createPosture(), palms = new Group()
-  const props = createProps({ scene: { add() {} }, sounds: null, place, palms: () => palms })
+  const scene = { add() {} }, music = { hushed: false, hush(on = true) { this.hushed = on } }
+  const actor = createActor({ scene, ground: place.elevation, speaker: null, seed })
+  const props = createProps({ scene, sounds: null, place, palms: () => palms, music, actor })
   const tour = createTour({ place, voice, body, chapters: createChapters(props), from })
   const { her } = tour
   const cipe = { x: 0, y: player.eyeHeight, z: bay.entrance.z - world.door.clearance }
   if (from) {
     tour.stage.put(...starts[from].her)
     ;[cipe.x, cipe.z] = starts[from].him
+    body.hands = starts[from].hands ?? null
   }
   const lines = [], scenes = [], parts = [], asked = []
   // Her footprints, so he follows her around things instead of into them.
@@ -91,7 +95,8 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
     const falling = her.trip !== null
     if (parts.at(-1) !== tour.part) parts.push(tour.part)
     tour.update(dt, cipe, { ...cipe, dx: -Math.sin(yaw) * Math.cos(pitch), dy: Math.sin(pitch), dz: -Math.cos(yaw) * Math.cos(pitch) })
-    props.update(dt)
+    props.update(dt, cipe)
+    actor.update(dt, cipe)
     voice.update(dt, tour.head(), cipe, yaw)
     if (!falling && her.trip !== null) falls++
     if (scenes.at(-1) !== tour.scene) scenes.push(tour.scene)
@@ -99,7 +104,7 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
     if (id && lines.at(-1)?.id !== id) lines.push({ id, name: tour.name, mood: her.mood, time, part: tour.part })
     if (tour.scene === 'walk') farthest = Math.max(farthest, gap(her, cipe))
     for (const value of [her.x, her.z, her.yaw, her.speed, her.lean, her.hop, her.base]) assert.ok(Number.isFinite(value), `${tour.scene} at ${time.toFixed(1)}`)
-    each?.({ tour, her, cipe, voice, time, body, posture, props, palms, place, yaw, pitch })
+    each?.({ tour, her, cipe, voice, time, body, posture, props, palms, place, yaw, pitch, actor, music })
   }
   return { tour, her, cipe, voice, place, body, layout, time, lines, scenes, parts, asked, falls, farthest, ids: lines.map(line => line.id) }
 }
