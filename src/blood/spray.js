@@ -19,7 +19,7 @@ export function createSpray({ scene, ground, marks, floor = -Infinity, random = 
   }
   lump.computeVertexNormals()
   const chunks = new InstancedMesh(lump, new MeshPhongMaterial({ ...wet, color: 0xffffff }), spec.chunks)
-  const tones = spec.tones.map(([tone, share]) => [new Color(tone), share])
+  const tones = spec.tones.map(([tone, share]) => [new Color(tone), share]), china = new Color(spec.china)
   function tone() {
     let left = random()
     return (tones.find(([, share]) => (left -= share) < 0) ?? tones[0])[0]
@@ -55,6 +55,20 @@ export function createSpray({ scene, ground, marks, floor = -Infinity, random = 
     Object.assign(drop, { size: size * lerp(...spec.size, random() ** 2.4), long: lerp(1.2, 3.4, random()), age: 0, live: true })
   }
 
+  function throwPiece(at, toward, color, { speed, wide, size, lift, long }) {
+    const piece = lumps[last]
+    if (!piece.live) busy++
+    aim(piece.go, toward, wide).multiplyScalar(speed * lerp(0.4, 0.9, random()))
+    piece.go.y += lift * lerp(0.7, 1.5, random())
+    piece.at.copy(at).addScaledVector(piece.go, 0.02)
+    piece.spin.set(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(26)
+    piece.turn.random()
+    Object.assign(piece, { size: size * lerp(...spec.piece, random() ** 1.6), long, age: 0, bounced: 0, live: true })
+    chunks.setColorAt(last, color)
+    chunks.instanceColor.needsUpdate = true
+    last = (last + 1) % lumps.length
+  }
+
   return {
     // It bursts out here. way is the direction it is thrown in, or null for
     // all around. Everything is in proportion to the setting.
@@ -65,19 +79,13 @@ export function createSpray({ scene, ground, marks, floor = -Infinity, random = 
       else way.set(0, 1, 0)
       const spread = wide ?? (toward ? 0.42 : 0.9)
       for (let i = 0; i < ceil(count * amount); i++) throwDrop(at, way, { speed, wide: spread, size, lift })
-      for (let i = 0; i < Math.round(pieces * amount); i++) {
-        const piece = lumps[last]
-        if (!piece.live) busy++
-        aim(piece.go, way, min(1, spread + 0.15)).multiplyScalar(speed * lerp(0.4, 0.9, random()))
-        piece.go.y += lift * lerp(0.7, 1.5, random())
-        piece.at.copy(at).addScaledVector(piece.go, 0.02)
-        piece.spin.set(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(26)
-        piece.turn.random()
-        Object.assign(piece, { size: size * lerp(...spec.piece, random() ** 1.6), long: lerp(0.45, 0.95, random()), age: 0, bounced: 0, live: true })
-        chunks.setColorAt(last, tone())
-        chunks.instanceColor.needsUpdate = true
-        last = (last + 1) % lumps.length
-      }
+      for (let i = 0; i < Math.round(pieces * amount); i++) throwPiece(at, way, tone(), { speed, wide: min(1, spread + 0.15), size, lift, long: lerp(0.45, 0.95, random()) })
+    },
+    // Bits of a china mask. There is no blood in those, so there are always
+    // as many.
+    chips(at, { way: toward, count = 7, speed = 2.6, size = 0.6 } = {}) {
+      way.copy(toward).normalize()
+      for (let i = 0; i < Math.round(count); i++) throwPiece(at, way, china, { speed, wide: 0.6, size, lift: 1.3, long: 0.28 })
     },
     // One drop falls off something.
     drip(at, size = 1) {

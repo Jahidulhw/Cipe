@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import { createActor } from '../clown/actor.js'
+import { createBoss } from '../clown/boss.js'
 import { createBunch } from '../clown/bunch.js'
 import { createEyes } from '../clown/eyes.js'
 import { createHints } from '../clown/hints.js'
@@ -25,7 +26,7 @@ export function createStory({ sounds, save, search = '' }) {
   const keepsake = createFlower({ toneMapped: false, height: 0.21, daylight: 0.34, bloody: true })
   let again = query.has('tour') // once more, whatever the save says
   let from = query.get('part') // and from this part on
-  let later = false // or a later trip, whatever the save says
+  let later = null // or a later trip, whatever the save says: all of it, or its last fight
   const here = id => id === settings.tour.map
   const waiting = id => here(id) && !later && (again || !save.story)
   function finished(how) {
@@ -35,7 +36,7 @@ export function createStory({ sounds, save, search = '' }) {
   }
 
   // Her story, from the door or from a later part.
-  async function tell({ built, layout, sounds: soundtrack, pause, blood, stain, trip }) {
+  async function tell({ built, layout, sounds: soundtrack, pause, blood, stain, trip, bodies }) {
     const { scene } = built
     const body = createBody()
     const place = createPlace(layout)
@@ -53,6 +54,8 @@ export function createStory({ sounds, save, search = '' }) {
     props.her = visitor.rig
     body.hands = start?.hands ?? null
     const hints = createHints({ actor, eyes, body })
+    // Only if he skips it. Otherwise the clown waits for the next trip.
+    const boss = createBoss({ scene, actor, eyes, layout, blood, speaker, sounds, music: soundtrack, trip, body, stain })
     let over = false, skipped = false
     return {
       body, visitor,
@@ -76,7 +79,9 @@ export function createStory({ sounds, save, search = '' }) {
           finished('told')
         }
         if (dt > 0 && !skipped) hints.update(dt, { cipe, view, part: tour.part, scene: tour.scene })
+        boss.update(dt, cipe, view)
         actor.update(dt, cipe)
+        bloom.hush = boss.tune
         bloom.update(dt, cipe, yaw)
         speaker.update(cipe, yaw)
         return told
@@ -87,6 +92,7 @@ export function createStory({ sounds, save, search = '' }) {
         hints.leave()
         props.clear()
         bloom.begin()
+        bodies.boss = boss.arrive
         finished('skipped')
       },
       pause(on) {
@@ -97,31 +103,40 @@ export function createStory({ sounds, save, search = '' }) {
       leave() {
         visitor.leave()
         hints.leave()
+        boss.leave()
         bloom.leave()
         speaker.silence()
         actor.dispose()
         props.dispose()
       },
-      actor, hints, speaker, bloom,
+      actor, hints, speaker, bloom, boss,
       get state() { return { ...visitor.state, ask: body.ask, hands: body.hands, hint: hints.state, skipped } },
     }
   }
 
-  // Later on. He finds her flower there, and it hums.
-  async function visit({ built, layout, sounds: soundtrack, pause }) {
+  // Later on. He finds her flower there, and it hums. The clown is the last to
+  // come, and this time Cipe can do something about it.
+  async function visit({ built, layout, sounds: soundtrack, pause, blood, stain, trip, bodies }) {
     const { scene } = built, place = createPlace(layout), body = createBody()
-    const { him: at, her } = starts.later
+    const last = ['boss', 'finish'].includes(later), { him: at, her } = starts[last ? 'boss' : 'later']
+    const actor = createActor({ scene, ground: layout.terrain.elevation, speaker, seed: layout.seed })
+    await pause()
+    const boss = createBoss({ scene, actor, eyes: createEyes(layout), layout, blood, speaker, sounds, music: soundtrack, trip, body, stain, nearly: later === 'finish' })
+    bodies.boss = boss.arrive
     const bloom = createBloom({ scene, place, sounds, music: soundtrack })
     await bloom.prepare(pause)
     bloom.begin()
     return {
-      body, touring: false, over: false,
+      body, last, touring: false, over: false,
       begin: later ? { at, her } : null,
       start() {
-        later = false
+        later = null
         return false
       },
-      update(dt, { cipe, yaw }) {
+      update(dt, { cipe, yaw, view }) {
+        boss.update(dt, cipe, view)
+        actor.update(dt, cipe)
+        bloom.hush = boss.tune
         bloom.update(dt, cipe, yaw)
         speaker.update(cipe, yaw)
         return null
@@ -132,19 +147,22 @@ export function createStory({ sounds, save, search = '' }) {
         speaker.pause(on)
       },
       leave() {
+        boss.leave()
         bloom.leave()
         speaker.silence()
+        actor.dispose()
       },
-      bloom, speaker, state: null,
+      actor, bloom, boss, speaker, state: null,
     }
   }
 
   return {
     waiting, speaker,
     // For testing: what the next trip there is. A part of her story, 'start'
-    // for all of it, 'later' for a trip after it, or null for what is due.
+    // for all of it, 'later' for a trip after it, 'boss' or 'finish' for the
+    // end of that one, or null for what is due.
     next(part) {
-      later = part === 'later'
+      later = ['later', 'boss', 'finish'].includes(part) ? part : null
       again = Boolean(part) && !later
       from = again && part in starts ? part : null
     },

@@ -3,11 +3,12 @@ import { difficulty } from './layout.js'
 
 // A trip ends only after every scheduled creature has spawned and died.
 // A failed spawn reserves its place, including the single final boss.
-export function createRun(level = 0) {
+// last goes straight to the boss, for testing.
+export function createRun(level = 0, { last = false } = {}) {
   const settings = difficulty(level)
   const waves = [...journey.waves, ['boss']]
-  let time = 0, wait = settings.quiet, retry = 0
-  let index = 0, sent = 0
+  let time = 0, wait = last ? 3 : settings.quiet, retry = 0
+  let index = last ? waves.length - 1 : 0, sent = 0
   const run = {
     level, settings, phase: 'quiet',
     get time() { return time },

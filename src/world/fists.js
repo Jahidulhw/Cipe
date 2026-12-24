@@ -51,10 +51,11 @@ export function poseHold(hand, seconds, object, offset) {
   object.rotation.set(0.26, 0, 0.1)
 }
 
-export function poseFist(hand, extension, seconds) {
-  const { guard, jab, bob, frequency } = fistView
+// grab brings both hands up around something in front of him, from 0 to 1.
+export function poseFist(hand, extension, seconds, grab = 0) {
+  const { guard, jab, hold, bob, frequency } = fistView
   const side = Math.sign(hand.scale.x)
-  const at = key => MathUtils.lerp(guard[key], jab[key], extension)
+  const at = key => MathUtils.lerp(MathUtils.lerp(guard[key], jab[key], extension), hold[key], grab)
   const drift = Math.sin(seconds * frequency + side) * bob * (1 - extension)
   hand.position.set(side * at('x'), at('y') + drift, at('z'))
   hand.rotation.set(at('pitch'), side * at('yaw'), side * at('roll'), 'ZXY')

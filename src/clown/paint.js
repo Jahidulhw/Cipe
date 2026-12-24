@@ -1,5 +1,6 @@
 import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping, Vector2, Vector3 } from 'three'
 import { createRandom } from '../world/random.js'
+import { clown } from './settings.js'
 
 let grime = null
 // Four seamless patterns in one picture: soft blotches, fine grain, how far
@@ -87,7 +88,7 @@ const pattern = `
     c = mix(c,vec3(.008,.013,.024),.95*socket);
     float grin = e.y + .172 - .104*pow(min(1.6,abs(q.x/face.z)/.127),2.2);
     c = mix(c,vec3(.12,.014,.016),(1.-smoothstep(.018,.062,abs(grin)+.03*(fine.r-.5)))*step(0.,q.z)*step(abs(q.x/face.z),.15)*.8);
-    c = mix(c,mix(vec3(.17,.112,.088),vec3(.075,.006,.006),min(1.,crack*2.)),chip*.92);
+    c = mix(c,mix(vec3(.17,.112,.088),vec3(.075,.006,.006),min(1.,crack*2.)*step(.001,blood)),chip*.92);
     c = mix(c,vec3(.018,.009,.007),gap*(.82+.18*crack));
     c = mix(c,c*vec3(.55,.47,.38),dirt*.7);
     rough = .55;
@@ -130,7 +131,7 @@ const uniformsFor = (size, face, sleeve) => ({
 export function createPaint(shape) {
   const size = shape.height / 2.9
   const uniforms = uniformsFor(size, [0.057 * shape.scale / size, shape.eyes / size, shape.scale / size], shape.sleeve.map(v => v / size))
-  const hide = new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, toneMapped: false, emissive: 0xffdfcb, emissiveIntensity: 0 })
+  const hide = new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, toneMapped: false, emissive: 0x000000, emissiveIntensity: 0 })
   hide.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = shader.vertexShader
@@ -162,8 +163,15 @@ export function createPaint(shape) {
   }
   hide.customProgramCacheKey = () => 'clown'
   const glow = new MeshBasicMaterial({ vertexColors: true, toneMapped: false })
+  const pale = new Color(0xffdfcb), red = new Color(0xff1408)
   return {
     hide, glow, uniforms,
+    // Hit just now, from 0 to 1. With blood about it is a red flash, so what
+    // is already on him still shows.
+    flash(share, bloody) {
+      hide.emissive.copy(bloody ? red : pale)
+      hide.emissiveIntensity = share * (bloody ? clown.flash.red : clown.flash.pale)
+    },
     dispose() {
       hide.dispose()
       glow.dispose()

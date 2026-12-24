@@ -120,6 +120,14 @@ export function createStains({ renderer, uniforms, shapes, low = false, spec = b
   }
 
   return {
+    // The shaders, before the first drop falls.
+    compile() {
+      const was = renderer.getRenderTarget()
+      renderer.setRenderTarget(target)
+      const made = [paint, cast].map(material => renderer.compileAsync(new Mesh(geometry, material), camera))
+      renderer.setRenderTarget(was)
+      return Promise.all(made)
+    },
     // Paint it again if anything has changed, around where he stands.
     update(marks, at, changed) {
       const step = spec.size / target.width

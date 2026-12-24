@@ -300,4 +300,5 @@ export const starts = {
   loss: { her: [47.2, -18.8], him: [46.1, -16.6], hands: 'flower' },
   turn: { her: [47.6, -20], him: [47.4, -19.6] },
   later: { her: [47.6, -20], him: [45.2, -16.1] }, // her flower, once she is gone
+  boss: { her: [-16, -3], him: [-9.5, 14.2] },
 }

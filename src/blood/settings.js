@@ -20,7 +20,7 @@ export const blood = {
   spray: {
     drops: 340, chunks: 40, gravity: 10.5, leaves: 0.13, life: 2.4, rest: 7,
     size: [0.007, 0.034], piece: [0.022, 0.085], color: 0x4b0407,
-    tones: [[0x4a0508, 0.62], [0x2b0205, 0.2], [0x7d6d62, 0.09], [0x3b2f14, 0.09]],
+    tones: [[0x4a0508, 0.62], [0x2b0205, 0.2], [0x7d6d62, 0.09], [0x3b2f14, 0.09]], china: 0xcfc6b2,
   },
   // The mist when something bursts: at most this many puffs, how long each
   // lasts, how big it starts, how much it grows and how thick it is.

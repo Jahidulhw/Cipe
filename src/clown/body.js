@@ -82,7 +82,9 @@ export function createClownBodies({ scene, ground, blood = null, speaker = null,
     if (sinks > 1.6) return true
   }
 
-  function makeBody(type) {
+  function makeBody(type, monster) {
+    // The big one has a body of his own.
+    if (type === 'boss' && makeBody.boss) return makeBody.boss(monster)
     const build = type === 'brute' ? 'stout' : 'small'
     const one = ready(free[build].pop() ?? create(build)), { rig, state } = one
     return {
@@ -97,7 +99,7 @@ export function createClownBodies({ scene, ground, blood = null, speaker = null,
         })
         const hurt = 1 - max(0, m.health) / m.maxHealth
         rig.paint.uniforms.blood.value = amount() * max(one.wet, 1.7 * hurt)
-        rig.paint.hide.emissiveIntensity = 0.15 * m.flash / combat.flash
+        rig.paint.flash(m.flash / combat.flash, amount() > 0)
         rig.update(dt, state)
       },
       rayDistance: (origin, direction, limit) => rayRods(one.rods, origin, direction, limit),
@@ -111,7 +113,7 @@ export function createClownBodies({ scene, ground, blood = null, speaker = null,
         const part = amount() < 1 ? null : how.head && how.shot ? 'head' : how.heavy ? 'chest' : null
         if (part) gone(rig.bones[part])
         one.dying = { time: 0, spurt: 0, off: part, x: how.x, z: how.z, push: 2.6, forward: how.x * sin(m.facing) + how.z * cos(m.facing) > 0 ? 1 : -1 }
-        rig.paint.hide.emissiveIntensity = 0
+        rig.paint.flash(0)
         rig.paint.uniforms.blood.value = amount() * 1.9
         fallen.push(one)
         speaker?.play('squeal', { at: { x: m.x, y: m.y + 0.8, z: m.z }, speed: (build === 'small' ? 1.15 : 0.72) + 0.2 * random(), plain: true })

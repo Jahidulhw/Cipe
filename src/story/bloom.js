@@ -33,6 +33,7 @@ export function createBloom({ scene, place, sounds, music = null, settings = gui
 
   return {
     at: heart, voice,
+    hush: false, // it doesn't hum while her tune is played
     prepare: pause => voice.prepare(pause, ['hum']),
     get grown() { return grown },
     begin() { grown = true },
@@ -49,7 +50,7 @@ export function createBloom({ scene, place, sounds, music = null, settings = gui
       flower.shine(breath * 1.15)
       pool.material.opacity = spec.light * breath
       light.update(dt, spec.light, heart)
-      voice.hum(true)
+      voice.hum(!this.hush)
       voice.update(dt, heart, cipe, yaw)
     },
     pause: on => voice.pause(on),

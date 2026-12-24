@@ -22,6 +22,8 @@ export const clown = {
   wave: 3.1, // how fast he waves, in radians a second
   // The key in his back: clicks a second, and how far it turns with each.
   key: { clicks: 2.4, turn: 0.42 },
+  // How bright any of them gets when hit, with blood and without.
+  flash: { red: 0.13, pale: 0.12 },
   // Seconds a beat: his waltz, and her tune on the piano.
   waltz: { beat: 0.8 },
   piano: { beat: 0.94 },
@@ -30,6 +32,7 @@ export const clown = {
   sounds: {
     squeak: [0.5, 2.5, 1], toy: [0.9, 3, 0.7], rubber: [0.35, 2, 1], pop: [0.8, 6, 0.6], crack: [1, 40, 0.3], awful: [1, 40, 0.3],
     squeal: [0.45, 3, 0.8], patter: [0.5, 40, 0.3], birds: [0.5, 12, 0.5], waltz: [0.42, 7, 0.5], piano: [0.62, 40, 0.3],
+    ratchet: [0.75, 6, 0.4], whoosh: [0.6, 4, 0.6], thud: [0.95, 7, 0.4], chip: [0.6, 5, 0.5], tear: [0.9, 6, 0.5],
   },
   // His balloon: how wide, how long its string is, how hard it pulls up, how
   // much air slows it, and how the wind moves it.
@@ -74,6 +77,8 @@ export const clown = {
     brute: { share: 0.35, health: 108, speed: 1.9, radius: 0.66, height: 2.03, damage: 19, cooldown: 1.5, windup: 0.57, reach: 0.65, stride: 2.4 },
     // Himself, on the way home. Nothing stops him, and he never runs.
     stalker: { share: 0, health: Infinity, speed: 1.15, radius: 0.36, height: 2.93, damage: 28, cooldown: 2.1, windup: 0.62, reach: 0.95, stride: 1.6, weight: 0, steady: true },
+    // And on any later trip, after the waves. His blows are further down.
+    boss: { name: 'The Wind-Up Clown', share: 0, health: 760, speed: 1.45, radius: 0.42, height: 2.93, damage: 22, cooldown: 1.6, windup: 0.95, reach: 2.1, stride: 1.6, weight: 0.12, steady: true, slam: 3.1, enrage: 0.5, frenzy: 1.2, recovery: 0.65 },
   },
   // The small ones that come after him. rise is how long they take to pop up,
   // topple to fall over, and lies how long they stay there, at most kept of
@@ -103,6 +108,39 @@ export const clown = {
     // Balloons on the way: metres along it, how far beside it, and how near
     // Cipe comes before one bursts.
     balloons: { count: 7, along: [9, 18, 28, 38, 48, 58, 68], aside: 1.3, near: 2.3, size: 1, drops: 120 },
+  },
+
+  // Revenge: the boss of the map, once she is gone. The music stops, he stands
+  // there while the toy winds up, and then he walks. He still never runs.
+  boss: {
+    hush: 0.5, stands: 2.6, turn: 5,
+    // His two blows. The key in his back spins before each. He starts one when
+    // Cipe is within reach of him, it goes as far as range, and arc is how far
+    // to each side, in radians. The last bit before a sweep he can't turn any
+    // more, and he takes a step into it.
+    blows: {
+      sweep: { share: 0.62, tell: 'Sweep · Back off', windup: 0.95, recovery: 0.65, damage: 22, reach: 2.1, slam: 3.1, cooldown: 1.2, arc: 1.3, fixed: 0.22, step: 5.6 },
+      slam: { share: 0.38, tell: 'Slam · Get clear', windup: 1.3, recovery: 0.9, damage: 32, reach: 2.7, slam: 4.3, cooldown: 1.7, arc: Math.PI, fixed: 0, step: 0 },
+    },
+    // Nearer when nobody looks, as on the way home. Looked at from this far
+    // for too long, the lights go out for a moment and he has come this much
+    // of the way, but never nearer than least.
+    stalk: { unseen: 1.4, near: [6.5, 4.2], closing: 40, ahead: 0 },
+    flick: { far: 7, after: 3.6, dark: 0.1, share: 0.52, least: 3.6 },
+    // His mask breaks as he is hurt: how much of him is gone, and the cracks.
+    // Each time it is dark for this long, and he is somewhere behind Cipe.
+    cracks: [[0, 0.12], [0.25, 0.34], [0.5, 0.58], [0.75, 0.82], [1, 1]], slips: 0.16,
+    // His balloon bursts in Cipe's face, the first time he is this near.
+    pops: 2.7, drops: 130,
+    // He calls small ones when this much is gone.
+    calls: [0.5, 0.78], small: 3, every: 0.55,
+    // At the end he goes down on his knees. Cipe can finish him from this
+    // near. After so long he falls over by himself.
+    down: { falls: 0.7, near: 2.8, waits: 18 },
+    // The end, by hand: how near Cipe stands, the blows, when he takes hold of
+    // the head and how long it holds, and when Cipe can walk again. Then the
+    // body goes over, and her tune begins.
+    finish: { stand: 1.2, jabs: [[0.34, 1], [0.78, -1], [1.2, 1]], grab: 1.6, holds: 0.36, free: 2.45, over: 0.6, spurts: 2, tune: 1.5 },
   },
 
   // During the tour he stands far away three times, and waves. For each, the

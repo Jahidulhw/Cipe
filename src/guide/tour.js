@@ -12,11 +12,13 @@ export const createBody = () => ({
   first: false, // he sees through his own eyes
   arms: { x: 0, y: 1, z: 0, yaw: 0 }, // between his forearms when they're held out
   ask: '', key: 'E', share: null, // what a key would do now, and how far a hold has got
-  hands: null, // 'her', 'stone' or 'flower'
+  hands: null, // 'her', 'stone', 'flower' or his bare 'fists'
+  jab: 0, grab: 0, // a punch with his right (1) or left (-1), and how far out both hands are
   armed: true, // fists or a gun, if there is nothing else in his hands
   seat: null, kneel: null, low: 0, bowed: 0, still: false, pace: 1, // how he sits, kneels and moves
   look: null, shove: null, put: null, dark: 0, // a point his view turns to, a push, a place to put him, and black
   aside: 0, // how far the shoulder view moves over to show who he is with
+  round: 0, // and how far round, to see both from the side
 })
 
 // What she does, scene by scene. Each scene is a generator that runs a step

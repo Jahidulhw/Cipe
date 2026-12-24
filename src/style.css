@@ -277,6 +277,7 @@ kbd:last-child {
   background: radial-gradient(ellipse at center, transparent 45%, #d01818c0 100%);
 }
 .run-fade { position: absolute; inset: 0; background: #07050b; opacity: 0; }
+#run.warming > :is(.run-wave, .run-hurt) { display: block; opacity: 0.01 !important; }
 /* The room's own prompt is replaced by the run's while beyond the door. */
 .in-world #hotbar, .in-world #prompt, .in-world #toast { display: none !important; }
 #hotbar, .run-info { transition: opacity 1.8s; }

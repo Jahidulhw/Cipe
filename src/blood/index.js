@@ -19,6 +19,7 @@ export async function createBlood({ renderer, scene, look, layout, level = blood
   const shapes = uniforms?.stains ? await shapesTexture(pause) : null
   if (!shapes) marks.level = blood.levels.off
   const stains = shapes && createStains({ renderer, uniforms, shapes, low })
+  await stains?.compile()
   const onWalls = shapes && createWallMarks({ scene, shapes, sun: uniforms.sun.value.toArray() })
   const spray = shapes && createSpray({ scene, ground: elevation, marks, floor: layout.water })
   const mist = shapes && createMist({ scene })

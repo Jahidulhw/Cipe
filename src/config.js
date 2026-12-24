@@ -325,6 +325,9 @@ export const world = {
   scene: { back: 2.5, lift: 0.4, shoulder: 1.05, ease: 1.5 },
   // And nearer still while he kneels.
   kneel: { back: 2.05, lift: 0.3, shoulder: 0.5 },
+  // Face to face with someone, it comes round to see them both from the side:
+  // turned this far, around a point this far ahead of him.
+  side: { back: 2.35, lift: 0.12, shoulder: 0, turn: 0.95, ahead: 0.6, ease: 2.8 },
 }
 
 export const bay = {
@@ -430,6 +433,7 @@ export const combat = {
 export const fistView = {
   guard: { x: 0.19, y: -0.14, z: -0.36, pitch: -0.44, yaw: 2.19, roll: 0.65 },
   jab: { x: 0.021, y: -0.018, z: -0.58, pitch: -1.03, yaw: 0.28, roll: 0.45 },
+  hold: { x: 0.15, y: -0.02, z: -0.6, pitch: -0.9, yaw: 0.9, roll: 1.2 }, // both hands around something
   bob: 0.003, frequency: 3.8,
 }
 

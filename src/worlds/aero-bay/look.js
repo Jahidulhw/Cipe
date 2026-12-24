@@ -66,7 +66,7 @@ export async function buildLook(scene, layout, renderer, pause, lowGraphics) {
       cut = corruption.slow
       breaking = true
     },
-    finishFrame:interference.draw,
+    finishFrame:interference.draw, compile:interference.compile,
     update(dt) {
       uniforms.time.value += dt
       if (uniforms.elapsed.value < 0 && (gloom || dusk)) {

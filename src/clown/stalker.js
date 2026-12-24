@@ -80,25 +80,28 @@ export function createStalker({ m, actor, eyes, layout, blood, random = Math.ran
     return null
   }
 
+  // He is there now, if there is a place like that.
+  function slip(cipe, view, home) {
+    const p = nearer(cipe, view, home)
+    if (!p) return false
+    jumps++
+    unseen = 0
+    Object.assign(m, p, { y: terrain.elevation(p.x, p.z), facing: atan2(cipe.x - p.x, cipe.z - p.z), pushX: 0, pushZ: 0, winding: 0, held: waits })
+    Object.assign(state, p, { yaw: m.facing })
+    return true
+  }
+
   // His shoes print, and he drips as he goes.
   actor.onStep = (side, x, y, z, yaw) => blood?.marks.print('shoe', side, x, z, yaw, { wide: 0.1, long: 0.235, strength: 0.95 })
   return {
     get jumps() { return jumps },
     get unseen() { return unseen },
+    slip,
     update(dt, { cipe, view, home }) {
       time += dt
       const gap = hypot(m.x - cipe.x, m.z - cipe.z), seen = !hidden(view, m)
       unseen = seen ? 0 : unseen + dt
-      if (unseen > spec.unseen && gap > spec.near[0] * 1.3) {
-        const p = nearer(cipe, view, home)
-        unseen = p ? 0 : unseen - 0.15
-        if (p) {
-          jumps++
-          Object.assign(m, p, { y: terrain.elevation(p.x, p.z), facing: atan2(cipe.x - p.x, cipe.z - p.z), pushX: 0, pushZ: 0, winding: 0, age: m.age })
-          Object.assign(state, p, { yaw: m.facing })
-          m.held = waits
-        }
-      }
+      if (unseen > spec.unseen && gap > spec.near[0] * 1.3 && !slip(cipe, view, home)) unseen -= 0.15
       if (!blood?.marks.level.amount) return
       drips -= dt
       if (drips < 0) {

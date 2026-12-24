@@ -74,6 +74,17 @@ export function createHud(root = document.body) {
   }
 
   return {
+    // The browser takes a moment the first time it draws a new kind of glow.
+    // Have it draw the ones that come later once now, too faint to see.
+    warm() {
+      const show = on => {
+        hud.classList.toggle('warming', on)
+        parts.wave.classList.toggle('boss', on)
+        parts.wave.classList.toggle('warning', on)
+      }
+      show(true)
+      setTimeout(show, 300, false)
+    },
     world(on) {
       document.body.classList.toggle('in-world', on)
       rewardTime = 0
@@ -84,20 +95,21 @@ export function createHud(root = document.body) {
     // Nothing on the screen but the room, for a while.
     bare(on) { set('bare', on, v => document.body.classList.toggle('bare', v)) },
     carrying(on) { set('carry', on, v => parts.carry.classList.toggle('shown', v)) },
-    encounter(run, list) {
+    // types is who can come here.
+    encounter(run, list, types = monsters.types) {
       set('locked', run.locked, v => parts.wave.classList.toggle('shown', v))
       if (!run.locked) return
-      const boss = run.phase === 'boss' && list[0]
+      const boss = run.phase === 'boss' && list.find(m => m.type === 'boss')
       set('boss', Boolean(boss), v => parts.wave.classList.toggle('boss', v))
       const waiting = run.phase === 'quiet' || run.phase === 'break'
       const title = run.final ? boss ? boss.spec.name : 'Final boss' : `Wave ${run.wave} / ${run.waveCount}`
       const status = waiting ? `Starts in ${Math.ceil(run.countdown)}s`
-        : boss ? boss.winding ? 'Slam · Dodge' : `${Math.ceil(boss.health)} / ${Math.ceil(boss.maxHealth)}`
-        : run.final ? monsters.types.boss.name : `${run.pending + list.length} left`
+        : boss ? boss.down ? 'Finish him' : boss.winding ? boss.spec.tell ?? 'Slam · Dodge' : `${Math.ceil(boss.health)} / ${Math.ceil(boss.maxHealth)}`
+        : run.final ? types.boss.name : `${run.pending + list.length} left`
       set('title', title, v => { parts.title.textContent = v })
       set('status', status, v => { parts.progress.textContent = v })
       set('warning', Boolean(boss?.winding), v => parts.wave.classList.toggle('warning', v))
-      if (boss) set('bossHp', boss.health / boss.maxHealth, v => { parts.boss.style.width = `${v*100}%` })
+      if (boss) set('bossHp', Math.max(0, boss.health) / boss.maxHealth, v => { parts.boss.style.width = `${v*100}%` })
     },
     homeward(marker) {
       set('homeShown', !!marker, v => parts.home.classList.toggle('shown', v))

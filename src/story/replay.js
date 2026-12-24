@@ -1,6 +1,6 @@
 // For testing, in development only: J lists the parts of her story, and the
 // key beside one plays it from there. home is the first time back in the room
-// without her, and later is any trip there after that.
+// without her, later is any trip there after that, and boss is how that ends.
 export const parts = [
   { key: '1', id: 'start', name: 'She says hello' },
   { key: '2', id: 'globe', name: 'The globe' },
@@ -13,6 +13,8 @@ export const parts = [
   { key: '9', id: 'turn', name: 'The turn' },
   { key: '0', id: 'home', name: 'Home without her' },
   { key: 'L', id: 'later', name: 'A later visit' },
+  { key: 'B', id: 'boss', name: 'Its boss' },
+  { key: 'F', id: 'finish', name: 'The boss, nearly beaten' },
 ]
 const codeOf = ({ key }) => (/\d/.test(key) ? 'Digit' : 'Key') + key
 

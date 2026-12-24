@@ -196,7 +196,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // the door has ever been open, draw everything on both sides of it once,
   // whole and cut at the doorway, into one pixel. The room is drawn over it
   // before anyone sees that.
-  async function warmPortal(scene, cut, toWorld, link, pause) {
+  async function warmPortal({ scene, finishFrame }, cut, toWorld, link, pause) {
     for (const [target, plane, end] of [[roomScene, roomCut, roomEnd], [scene, cut, link.world]]) {
       for (const planes of [[], [plane]]) {
         if (space !== 'room') return
@@ -217,6 +217,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         try {
           renderer.render(target, follow)
           stained.try(() => renderer.render(target, follow))
+          if (target === scene) finishFrame?.(false, true)
         } finally {
           for (const node of culled) node.frustumCulled = true
           follow.layers.mask = mask
@@ -270,11 +271,19 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       spawn: type => w.horde.spawn(camera.position, visibleFrom(viewNow()), type),
       place: (type, at, body) => w.horde.place(type, at, camera.position, body),
       get alive() { return w.horde.list.filter(m => Number.isFinite(m.health)).length },
+      get list() { return w.horde.list },
+      strike,
+      // The boss has gone down for good.
+      fell(m) {
+        w.horde.remove(m)
+        sounds.kill()
+        reward(coinSpec.kill[m.type], 'Boss defeated')
+      },
     }
-    const tale = await story.join({ map, built, layout, sounds: soundtrack, pause, blood, trip, stain(level) { stained.level = level } })
+    const tale = await story.join({ map, built, layout, sounds: soundtrack, pause, blood, trip, bodies: makeBody, stain(level) { stained.level = level } })
     // Compile the world's shaders, plain and cut at the doorway, before it shows.
     await pause()
-    await Promise.all([compileViews(built.scene, cut), tale && compileHands(), bothSides])
+    await Promise.all([compileViews(built.scene, cut), built.look.compile?.(), tale && compileHands(), bothSides])
     await meetShaders(pause)
     // A dev selection may change while shaders compile. Keep builds serial
     // and never show a stale preview, even with several quick key presses.
@@ -287,17 +296,20 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       preparing = false
       return prepare()
     }
-    if (level === 0) await warmPortal(built.scene, cut, toWorld, link, pause)
+    if (level === 0) {
+      hud.warm()
+      await warmPortal(built, cut, toWorld, link, pause)
+    }
     const rng = createRandom(seed ^ 0x9e3779b9)
     w = {
       level, layout, built, link, toWorld, toRoom, cut, rng, effects,
       sounds: soundtrack, story: tale, posture: createPosture(), keepsake: null, clock: 0, blood, makeBody, targets, pace: 0,
-      entered: false, run: null, horde: null,
+      entered: false, broken: false, run: null, horde: null,
       health: combat.health, hurtSafe: 0, carrying: false,
       push: { x: 0, z: 0 }, dodge: null, dodgeWait: 0,
       punch: null, punchWait: 0, side: 1, canWait: 0, cans: [], third: views.thirdPerson, air: 0, rise: 0, shots: 0,
       boom: new Vector3(), boomReady: false,
-      slot: 0, guns: new Map(), trigger: false, pulled: false, aiming: false, aim: 0, kick: 0, flash: 0, aside: 0,
+      slot: 0, guns: new Map(), trigger: false, pulled: false, aiming: false, aim: 0, kick: 0, flash: 0, aside: 0, round: 0, turned: 0,
       cameraBoxes: layout.boxes,
     }
     preparing = false
@@ -384,6 +396,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // The first wave turns the day, or her story does. how says how it breaks.
   function breakDay(how) {
     const { look } = w.built
+    w.broken = true
     if ('gore' in look) look.gore = w.blood.level.bay
     w.built.turn(w.sounds, how)
   }
@@ -399,7 +412,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       w.entered = true
       rotation.entered(w.layout.map)
       doorsOpened++
-      w.run = createRun(w.level)
+      w.run = createRun(w.level, { last: w.story?.last })
       w.layout.seal(true)
       doorway.set(false)
       setDoorway(false)
@@ -954,7 +967,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
   // Third person: over the right shoulder, pulled in front of cover. The
   // boom may pass back through the doorway, leaving the lens in the room.
-  const pivot = new Vector3(), look = new Vector3(), desired = new Vector3(), boomDirection = new Vector3()
+  const pivot = new Vector3(), look = new Vector3(), desired = new Vector3(), boomDirection = new Vector3(), upwards = new Vector3(0, 1, 0)
   function boomBlock(direction, length) {
     let distance = rayBoxes(w.cameraBoxes, pivot, direction, length)
     if (w.run.locked) return distance
@@ -972,6 +985,21 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     }
     return distance
   }
+  // How far to the right the lens can be: not into a wall beside him.
+  function beside(yaw, far) {
+    const { margin } = world.camera
+    boomDirection.set(Math.cos(yaw), 0, -Math.sin(yaw))
+    return Math.min(far, Math.max(0, rayBoxes(w.cameraBoxes, camera.position, boomDirection, far + margin) - margin))
+  }
+  // The side of him and someone else with the most room to see them from.
+  function roomier() {
+    const { turn, ahead, back } = world.side, facing = camera.rotation.y
+    pivot.copy(camera.position)
+    pivot.x -= Math.sin(facing) * ahead
+    pivot.z -= Math.cos(facing) * ahead
+    const room = angle => rayBoxes(w.cameraBoxes, pivot, boomDirection.set(Math.sin(facing + angle), 0, Math.cos(facing + angle)), back + world.camera.margin)
+    return room(-turn) > room(turn) ? -1 : 1
+  }
   function placeFollow(dt) {
     const fov = baseFov * lerp(1, aiming.zoom, w.aim)
     if (follow.aspect !== camera.aspect || follow.fov !== fov) {
@@ -979,16 +1007,21 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       follow.fov = fov
       follow.updateProjectionMatrix()
     }
-    const spec = world.camera, { scene, kneel } = world
+    const spec = world.camera, { scene, kneel, side } = world
     w.aside = damp(w.aside, w.story?.body.aside ?? 0, scene.ease, dt)
-    // How the view hangs behind him: usually, in a scene, and on his knees.
-    const hang = part => lerp(lerp(spec[part], scene[part], w.aside), kneel[part], w.posture.low)
-    const yaw = camera.rotation.y
-    camera.getWorldDirection(look)
-    const shoulder = lerp(hang('shoulder'), aiming.shoulder, w.aim)
+    const round = w.story?.body.round ?? 0
+    if (!round && w.round < 0.01) w.turned = 0
+    if (round && !w.turned) w.turned = roomier()
+    w.round = damp(w.round, round, side.ease, dt)
+    // How the view hangs behind him: usually, in a scene, face to face with
+    // someone, and on his knees.
+    const hang = part => lerp(lerp(lerp(spec[part], scene[part], w.aside), side[part], w.round), kneel[part], w.posture.low)
+    const facing = camera.rotation.y, around = side.turn * w.turned * w.round, yaw = facing + around
+    camera.getWorldDirection(look).applyAxisAngle(upwards, around)
+    const shoulder = beside(yaw, lerp(hang('shoulder'), aiming.shoulder, w.aim))
     pivot.copy(camera.position)
-    pivot.x += Math.cos(yaw) * shoulder
-    pivot.z -= Math.sin(yaw) * shoulder
+    pivot.x += Math.cos(yaw) * shoulder - Math.sin(facing) * side.ahead * w.round
+    pivot.z -= Math.sin(yaw) * shoulder + Math.cos(facing) * side.ahead * w.round
     desired.copy(pivot).addScaledVector(look, -lerp(hang('back'), aiming.back, w.aim))
     desired.y += hang('lift')
     boomDirection.subVectors(desired, pivot)
@@ -1124,6 +1157,13 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
           w.push.z += body.shove.z * combat.pushDecay
         }
         body.put = body.shove = null
+        // A punch that is part of a scene. It lands where the scene says.
+        if (body.jab) {
+          w.side = body.jab
+          w.punch = { time: 0, done: true, side: body.jab }
+          sounds.swing()
+          body.jab = 0
+        }
         // The keys that brought him here don't get him up again.
         if (!wanted) w.settled = Boolean(body.seat || body.kneel)
         else if (w.settled && !body.still) standUp()
@@ -1197,7 +1237,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       const spawn = (type, fallback) => horde.spawn(camera.position, visibleFrom(viewNow()), type, fallback)
       // The first wave waits for the tour.
       for (const event of w.story?.touring ? [] : run.update(dt, horde.list.length, spawn)) {
-        if (event === 'wave' && run.wave === 1) breakDay()
+        if ((event === 'wave' || event === 'boss') && !w.broken) breakDay()
         if (event === 'boss') sounds.warn()
         if (event === 'clear') {
           openWay()
@@ -1238,7 +1278,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         gun.update(dt)
         if (wasReloading && !gun.reloading && gun.id === currentId()) sounds.loaded()
       }
-      const gun = w.guns.get(currentId())
+      if (!armed()) {
+        w.trigger = false
+        if (w.aiming) setAim(false)
+      }
+      const gun = armed() ? w.guns.get(currentId()) : null
       if (gun && (gun.bursting || (w.trigger && (gun.spec.auto || !w.pulled)))) {
         if (w.trigger) w.pulled = true
         fire(gun)
@@ -1259,8 +1303,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     // The rig solves its gait on a local floor at zero, independent of altitude.
     const inHands = armed() ? null : w.story.body.hands ?? 'none'
     keep(inHands)
-    const id = inHands ? null : currentId()
+    const id = inHands === 'fists' ? 'fist' : inHands ? null : currentId()
     const jab = w.punch ? Math.sin(clamp(w.punch.time / combat.punch.time, 0, 1) * Math.PI) : 0
+    const grab = w.story?.body.grab ?? 0
     const punching = [w.punch?.side < 0 ? jab : 0, w.punch?.side > 0 ? jab : 0]
     const floorY = elevation(camera.position.x, camera.position.z)
     camera.position.y = (w.eye ?? player.eyeHeight) + w.air
@@ -1271,7 +1316,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     // Kneeling, he sees his own arms around her.
     cipe.showArms(!w.third && inHands === 'her' && posture.low > 0.4)
     const pose = posture.sit > 0 ? { restWeight: posture.sit, bedPose: null, seated: () => true, standPose: { position: { y: player.eyeHeight }, pitch: camera.rotation.x } } : controls
-    cipe.update(camera, pose, dt, item, { air: w.air, fists: id === 'fist', punch: punching, gun: held?.spec, facing: posture.busy ? posture.facing : undefined, kneel: posture.low })
+    cipe.update(camera, pose, dt, item, { air: w.air, fists: id === 'fist', punch: punching.map(out => Math.max(out, 0.9 * grab)), gun: held?.spec, facing: posture.busy ? posture.facing : undefined, kneel: posture.low })
     camera.position.y += floorY
     cipe.model.position.y += floorY
     const aimFacing = camera.rotation.y + Math.PI
@@ -1313,7 +1358,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     })
 
     // While sealed the objective is the current wave. Afterward point home.
-    hud.encounter(w.story?.touring ? { locked: false } : run, horde.list)
+    hud.encounter(w.story?.touring ? { locked: false } : run, horde.list, horde.types)
     hud.homeward(run.locked ? null : homeMarker(view, camera.position, layout.door, innerWidth, innerHeight))
     hud.bars(w.health / combat.health, stamina.value / staminaSpec.max)
     hud.weapons(armed() ? slots() : [], w.slot)
@@ -1328,7 +1373,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     camera.position.x -= ahead * Math.sin(yaw)
     camera.position.z -= ahead * Math.cos(yaw)
     const frame = drawFromWorld(view)
-    if (!w.third && (id || viewModel.keepsakes[inHands])) drawHands(id, punching, viewModel.keepsakes[inHands])
+    if (!w.third && (id || viewModel.keepsakes[inHands])) drawHands(id, punching, viewModel.keepsakes[inHands], grab)
     camera.position.x += ahead * Math.sin(yaw)
     camera.position.z += ahead * Math.cos(yaw)
     if (frame !== 'room') built.finishFrame?.(frame === 'portal')
@@ -1336,11 +1381,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
   // First person: the hands over the world, following the camera.
   const handScale = new Vector3()
-  function drawHands(id, punching, keepsake) {
+  function drawHands(id, punching, keepsake, grab) {
     const fist = id === 'fist'
     viewModel.fists.forEach((hand, i) => {
       hand.visible = fist || (Boolean(keepsake) && i === 1)
-      if (fist) poseFist(hand, punching[i], w.clock)
+      if (fist) poseFist(hand, punching[i], w.clock, grab)
       else if (hand.visible) poseHold(hand, w.clock, keepsake.object, keepsake.offset)
     })
     camera.updateMatrixWorld()

@@ -24,6 +24,11 @@ export const recipes = {
   birds: [5, 9].map(n => () => birds(n)),
   waltz: pause => waltz(pause),
   piano: pause => piano(pause),
+  ratchet: () => ratchet(),
+  whoosh: [1, 2].map(n => () => whoosh(n)),
+  thud: () => thud(),
+  chip: [1, 2, 3].map(n => () => chip(n)),
+  tear: () => tear(),
 }
 
 // Bring a clip to this peak.
@@ -179,6 +184,73 @@ export function squeal(seed = 1) {
   }
   air(out, 0.05, 0.5, 0.5, u => 2400 - 1500 * u, 1.2, u => sin(PI * u) * (1 - u), random)
   return level(out, 0.6)
+}
+
+// His key, wound up fast until the spring lets go: a blow is coming. It lets
+// go after one second.
+export function ratchet() {
+  const random = createRandom(57), out = make(1.3)
+  for (let at = 0.01; at < 0.97;) {
+    const tight = 0.8 + 0.6 * at
+    for (const [f, a, d] of [[790, 0.4, 0.013], [1980, 0.5, 0.015], [3300, 0.32, 0.01], [5050, 0.17, 0.007]]) ring(out, at, f * tight * (1 + 0.02 * random()), a * (0.45 + 0.55 * at), d)
+    air(out, at, 0.009, 0.6, () => 3500 * tight, 1.4, u => (1 - u) ** 2, random)
+    at += 0.088 - 0.056 * at
+  }
+  let phase = 0
+  for (let n = 0; n < rate; n++) {
+    const u = n / rate
+    phase += (150 + 330 * u * u + 7 * sin(tau * 23 * u)) / rate
+    out[n] += 0.2 * u * u * (sin(tau * phase) + 0.5 * sin(tau * 2.01 * phase) + 0.3 * sin(tau * 3.02 * phase))
+  }
+  for (const [f, a, d] of [[96, 1, 0.05], [310, 0.9, 0.05], [1270, 0.5, 0.03]]) ring(out, 1, f, a, d)
+  return level(out, 0.7)
+}
+
+// A long arm and a loose sleeve, through the air.
+export function whoosh(seed = 1) {
+  const random = createRandom(seed * 53), out = make(0.5)
+  air(out, 0, 0.42, 1, u => 260 + 1250 * sin(PI * u) ** 1.5, 0.9, u => sin(PI * u) ** 2, random)
+  air(out, 0.04, 0.36, 0.5, u => 2100 - 900 * u, 1.6, u => sin(PI * u) ** 2 * (0.6 + 0.4 * sin(u * 70)), random)
+  return level(out, 0.6)
+}
+
+// Both fists on the ground.
+export function thud() {
+  const random = createRandom(29), out = make(1)
+  ring(out, 0, 43, 1.7, 0.2, 0.003)
+  ring(out, 0, 69, 1, 0.1, 0.002)
+  ring(out, 0, 133, 0.6, 0.04)
+  air(out, 0, 0.09, 1.3, () => 900, 0.8, u => (1 - u) ** 3, random)
+  air(out, 0.02, 0.7, 0.55, u => 380 - 250 * u, 0.8, u => (1 - u) ** 2.2, random)
+  for (let i = 0; i < 26; i++) ring(out, 0.05 + 0.6 * random() ** 1.6, 300 + 1500 * random() ** 2, 0.2 * random(), 0.004 + 0.01 * random())
+  return level(out, 0.9)
+}
+
+// A piece of his mask breaks, and the bits land.
+export function chip(seed = 1) {
+  const random = createRandom(seed * 17), out = make(0.9)
+  ring(out, 0, 240, 0.5, 0.02)
+  air(out, 0, 0.02, 1.8, () => 3900, 0.8, u => (1 - u) ** 2, random)
+  for (let i = 0; i < 15; i++) ring(out, 0.05 * random() ** 2, 1500 + 4200 * random(), 0.5 * random(), 0.006 + 0.016 * random())
+  for (let i = 0; i < 11; i++) ring(out, 0.2 + 0.55 * random() ** 1.3, 2300 + 3600 * random(), 0.2 * random() ** 1.5, 0.008 + 0.02 * random())
+  return level(out, 0.7)
+}
+
+// Something that was never meant to come off.
+export function tear() {
+  const random = createRandom(404), out = make(1.7)
+  // It gives a thread at a time, faster and faster, and then all at once.
+  for (let at = 0; at < 0.34;) {
+    air(out, at, 0.03, 0.5 + 1.6 * at, () => 600 + 1700 * random(), 1.3, u => (1 - u) ** 1.5, random)
+    ring(out, at, 210 + 500 * random(), 0.35, 0.007)
+    at += 0.045 - 0.09 * at
+  }
+  ring(out, 0.35, 58, 1.6, 0.09, 0.002)
+  ring(out, 0.35, 171, 1, 0.035)
+  air(out, 0.35, 0.12, 1.9, u => 1900 - 1200 * u, 0.8, u => (1 - u) ** 2, random)
+  // And what comes after, in time with a heart that hasn't noticed yet.
+  for (const [i, at] of [0.44, 0.76, 1.12].entries()) air(out, at, 0.3, 0.85 - 0.24 * i, u => 900 + 500 * sin(PI * u), 1.7, u => sin(PI * u) ** 0.8 * (0.6 + 0.4 * sin(u * 61)), random)
+  return level(out, 0.85)
 }
 
 // Heavy drops on grass and stone, over and over.

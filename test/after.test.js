@@ -61,13 +61,14 @@ test('her story is told once in a save, and having her flower is never taken bac
   fresh.tell('skipped')
   assert.ok(!story.waiting(guide.tour.map))
   assert.ok(createStory({ sounds, save: fresh, search: '?tour' }).waiting(guide.tour.map), 'the address can ask for it again')
-  // The list for testing can ask for any part of it, or for a later trip.
+  // The list for testing can ask for any part of it, or for a later trip and
+  // the fight at its end.
   const asked = createStory({ sounds, save: createSave(memory()) })
   for (const { id } of parts) {
     asked.next(id)
-    assert.equal(asked.waiting(guide.tour.map), id !== 'later', id)
+    assert.equal(asked.waiting(guide.tour.map), !['later', 'boss', 'finish'].includes(id), id)
   }
-  assert.ok(parts.every(({ id }) => id in starts || ['start', 'home'].includes(id)))
+  assert.ok(parts.every(({ id }) => id in starts || ['start', 'home', 'finish'].includes(id)))
   assert.equal(new Set(parts.map(({ key }) => key)).size, parts.length)
 })
 
@@ -110,12 +111,12 @@ test('with a full hotbar, something else goes back to its place to make room for
   assert.ok(guns.every(gun => items.slots().includes(gun.id)))
 })
 
-test('on later trips there is only a flower where she died, and it hums', async () => {
+test('on later trips there is only a flower where she died, it hums, and the clown waits for his fight', async () => {
   const save = createSave(memory())
   save.tell('told')
   const story = createStory({ sounds: { ready: () => null }, save })
   const layout = createLayout(3, 0, aeroBay), scene = new Scene(), levels = []
-  const world = { built: { scene }, layout, sounds: { duck: level => levels.push(level) }, pause: async () => {} }
+  const bodies = {}, world = { built: { scene }, layout, sounds: { duck: level => levels.push(level) }, pause: async () => {}, bodies, trip: { list: [], door: layout.door } }
   assert.equal(await story.join({ ...world, map: worlds.find(map => map.id !== aeroBay.id) }), null)
   const visit = await story.join({ ...world, map: aeroBay })
   assert.equal(visit.start(), false, 'nobody waits for him')
@@ -128,8 +129,10 @@ test('on later trips there is only a flower where she died, and it hums', async 
   assert.ok(levels.at(-1) < 0.8, 'the music gives way to it')
   assert.ok(Math.hypot(bloom.at.x - x, bloom.at.z - z) < 0.1)
   const flower = new Box3()
-  scene.traverse(part => { if (part.isMesh && part.geometry.type !== 'PlaneGeometry') flower.expandByObject(part, true) })
+  scene.traverseVisible(part => { if (part.isMesh && part.geometry.type !== 'PlaneGeometry') flower.expandByObject(part, true) })
   assert.ok(flower.getSize(new Vector3()).y < 0.8, 'it is only a flower')
+  assert.ok(!visit.actor.shown && visit.boss.phase === null)
+  assert.equal(bodies.boss, visit.boss.arrive, 'he is the last to come')
   visit.leave()
   assert.equal(scene.children.length, 0, 'and it leaves nothing behind')
 })

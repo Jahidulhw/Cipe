@@ -105,6 +105,10 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
       m.cooldown -= dt
       m.flash = Math.max(0, m.flash - dt)
       m.impact = Math.max(0, m.impact - dt)
+      if (m.down) { // beaten, but not dead yet
+        m.body?.sync(m)
+        continue
+      }
       let dx = player.x - m.x, dz = player.z - m.z
       const distance = Math.hypot(dx, dz)
       const reach = spec.radius + playerSpec.radius + spec.reach
@@ -116,7 +120,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
         if (!m.winding) {
           m.impact = spec.recovery ?? spec.windup
           m.cooldown = spec.cooldown / haste
-          if (clear) hurt(spec.damage, m)
+          if (clear && (m.body?.reaches?.(m, player) ?? true)) hurt(spec.damage, m)
         }
       } else if (clear && distance <= reach && m.cooldown <= 0) {
         m.winding = spec.windup
@@ -165,7 +169,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
       m.walk = Math.min(1, step / (spec.speed * dt || 1))
       const target = moving && step > 0 ? Math.atan2(mx, mz) : Math.atan2(player.x - m.x, player.z - m.z)
       const turn = target - m.facing
-      m.facing += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 12)
+      if (!m.fixed) m.facing += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 12)
       m.body?.sync(m)
     }
   }
@@ -179,11 +183,15 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
     m.pushZ += dz / length * push * weight
     m.flash = combat.flash
     m.health -= damage
-    if (m.health > 0) return false
+    if (m.health > 0 || m.body?.holds?.(m)) return false
+    remove(m)
+    return true
+  }
+  // Gone from the fight.
+  function remove(m) {
     m.dead = true
     list.splice(list.indexOf(m), 1)
     m.body?.remove(m)
-    return true
   }
 
   function clear() {
@@ -194,7 +202,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
   }
 
   // fence: the seal has gone, so keep them off the threshold.
-  return { list, types, spawn, place, update, hit, clear, chooseType, fence }
+  return { list, types, spawn, place, update, hit, remove, clear, chooseType, fence }
 }
 
 // Whether a point is hidden from the eye by tall cover or out of the view.

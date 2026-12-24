@@ -1,4 +1,4 @@
-import { CanvasTexture, EqualStencilFunc, FramebufferTexture, RepeatWrapping, ShaderMaterial, Vector2 } from 'three'
+import { Camera, CanvasTexture, EqualStencilFunc, FramebufferTexture, Mesh, PlaneGeometry, RepeatWrapping, ShaderMaterial, Vector2 } from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { bay } from '../../config.js'
 import { lensPaint } from '../../blood/lens.js'
@@ -135,8 +135,11 @@ export function createInterference(renderer, uniforms, lens = {}) {
   })
   const quad = new FullScreenQuad(material)
   return {
-    draw(throughDoor) {
-      if (uniforms.elapsed.value < 0) return
+    // Its shader, long before the day breaks.
+    compile:() => renderer.compileAsync(new Mesh(new PlaneGeometry(2,2),material),new Camera()),
+    // early draws it with nothing to change yet, so it is ready.
+    draw(throughDoor, early = false) {
+      if (uniforms.elapsed.value < 0 && !early) return
       renderer.getDrawingBufferSize(size)
       aspect.value = size.x/size.y
       if (frame.value?.image.width !== size.x || frame.value.image.height !== size.y) {

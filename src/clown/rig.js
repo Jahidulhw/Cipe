@@ -10,6 +10,7 @@ const { clamp, damp, lerp, smoothstep } = MathUtils
 const { abs, acos, atan2, cos, floor, hypot, max, min, PI, sin, sqrt } = Math
 const wrap = angle => atan2(sin(angle), cos(angle))
 const sides = [-1, 1] // his right, then his left
+const still = [0, 0, 0]
 
 // Each build is modelled once and kept.
 const shapes = new Map(), wholes = new Map()
@@ -93,7 +94,7 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
   const wide = clown.builds[build].shoulder + 0.18
 
   const between = ([least, most]) => least + random() * (most - least)
-  let time = random() * 10, cycle = random(), going = 0, tick = 0
+  let time = random() * 10, cycle = random(), going = 0, tick = 0, wound = random() * 24
   const eased = Object.fromEntries(Object.keys(gestures).map(name => [name, 0]))
   const arms = Object.fromEntries(sides.map(s => [s, { aim: poses.hang(s), now: poses.hang(s) }]))
   const face = { aim: [0, 0, 0], now: [0, 0, 0] } // his head: down, around, over
@@ -139,11 +140,13 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
   }
 
   // s: x, z, yaw and speed; look, a point in the world; from 0 to 1 the
-  // gestures above, hunch and kneel; fall, to 1 on his face or -1 on his
-  // back; size, and calm, without twitches.
+  // gestures above, hunch and kneel, and slump, down on his heels; fall, to 1
+  // on his face or -1 on his back; size, and calm, without twitches; wound, how
+  // fast the key turns; and knock, how far his head is knocked: down, around
+  // and over.
   // cycle, if given, is how far through his steps he is.
   function update(dt, s) {
-    const { x, z, yaw = 0, speed = 0, kneel = 0, fall = 0, hunch = 0 } = s
+    const { x, z, yaw = 0, speed = 0, kneel = 0, slump = 0, fall = 0, hunch = 0 } = s
     time += dt
     const level = ground(x, z)
     going = damp(going, smoothstep(speed, 0.04, 0.3 * sqrt(hip)), 9, dt)
@@ -159,7 +162,8 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
     const down = abs(fall), upright = 1 - max(kneel, down)
     const settle = sqrt(max(0.01, long ** 2 - min(reach, long * 0.8) ** 2)) - long - (0.008 + walk.bob * going) * hip
     const bob = walk.bob * hip * going * cos(4 * PI * (cycle - planted / 2))
-    const height = lerp(hip + settle + bob, thigh * 0.97 + 0.07, kneel)
+    const knees = thigh * lerp(0.97, 0.5, slump * (1 - down)) + 0.07
+    const height = lerp(hip + settle + bob, knees, kneel)
     const over = -cos(2 * PI * (cycle - planted / 2)) * going * upright // his weight, from boot to boot
     const slopeAt = (dx, dz) => atan2(level - ground(x + dx * 0.5, z + dz * 0.5), 0.5)
     const slope = slopeAt(sin(yaw), cos(yaw))
@@ -182,10 +186,11 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
       placeLeg(side, height, ahead, arc * walk.lift * hip + rise, arc * 0.75 * cos(PI * swing) - 0.22 * arc + slope * upright)
       bones['leg' + side].rotation.z = side * 0.03 * going
       if (!kneel) return
-      // On both knees, with his shins flat behind him.
+      // On both knees, with his shins flat on the ground.
+      const fold = max(0.13, acos(min(1, (knees - 0.07) / thigh)))
       const leg = bones['leg' + side], shin = bones['shin' + side], foot = bones['foot' + side]
-      leg.rotation.x = lerp(leg.rotation.x, -0.13, kneel)
-      shin.rotation.x = lerp(shin.rotation.x, lerp(PI / 2 + 0.13, 0.13, down), kneel)
+      leg.rotation.x = lerp(leg.rotation.x, -fold, kneel)
+      shin.rotation.x = lerp(shin.rotation.x, lerp(PI / 2 + fold, 0.13, down), kneel)
       foot.rotation.x = lerp(foot.rotation.x, lerp(0.75, 1.1, down), kneel)
       leg.rotation.z = lerp(leg.rotation.z, side * 0.12, kneel)
     })
@@ -211,7 +216,8 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
       if (s.look) {
         const dx = s.look.x - x, dz = s.look.z - z
         turn = clamp(wrap(atan2(dx, dz) - yaw), -neck.turn, neck.turn)
-        down = clamp(-atan2(s.look.y - level - shape.eyes * (s.size ?? 1), hypot(dx, dz)), -neck.up, neck.down)
+        const eyes = shape.eyes + min(0, height - hip)
+        down = clamp(-atan2(s.look.y - level - eyes * (s.size ?? 1), hypot(dx, dz)), -neck.up, neck.down)
       }
       const droop = max(s.limp ?? 0, 0)
       face.aim = [lerp(down, 0.62, droop) - hunch * 0.3, turn * (1 - droop), lean.now + 0.3 * droop]
@@ -232,10 +238,12 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
     const sweep = eased.across - eased.wide
     chest.rotation.set(0.05 + 0.5 * hunch + 0.12 * brisk * going + 0.3 * (s.limp ?? 0) * kneel + eased.strike * 0.42 - eased.raise * 0.16 + jolt * jerk.chest[0],
       -0.13 * cos(2 * PI * cycle) * going + 0.7 * sweep, -over * 0.045 + jolt * jerk.chest[1], 'YXZ')
-    head.rotation.set(face.now[0] - chest.rotation.x * 0.8 + jolt * jerk.head[0], face.now[1] - chest.rotation.y + jolt * jerk.head[1], face.now[2] - chest.rotation.z + jolt * jerk.head[2], 'YXZ')
+    const [nod, spin, roll] = s.knock ?? still
+    head.rotation.set(face.now[0] - chest.rotation.x * 0.8 + jolt * jerk.head[0] + nod, face.now[1] - chest.rotation.y + jolt * jerk.head[1] + spin, face.now[2] - chest.rotation.z + jolt * jerk.head[2] + roll, 'YXZ')
     // The key clicks round, a tooth at a time.
-    const clicks = time * key.clicks * (s.wound ?? 1), whole = floor(clicks)
-    bones.key.rotation.z = key.turn * (whole + smoothstep(clicks - whole, 0, 0.22))
+    wound += dt * key.clicks * (s.wound ?? 1)
+    const whole = floor(wound)
+    bones.key.rotation.z = key.turn * (whole + smoothstep(wound - whole, 0, 0.22))
 
     shadow.rotation.set(slope, 0, -across, 'ZXY')
     shadow.position.y = 0.02
