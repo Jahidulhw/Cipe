@@ -1,0 +1,11 @@
+<!doctype html><html><body style="margin:0"><script type="module">
+import {WebGLRenderer} from 'three'
+import {createStudio} from './src/guide/studio.js'
+const renderer = new WebGLRenderer({antialias:true,preserveDrawingBuffer:true})
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = 1
+renderer.setSize(700,900)
+document.body.appendChild(renderer.domElement)
+window.studio = createStudio(renderer)
+window.renderer = renderer
+</script></body></html>

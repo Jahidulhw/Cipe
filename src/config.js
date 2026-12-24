@@ -459,3 +459,16 @@ export const retiredGuns = { pistol: 100, shotgun: 300, smg: 500, rifle: 900 }
 
 // Right click: a narrower view and, in third person, a closer camera.
 export const aiming = { zoom: 0.62, back: 1.7, shoulder: 0.7, ease: 14 }
+
+// Pip's character study. The model is authored at 700 units tall.
+export const pip = {
+  height: 1.04,
+  step: 0.4, stride: 108, lift: 31, steps: 9,
+  faceTime: 1.85, turnTime: 7, settle: 0.65,
+  blinkEvery: 3.35, blinkTime: 0.17,
+  faces: ['Wonder', 'Happy', 'Shy', 'Giggle', 'Scared', 'Sleepy', 'Hurt', 'Peaceful'],
+  studio: {
+    key: 2.12, fill: 1.83, edge: 3.4, bounce: 0.8,
+    portrait: 0.69, full: 1.23, elevation: 0.135,
+  },
+}
