@@ -7,6 +7,7 @@ export function createSounds({ ready, warn }) {
   const buffers = {}
   let context, gain, source, started, offset = 0
   let cue = 'day', paused = true
+  let level = 1 // turned down while someone talks
 
   const tracks = Object.entries(bay.music).map(async ([name, track]) => {
     try {
@@ -27,7 +28,7 @@ export function createSounds({ ready, warn }) {
     source.loop = true
     source.loopStart = loopStart
     source.loopEnd = loopEnd
-    gain.gain.value = volume
+    gain.gain.value = volume * level
     source.connect(gain)
     started = context.currentTime
     source.start(started, offset)
@@ -68,6 +69,11 @@ export function createSounds({ ready, warn }) {
       cue = 'hunt'
       if (!buffers.hunt) warn()
       play()
+    },
+    // Softer or back to full, over this many seconds.
+    duck(to, seconds = 0.15) {
+      level = to
+      if (source) gain.gain.setTargetAtTime(bay.music[cue].volume * level, context.currentTime, seconds)
     },
     pause,
     dispose() {

@@ -25,8 +25,11 @@ import { createShotEffects } from './weapons.js'
 import { createPose } from '../firearms/pose.js'
 import { createFists, poseFist } from './fists.js'
 import { createFirearmModel } from '../firearms/models.js'
+import { createGuide } from '../guide/index.js'
+import { guide as guideSettings } from '../guide/settings.js'
 
 const { clamp, damp, lerp } = MathUtils
+const tourKey = guideSettings.tour.skip.key
 const angleDelta = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 
 const canGeometry = new CylinderGeometry(0.033, 0.033, 0.12, 12)
@@ -54,6 +57,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   const hud = createHud()
   const sounds = createSounds()
   const rotation = createRotation(worlds)
+  const guide = createGuide({ sounds, storage: window.localStorage, search: location.search })
+  // The first door opens to the map with the tour, until he has seen it.
+  rotation.choose(worlds.find(map => guide.waiting(map.id)))
   const shelf = createShelfRecord()
   const trophyShelf = createTrophies(roomScene, shelf.count)
   const stamina = createStamina()
@@ -173,12 +179,17 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       new Vector3(link.world.x, 0, link.world.z))
     built.paintFigure(trophies.colors[shelf.count % trophies.colors.length])
     const effects = createShotEffects(built.scene)
+    const soundtrack = map.createSounds(sounds)
+    await pause()
+    const visitor = guide.waiting(map.id) ? await guide.join({ scene: built.scene, layout, sounds: soundtrack }) : null
     // Compile the world's shaders, plain and cut at the doorway, before it shows.
     await pause()
     await compileViews(built.scene, cut)
     // A dev selection may change while shaders compile. Keep builds serial
     // and never show a stale preview, even with several quick key presses.
     if (map !== rotation.next()) {
+      soundtrack.dispose?.()
+      visitor?.leave()
       built.dispose()
       preparing = false
       return prepare()
@@ -187,7 +198,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const rng = createRandom(seed ^ 0x9e3779b9)
     w = {
       level, layout, built, link, toWorld, toRoom, cut, rng, effects,
-      sounds: map.createSounds(sounds),
+      sounds: soundtrack, guide: visitor, clock: 0,
       entered: false, run: null, horde: null,
       health: combat.health, hurtSafe: 0, carrying: false,
       push: { x: 0, z: 0 }, dodge: null, dodgeWait: 0,
@@ -203,6 +214,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function unload() {
     if (!w) return
     w.sounds.dispose?.()
+    w.guide?.leave()
     w.horde?.clear()
     if (cipe.model.parent === w.built.scene) roomScene.add(cipe.model)
     detachWeapon()
@@ -268,6 +280,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     renderer.shadowMap.needsUpdate = true
   }
 
+  const explain = () => hud.say('Clear the waves and defeat the boss to open the door.', 4)
   function enterWorld() {
     if (!w.entered) {
       w.entered = true
@@ -281,7 +294,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         makeBody: createMonsterBody(w.built.scene, w.layout.map.skins, w.layout.terrain) })
       w.health = combat.health
       stamina.reset()
-      hud.say('Clear the waves and defeat the boss to open the door.', 4)
+      if (w.guide) w.guide.start()
+      else explain()
     }
     space = 'world'
     w.sounds.enter?.()
@@ -821,6 +835,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     doorway.update(dt)
     const { layout, built, run, horde } = w
     const { elevation, limit, speedAt } = layout.terrain
+    w.clock += dt
     if (!busy() && dt > 0) {
       w.hurtSafe -= dt
       w.punchWait -= dt
@@ -890,8 +905,12 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       }
 
       const spawn = (type, fallback) => horde.spawn(camera.position, visibleFrom(viewNow()), type, fallback)
-      for (const event of run.update(dt, horde.list.length, spawn)) {
-        if (event === 'wave' && run.wave === 1) built.turn(w.sounds)
+      // The first wave waits for the tour.
+      for (const event of w.guide?.touring ? [] : run.update(dt, horde.list.length, spawn)) {
+        if (event === 'wave' && run.wave === 1) {
+          built.turn(w.sounds)
+          w.guide?.scare()
+        }
         if (event === 'boss') sounds.warn()
         if (event === 'clear') {
           layout.seal(false)
@@ -980,9 +999,10 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (w.third) placeFollow(dt)
     const view = viewNow()
     built.update(dt, run.locked)
+    if (w.guide?.update(dt, { cipe: camera.position, yaw: camera.rotation.y, view, skip: controls.active() && keys.has(tourKey) })) explain()
 
     // While sealed the objective is the current wave. Afterward point home.
-    hud.encounter(run, horde.list)
+    hud.encounter(w.guide?.touring ? { locked: false } : run, horde.list)
     hud.homeward(run.locked ? null : homeMarker(view, camera.position, layout.door, innerWidth, innerHeight))
     hud.bars(w.health / combat.health, stamina.value / staminaSpec.max)
     hud.weapons(slots(), w.slot)
@@ -1000,7 +1020,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const fist = id === 'fist'
     viewModel.fists.forEach((hand, i) => {
       hand.visible = fist
-      if (fist) poseFist(hand, punching[i], w.run.time)
+      if (fist) poseFist(hand, punching[i], w.clock)
     })
     camera.updateMatrixWorld()
     camera.matrixWorld.decompose(viewModel.rig.position, viewModel.rig.quaternion, handScale)
@@ -1022,7 +1042,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     get away() { return space === 'world' },
     get busy() { return busy() },
     pause(paused) {
-      if (space === 'world') w.sounds.pause?.(paused)
+      if (space !== 'world') return
+      w.sounds.pause?.(paused)
+      w.guide?.pause(paused)
     },
     useDoor, updateHome, update, drawDoorway,
     say: (text, time = 2) => hud.say(text, time),
@@ -1036,7 +1058,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         ...base, phase: w.run.phase, time: w.run.time, locked: w.run.locked, wave: w.run.wave,
         remaining: w.run.pending + w.horde.list.length, monsters: w.horde.list.length,
         health: w.health, stamina: stamina.value, carrying: w.carrying, figure: w.layout.figure, door: w.layout.door,
-        third: w.third, slot: w.slot, slots: slots(),
+        third: w.third, slot: w.slot, slots: slots(), tour: w.guide?.state ?? null,
       }
     },
     get world() { return w },

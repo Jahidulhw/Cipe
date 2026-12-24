@@ -343,3 +343,30 @@ kbd:last-child {
     linear-gradient(#ff4d4d, #ff4d4d) right center / 8px 2px no-repeat;
 }
 .aiming #reticle { transform: translate(-50%, -50%) scale(0.6); }
+
+/* The tour guide: her subtitles, how to skip, and an arrow when she is out of view. */
+#guide { position: fixed; inset: 0; pointer-events: none; display: none; font-weight: 650; }
+.playing.in-world #guide.on { display: block; }
+.guide-line {
+  position: absolute; left: 50%; bottom: 98px; transform: translate(-50%, 6px); opacity: 0;
+  display: flex; align-items: baseline; gap: 11px; box-sizing: border-box; width: max-content; max-width: min(620px, 80vw);
+  padding: 10px 17px 11px; border-radius: 14px; border: 1px solid #8ff0e25e;
+  background: linear-gradient(120deg, #14121ff2, #1f2836e8); box-shadow: 0 5px 18px #11071d42;
+  font-size: 20px; line-height: 1.32; color: #fbf8ff; transition: opacity .16s, transform .16s;
+}
+.guide-line.shown { opacity: 1; transform: translate(-50%, 0); }
+.guide-line b { color: #7ff0df; font-size: 15px; font-weight: 750; letter-spacing: .4px; }
+.guide-line.sound span { font-style: italic; color: #d3e8ea; }
+.guide-skip {
+  position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 8px;
+  padding: 6px 12px 6px 8px; border-radius: 10px; background: #201b28d0; border: 1px solid #ffffff26;
+  font-size: 14px; color: #e4ddf2; overflow: hidden;
+}
+.guide-skip.shown { display: flex; }
+.guide-skip i { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #7ff0df; }
+.guide-arrow {
+  position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 8px; opacity: 0; transition: opacity .2s;
+  padding: 7px 12px 7px 9px; border-radius: 12px; border: 1px solid #8ff0e25e; background: #14121fe8; font-size: 14px; color: #dff8f4;
+}
+.guide-arrow.shown { opacity: 1; }
+.guide-arrow svg { width: 18px; height: 18px; color: #7ff0df; filter: drop-shadow(0 0 4px #37d8c08c); }

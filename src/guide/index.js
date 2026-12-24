@@ -1,0 +1,114 @@
+import { Vector3 } from 'three'
+import { arrowTo, createGuideHud } from './hud.js'
+import { createPlace } from './place.js'
+import { loadGuide } from './rig.js'
+import { guide } from './settings.js'
+import { createTour } from './tour.js'
+import { createVoice } from './voice.js'
+
+const pause = () => new Promise(resolve => setTimeout(resolve, 0))
+
+// The tour guide in the game. She is loaded with the first world that needs
+// her, kept for the session, and stands in one world at a time.
+export function createGuide({ sounds, storage = null, search = '', settings = guide }) {
+  const { tour: spec } = settings
+  const again = new URLSearchParams(search).has('tour')
+  let seen = false
+  try { seen = storage?.getItem(spec.storageKey) === 'seen' } catch { /* storage blocked: show the tour */ }
+  function finished() {
+    seen = true
+    try { storage?.setItem(spec.storageKey, 'seen') } catch { /* see above */ }
+  }
+
+  let loading = null, music = null
+  function load() {
+    loading ??= loadGuide(settings).then(rig => {
+      const voice = createVoice({ sounds, settings, duck: (level, ease) => music?.duck?.(level, ease) })
+      // Lines asked for before this is through are made on the spot.
+      voice.prepare(pause)
+      return { rig, voice, hud: createGuideHud(spec) }
+    })
+    return loading
+  }
+  // Not her voice: her landing on the path, and something far away.
+  const effects = {
+    thump() {
+      sounds.tone({ from: 150, to: 58, length: 0.16, peak: 0.24 })
+      sounds.hiss({ from: 900, to: 260, length: 0.13, peak: 0.12, q: 0.7 })
+    },
+    rumble() {
+      sounds.tone({ from: 58, to: 36, length: 2.4, peak: 0.26 })
+      sounds.hiss({ from: 130, to: 60, length: 2.2, peak: 0.34, q: 0.8 })
+    },
+  }
+
+  return {
+    // Is the tour still to be seen on this map?
+    waiting: id => id === spec.map && (again || !seen),
+    // Put her in a world, hiding. Returns what the game needs of her there.
+    async join({ scene, layout, sounds: soundtrack }) {
+      const { rig, voice, hud } = await load()
+      const place = Object.assign(createPlace(layout), effects)
+      const tour = createTour({ place, voice, settings, eyes: rig.eyes })
+      const lens = new Vector3(), toward = new Vector3()
+      const sight = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: -1 }
+      let started = false, ended = false, held = 0, frames = 0
+      music = soundtrack
+      scene.add(rig.root)
+      rig.root.visible = true
+      rig.update(0, tour.her, place.elevation)
+      // Drawn once even out of view, so she is ready when she looks out.
+      const culled = on => rig.root.traverse(node => { node.frustumCulled = on })
+      culled(false)
+
+      return {
+        get touring() { return started && !tour.done },
+        start() {
+          started = true
+          hud.show(true)
+        },
+        // cipe is his head, view the active camera, and skip whether the key
+        // is down. Returns true in the frame the tour ends.
+        update(dt, { cipe, yaw, view, skip }) {
+          if (dt <= 0 || !started) return false
+          if (++frames === 4) culled(true)
+          held = skip && !tour.done ? held + dt : 0
+          if (held >= spec.skip.hold) tour.skip()
+          view.getWorldPosition(lens)
+          view.getWorldDirection(toward)
+          Object.assign(sight, { x: lens.x, y: lens.y, z: lens.z, dx: toward.x, dy: toward.y, dz: toward.z })
+          tour.update(dt, cipe, sight)
+          const head = tour.head()
+          voice.update(dt, head, cipe, yaw)
+          rig.update(dt, tour.her, place.elevation)
+          // Never fill the screen with the back of her head.
+          rig.root.visible = lens.distanceTo(head) > 0.42
+
+          hud.say(tour.name, voice.caption)
+          hud.skipping(tour.done ? null : held / spec.skip.hold)
+          hud.point(tour.name, tour.done || (tour.scene === 'peek' && !voice.caption) ? null : arrowTo(view, head, innerWidth, innerHeight))
+          if (!tour.done || ended) return false
+          ended = true
+          hud.point('', null)
+          finished()
+          return true
+        },
+        scare: () => tour.scare(),
+        pause: on => voice.pause(on),
+        leave() {
+          voice.stop(0.05)
+          hud.show(false)
+          hud.say('', null)
+          rig.root.removeFromParent()
+          music = null
+        },
+        get state() {
+          const { x, z, mood, trip } = tour.her
+          return { scene: tour.scene, done: tour.done, progress: tour.progress, name: tour.name, x, z, mood, trip,
+            caption: voice.caption?.says ?? null, humming: voice.humming, mouth: tour.her.open }
+        },
+        tour, voice, rig,
+      }
+    },
+  }
+}

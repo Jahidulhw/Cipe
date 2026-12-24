@@ -17,6 +17,10 @@ export function createRotation(maps, random = Math.random) {
       last = map.id
       pending = null
     },
+    // Put one map next, such as the one with the tour.
+    choose(map) {
+      if (ready.includes(map)) pending = map
+    },
     // A deliberate developer selection can repeat the previous destination.
     cycle() {
       pending = ready[(ready.indexOf(this.next()) + 1) % ready.length]
