@@ -25,6 +25,12 @@ export function createOpening(save, multiplayer = false) {
       if (seen.size === checks.length) phase = 'pc'
       return true
     },
+    leavePC() {
+      if (phase === 'pc') phase = 'noise'
+    },
+    approachDoor() {
+      if (phase === 'pc') finish('door')
+    },
     watch(video) {
       if (phase !== 'pc') return
       elapsed = 0

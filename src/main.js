@@ -98,7 +98,7 @@ export function startGame({ session, alarm, third }) {
   } else {
     intro = startMorning({ camera, controls, scene, ceilingLight, alarm })
     journey = createJourney({ prologue: opening, renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
-    if (opening.locked) prologue = openingView({ opening, scene, screen, camera, controls, computer, journey, doorway })
+    if (opening.locked) prologue = openingView({ opening, scene, screen, desktop, camera, controls, computer, journey, doorway })
     // Home through the door with a gun in hand: it stays in hand.
     journey.onHome(id => {
       syncGuns()
@@ -116,6 +116,7 @@ export function startGame({ session, alarm, third }) {
 
 function leavePC() {
   if (!computer.using) return
+  opening?.leavePC()
   computer.leave()
   desktop.update(false)
   controls.switchMouse()
@@ -136,7 +137,11 @@ document.addEventListener('keydown', event => {
     if (opening.phase === 'noise' && controls.seated()) return controls.getUp()
     const id = prologue.target()
     if (id && opening.inspect(id)) return journey.say(lines.objects[id][1], 3.2)
-    if (!controls.resting() && doorway.inView(camera)) return journey.say(lines.locked)
+    if (!controls.resting() && doorway.inView(camera)) {
+      opening.approachDoor()
+      if (opening.locked) return journey.say(lines.locked)
+      return journey.useDoor()
+    }
     if (computer.inView()) {
       if (opening.phase === 'look') return journey.say(lines.look)
       if (!controls.seated()) return controls.sitDown(screenMiddle)
@@ -168,7 +173,7 @@ function roomPrompt() {
   if (!controls.active()) return ''
   if (opening?.locked) {
     if (opening.phase === 'noise' && controls.seated()) return lines.stand
-    if (!controls.resting() && doorway.inView(camera)) return lines.doorCheck
+    if (!controls.resting() && doorway.inView(camera)) return opening.phase === 'pc' ? lines.door : lines.doorCheck
     if (computer.inView() && opening.phase === 'look') return ''
     if (computer.inView() && !controls.seated()) return lines.sit
   }

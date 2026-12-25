@@ -26,7 +26,7 @@ async function createDisplay(refresh, apps) {
   const scale = Math.max(w / wallpaper.width, h / wallpaper.height)
   const width = wallpaper.width * scale, height = wallpaper.height * scale
   const clock = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' })
-  let installed = null, started = 0, timer
+  let installed = null, started = 0, timer, message
   function draw() {
     clearTimeout(timer)
     const age = installed ? (performance.now() - started) / 1000 : Infinity
@@ -49,6 +49,38 @@ async function createDisplay(refresh, apps) {
     ctx.font = '500 23px "Segoe UI", sans-serif'
     ctx.textAlign = 'right'
     ctx.fillText(clock.format(new Date()), w - 28, h - 22)
+    if (message) {
+      ctx.save()
+      ctx.translate(w - 690, h - 270)
+      ctx.fillStyle = '#19162af5'
+      ctx.beginPath()
+      ctx.roundRect(0, 0, 660, 182, 26)
+      ctx.fill()
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#92f4e5'
+      ctx.beginPath()
+      ctx.arc(36, 42, 9, 0, 2 * Math.PI)
+      ctx.fill()
+      ctx.font = 'bold 28px system-ui'
+      ctx.fillText(message.notification, 58, 52)
+      ctx.fillStyle = '#cfc3ef'
+      ctx.textAlign = 'right'
+      ctx.fillText(message.viewer, 628, 52)
+      ctx.fillStyle = 'white'
+      ctx.textAlign = 'left'
+      ctx.font = 'bold 34px system-ui'
+      let line = '', y = 105
+      for (const word of message.chat.split(' ')) {
+        const next = line ? line + ' ' + word : word
+        if (ctx.measureText(next).width > 596) {
+          ctx.fillText(line, 32, y)
+          y += 42
+          line = word
+        } else line = next
+      }
+      ctx.fillText(line, 32, y)
+      ctx.restore()
+    }
     if (effect.notice) {
       ctx.fillStyle = '#171721'
       ctx.fillRect(w - 445, h - 198, 420, 110)
@@ -68,7 +100,7 @@ async function createDisplay(refresh, apps) {
     timer = setTimeout(draw, delay)
   }
   draw()
-  return { texture, reveal(app) { installed = app; started = performance.now(); draw() } }
+  return { texture, notifyViewer(value) { message = value; draw() }, reveal(app) { installed = app; started = performance.now(); draw() } }
 }
 
 function draggable(bar, frame, area) {
@@ -91,7 +123,7 @@ function draggable(bar, frame, area) {
 
 export async function createDesktop(refresh, leave, services, save) {
   const { apps, watch } = createShortcuts(catalog, save)
-  const { texture, reveal } = await createDisplay(refresh, apps)
+  const { texture, reveal, notifyViewer } = await createDisplay(refresh, apps)
   const root = document.createElement('div')
   root.id = 'pc'
   root.innerHTML = `
@@ -185,7 +217,7 @@ export async function createDesktop(refresh, leave, services, save) {
   }
 
   return {
-    texture,
+    texture, notifyViewer,
     pause(value) { sync(focused, value) },
     update(active, bounds) {
       if (active) {

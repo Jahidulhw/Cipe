@@ -1,14 +1,12 @@
-#opening, #viewer-message {
+#opening {
   position: fixed; z-index: 5; pointer-events: none; padding: 12px 16px;
   background: #19152aee; color: #fffaf4; border: 1px solid #ffffff32;
   border-radius: 14px; font: 600 15px/1.55 system-ui; box-shadow: 0 6px 24px #10072242;
 }
 #opening { top: 68px; left: 18px; max-width: 235px; }
-#opening strong, #viewer-message strong { display: block; color: #92f4e5; }
+#opening strong { display: block; color: #92f4e5; }
 #opening .checked { opacity: .6; }
 #opening small { border-bottom: 2px solid; border-image: linear-gradient(to right,#92f4e5 var(--held),#ffffff30 0) 1; }
 body:not(.playing) #opening, .waking #opening { display: none; }
-#viewer-message { right: 3%; bottom: 11%; max-width: 310px; text-align: left; }
 .at-pc #opening { top: 5px; left: 50%; transform: translateX(-50%); max-width: 90vw; font-size: 13px; padding: 5px 12px; }
 .at-pc #opening strong { display: inline; margin-right: 10px; }
-#pc:has(.pc-window:not([hidden])) #viewer-message { display: none; }

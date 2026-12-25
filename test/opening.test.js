@@ -103,3 +103,22 @@ test('the reticle finds the shelf, mirror and pillow but not a distant or alread
     assert.equal(inspectionTarget(camera, pillow, opening), null)
   }
 })
+
+test('the notification permits a direct door visit or leaving the PC without watching YouTube', () => {
+  for (const seated of [true, false]) {
+    const load = archive(), opening = createOpening(load())
+    opening.approachDoor()
+    assert.ok(opening.locked)
+    inspectAll(opening)
+    if (seated) {
+      opening.leavePC()
+      assert.equal(opening.phase, 'noise')
+      opening.update(.02, { standing: true })
+    } else opening.approachDoor()
+    assert.equal(opening.phase, 'door')
+    assert.equal(opening.locked, false)
+    assert.ok(load().opened)
+    assert.equal(load().armory, false)
+    assert.equal(load().chapter, 'tour')
+  }
+})

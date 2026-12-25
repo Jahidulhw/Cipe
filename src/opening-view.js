@@ -28,7 +28,7 @@ function underDoor(scene) {
   return pool
 }
 
-export function openingView({ opening, scene, screen, camera, controls, computer, journey, doorway }) {
+export function openingView({ opening, scene, screen, desktop, camera, controls, computer, journey, doorway }) {
   scene.updateMatrixWorld(true)
   const pillow = new Box3().setFromObject(scene.getObjectByName('movablePillow'), true).expandByScalar(.06)
   const notice = document.createElement('aside')
@@ -36,13 +36,6 @@ export function openingView({ opening, scene, screen, camera, controls, computer
   const title = document.createElement('strong'), list = document.createElement('div'), hint = document.createElement('small')
   notice.append(title, list, hint)
   document.body.append(notice)
-  const message = document.createElement('section')
-  message.id = 'viewer-message'
-  message.hidden = true
-  const sender = document.createElement('strong')
-  sender.textContent = lines.viewer
-  message.append(sender, document.createTextNode(lines.chat))
-  document.querySelector('#pc').append(message)
   const ids = Object.keys(lines.objects)
   const ping = new Audio('/message.wav')
   const voice = createVoice({ sounds: journey.sounds, settings: { ...guide, voice: { ...guide.voice, hum: .26 } } })
@@ -68,18 +61,18 @@ export function openingView({ opening, scene, screen, camera, controls, computer
       const n = ids.filter(opening.seen).length
       if (phase !== last || count !== n) {
         count = n
+        if (last !== phase) desktop.notifyViewer(phase === 'pc' ? lines : null)
         if (phase === 'pc') {
           if (last === 'look') ping.play().catch(() => {})
           pulse = 2
           voice.prepare(undefined, ['hum'])
         }
         if (phase === 'noise') voice.hum(true)
-        if (phase === 'door') glow = underDoor(scene)
+        if (phase === 'door') { voice.hum(true); glow = underDoor(scene) }
         if (phase === 'done') {
           screen.material.color.copy(tint)
           voice.stop()
           notice.remove()
-          message.remove()
           if (glow) {
             glow.removeFromParent()
             glow.geometry.dispose()
@@ -115,8 +108,6 @@ export function openingView({ opening, scene, screen, camera, controls, computer
         const instruction = computer.focused ? (opening.watching ? '' : lines.watch) : lines.pc
         if (title.textContent !== instruction) title.textContent = instruction
       }
-      const hideChat = phase !== 'pc' || !computer.focused
-      if (message.hidden !== hideChat) message.hidden = hideChat
       hint.style.setProperty('--held', opening.skipProgress * 100 + '%')
       if (glow) glow.visible = !doorway.open
       if (phase === 'noise' || phase === 'door') voice.update(dt, source, camera.position, camera.rotation.y)
