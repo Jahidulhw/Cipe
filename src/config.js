@@ -317,7 +317,6 @@ export const journey = {
     ['brute', 'runner', 'runner', 'brute', 'runner', 'runner'],
     ['runner', 'brute', 'runner', 'runner', 'brute', 'runner', 'brute', 'runner', 'runner'],
   ],
-  pickup: 1.6, // reach for the hidden figure
   // Each door after the first: shorter quiet time, more monster health and
   // speed, more frequent spawns.
   harder: { quiet: -1, minQuiet: 10, health: 0.08, speed: 0.035, spawn: 0.95, cap: 8 },
@@ -330,7 +329,6 @@ export const world = {
   cell: 1.6, // navigation grid
   clear: 6, // open ground around the door
   arrive: 4.5, // arriving this far in front of the door, clear of the camera boom
-  figureDistance: 26, // the figure hides at least this far from the door
   // The same opening as the bedroom doorway, which it shows.
   waypoint: { lift: 0.18, hide: 1.6, approach: 4, inset: 96, top: 114, bottom: 146, offset: 46 },
   door: { width: door.width, height: door.height, frame: 0.16, glow: '#c397ff', halo: 0.32,
@@ -476,14 +474,6 @@ export const monsters = {
       damage: 29, cooldown: 2, windup: 1.18, reach: 2, stride: 5.6, color: '#562d42',
       slam: 4.8, enrage: 0.5, frenzy: 1.25, recovery: 0.78 },
   },
-}
-
-// Figures brought home sit on top of the wall shelves.
-export const trophies = {
-  total: 8, // filling the shelf wins (later phase)
-  height: 0.13,
-  colors: ['#ffd23f', '#5ad1ff', '#ff6fb5', '#7bed7b', '#ff9a3c', '#b48cff', '#ffffff', '#ff4d4d'],
-  storageKey: 'cipe.shelf',
 }
 
 // The bedroom doorway and the world's door are two ends of one opening.

@@ -37,7 +37,6 @@ export async function createFinalVisit(world, { sounds, speaker, keepsake, from 
   const bay = breakBay(built, renderer, garden)
   music.hush()
   const score = memoryScore()
-  built.takeFigure()
 
   const voice = createVoice({
     sounds, settings: { ...guide, voice: { ...guide.voice, near: guide.tour.close.far, fade: 0.45 } },

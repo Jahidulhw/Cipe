@@ -83,7 +83,7 @@ test('her map opens on the start of the last visit every time, until the credits
     const scene = new Scene()
     scene.fog = { clone() { return this } }
     const built = {
-      scene, takeFigure() {}, door: { root: new Group(), update() {} },
+      scene, door: { root: new Group(), update() {} },
       look: { uniforms, corrupt() {}, update() {}, finishFrame() {} },
     }
     const visit = await load().story.join({

@@ -23,7 +23,6 @@ export function createRun(level = 0, { last = false, guest = null } = {}) {
     get waveCount() { return guest ? guest.lapCount ?? 1 : journey.waves.length },
     get final() { return !guest && index === journey.waves.length },
     get locked() { return run.phase !== 'clear' },
-    get countdown() { return Math.max(0, wait) },
     get pending() { return waves[index].length - sent },
     get ramp() { return Math.min(1, Math.max(0, time - settings.quiet) / monsters.ramp) },
     get speed() { return settings.speed * (1 + monsters.rampSpeed * run.ramp) },

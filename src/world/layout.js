@@ -1,25 +1,16 @@
 import { journey, portal, world } from '../config.js'
 import { worlds } from '../worlds/index.js'
-import { createRandom } from './random.js'
-import { createGrid, flowField, segmentClear } from './space.js'
+import { createGrid, flowField } from './space.js'
 
 // Cover at least this tall hides things from a standing player.
 export const sightHeight = 1.6
 // Grid cells within this of a box are blocked for walking.
 export const navPad = 0.5
 
-function rectDistance(box, x, z) {
-  const dx = Math.max(0, Math.abs(x - box.x) - box.w / 2)
-  const dz = Math.max(0, Math.abs(z - box.z) - box.d / 2)
-  return Math.hypot(dx, dz)
-}
-
-// The map provides its collision footprint and surface rules. The figure
-// uses the same reachability field as the horde.
+// The map provides its collision footprint and surface rules.
 export function createLayout(seed, level = 0, map = worlds[0]) {
-  const rng = createRandom(seed)
   const site = map.layout(seed)
-  const { size, cell, boxes, door, terrain, opaque } = site
+  const { size, cell, boxes, door, terrain } = site
   const half = size / 2
   const { yaw } = door
   // The door faces -Z at yaw 0, like Cipe's camera. Arrive just in front.
@@ -32,23 +23,6 @@ export function createLayout(seed, level = 0, map = worlds[0]) {
     if (terrain.edge(x, z) < navPad) grid.blocked[i] = 1
   }
   const fromDoor = flowField(grid, spawn.x, spawn.z)
-  // Hide the figure far away, right behind tall cover, out of sight of the door.
-  const tall = boxes.filter(box => box.h >= sightHeight && opaque(box))
-  const candidates = []
-  let farthest = -1
-  for (let i = 0; i < fromDoor.length; i++) {
-    if (!Number.isFinite(fromDoor[i])) continue
-    const { x, z } = grid.centre(i)
-    if (!map.loot.allowed(x, z)) continue
-    const distance = Math.hypot(x - door.x, z - door.z)
-    if (farthest < 0 || fromDoor[i] > fromDoor[farthest]) farthest = i
-    if (distance < world.figureDistance) continue
-    if (!tall.some(box => rectDistance(box, x, z) < 1.3)) continue
-    if (segmentClear(tall, spawn.x, spawn.z, x, z, 0, sightHeight)) continue
-    candidates.push(i)
-  }
-  if (farthest < 0) throw new Error(`No reachable loot sites in ${map.id}`)
-  const figure = grid.centre(candidates.length ? rng.pick(candidates) : farthest)
   const across = { x: -facing.z, z: facing.x }
   // The door's posts are solid. Monsters keep clear of the opening.
   const flat = Math.abs(across.x) > 0.5
@@ -70,7 +44,7 @@ export function createLayout(seed, level = 0, map = worlds[0]) {
     if (locked && i < 0) boxes.push(panel)
     if (!locked && i >= 0) boxes.splice(i, 1)
   }
-  return { ...site, map, seed, level, half, spawn, figure, keepOut, grid, reach: fromDoor, seal }
+  return { ...site, map, seed, level, half, spawn, keepOut, grid, reach: fromDoor, seal }
 }
 
 // The settings for the nth door, counting from 0: each is a little harder.

@@ -55,14 +55,6 @@ test('shallow water slows movement and neither players nor spawn cells can reach
   }
 })
 
-test('the figure stays reachable on dry land', () => {
-  for (const seed of [12,42,117,365]) {
-    const { figure: {x,z}, grid, reach } = createLayout(seed)
-    assert.ok(elevation(x,z)>bay.sea)
-    assert.ok(Number.isFinite(reach[grid.index(x,z)]))
-  }
-})
-
 test('rays follow terrain below the old test floor', () => {
   const {x,y,z} = bay.hall
   const eye = {x,y:y+1,z}

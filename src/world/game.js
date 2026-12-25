@@ -1,5 +1,5 @@
 import { Box3, DirectionalLight, Frustum, Group, HemisphereLight, MathUtils, Matrix4, PerspectiveCamera, Plane, Quaternion, Scene, Vector3, Vector4 } from 'three'
-import { aiming, avatar, combat, door as roomDoor, journey, player, portal, room, stamina as staminaSpec, trophies, world } from '../config.js'
+import { aiming, avatar, combat, door as roomDoor, journey, player, portal, room, stamina as staminaSpec, world } from '../config.js'
 import { setGround } from '../gait.js'
 import { setDoorway } from '../player.js'
 import { lowGraphics, worlds } from '../worlds/index.js'
@@ -13,8 +13,6 @@ import { buildWorld, createMonsterBody } from './scene.js'
 import { createHud } from './hud.js'
 import { homeMarker } from './waypoint.js'
 import { createSounds } from './audio.js'
-import { createShelfRecord } from './shelf.js'
-import { createTrophies } from './trophies.js'
 import { createRandom } from './random.js'
 import { createLink, crossedIn, front, local, opening, roomEnd, tryDoor } from './link.js'
 import { createPortalRenderer } from './portal.js'
@@ -71,8 +69,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   chooseChapter()
   // Sends 'chaseFinished', once, when the truck chase ends.
   const events = new EventTarget(), finale = createDue({ events, save })
-  const shelf = createShelfRecord()
-  const trophyShelf = createTrophies(roomScene, shelf.count)
   const stamina = createStamina()
   const viewModel = createViewModel()
   // What the story puts in his right hand: once for the first-person view and
@@ -122,7 +118,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   let lastRoomView = null
   const lastEye = camera.position.clone()
 
-  hud.door('')
   hud.coins(save.coins)
   save.subscribe(() => hud.coins(save.coins))
 
@@ -257,7 +252,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const worldFront = front(link.world)
     const cut = new Plane().setFromNormalAndCoplanarPoint(new Vector3(worldFront.x, 0, worldFront.z),
       new Vector3(link.world.x, 0, link.world.z))
-    built.paintFigure(trophies.colors[shelf.count % trophies.colors.length])
     const effects = createShotEffects(built.scene)
     const soundtrack = map.createSounds(sounds)
     const blood = await createBlood({ renderer, scene: built.scene, look: built.look, layout, onHands: (...much) => stained.add(...much), low: lowGraphics, pause })
@@ -315,7 +309,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       level, layout, built, link, toWorld, toRoom, cut, rng, effects,
       sounds: soundtrack, story: tale, guest, posture: createPosture(), keepsake: null, clock: 0, blood, makeBody, targets, pace: 0,
       entered: false, broken: false, run: null, horde: null,
-      health: combat.health, hurtSafe: 0, carrying: false,
+      health: combat.health, hurtSafe: 0,
       push: { x: 0, z: 0 }, dodge: null, dodgeWait: 0,
       punch: null, punchWait: 0, side: 1, third: views.thirdPerson, air: 0, rise: 0, shots: 0,
       boom: new Vector3(), boomReady: false,
@@ -492,11 +486,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     else if (inHand) w.slot = 0
     attachWeapon()
     hud.world(true)
-    hud.door(w.level + 1)
-    hud.carrying(w.carrying)
   }
 
-  // Back through the opening into the room: save any figure.
+  // Back through the opening into the room.
   // The first time without her nothing is said, and he still has her flower.
   function comeHome() {
     const alone = Boolean(w.story?.over)
@@ -522,19 +514,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     camera.fov = baseFov
     camera.updateProjectionMatrix()
     hud.world(false)
-    hud.door('')
-    const notes = []
-    if (w.carrying) {
-      w.carrying = false
-      if (shelf.add() >= 0) {
-        trophyShelf.show(shelf.count)
-        if (!alone) sounds.pickup()
-        notes.push('Figure saved on the shelf.')
-      }
-    }
-    hud.carrying(false)
-    if (lastLap) notes.push('Open the door again. Take Pip’s flower back to her.')
-    hud.say(alone ? '' : notes.length ? notes.join(' · ') : 'Home safe.', lastLap ? 7 : 3.5)
+    hud.say(alone ? '' : lastLap ? 'Open the door again. Take Pip’s flower back to her.' : 'Home safe.', lastLap ? 7 : 3.5)
     if (alone) bare = guideSettings.home
     lastEye.copy(camera.position)
     onHome(alone ? null : currentId())
@@ -559,8 +539,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     setDoorway(false)
     unload()
     hud.world(false)
-    hud.door('')
-    hud.carrying(false)
   }
   // On his feet, somewhere in the room.
   function standAt({ x, z, yaw }) {
@@ -573,7 +551,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function blackout() {
     if (busy()) return
     fadeTo(1, () => {
-      const carrying = w.carrying, alone = Boolean(w.story?.over)
+      const alone = Boolean(w.story?.over)
       if (w.story?.finale || (w.guest && save.chapter !== 'free')) {
         rotation.choose(w.layout.map)
         doorsOpened = w.level
@@ -581,7 +559,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       leave()
       standAt(journey.wake)
       controls.lieDown()
-      hud.say(alone ? '' : 'You woke up in bed.' + (carrying ? ' You lost the figure.' : ''), 4.5)
+      hud.say(alone ? '' : 'You woke up in bed.', 4.5)
       if (alone) bare = guideSettings.home
       renderer.shadowMap.needsUpdate = true
       fadeTo(0, null)
@@ -735,7 +713,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       const { body } = w.story ?? {}
       if (body?.ask) body.pressed = true
       else if (body?.seat) standUp()
-      else pickUp()
     }
     if (event.code === 'KeyR') reload()
     const digit = /^Digit([1-5])$/.exec(event.code)?.[1]
@@ -928,16 +905,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       return true
     }
     return false
-  }
-
-  function pickUp() {
-    const { figure } = w.layout
-    if (!w.built.figure.visible || w.carrying || Math.hypot(camera.position.x - figure.x, camera.position.z - figure.z) > journey.pickup) return
-    w.carrying = true
-    w.built.takeFigure()
-    hud.carrying(true)
-    sounds.pickup()
-    hud.say(w.run.locked ? 'Figure secured. Survive to bring it home.' : 'Got it! Take it home.', 2.5)
   }
 
   function hurt(damage, monster) {
@@ -1379,12 +1346,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     hud.bars(w.health / combat.health, stamina.value / staminaSpec.max)
     hud.weapons(armed() ? slots() : [], w.slot)
     hud.ammo(id, held ? held.loaded : null, held ? held.reserve : null, held ? held.reloadShare : 0)
-    const nearFigure = built.figure.visible && !w.carrying && Math.hypot(camera.position.x - layout.figure.x, camera.position.z - layout.figure.z) < journey.pickup
     const { ask = '', share = null, key = 'E', seat = null } = w.story?.body ?? {}
     if (!controls.active()) hud.prompt('')
     else if (ask) hud.prompt(ask, share, key, true)
     else if (seat && w.posture.sit === 1) hud.prompt('Get up', null, 'E', true)
-    else hud.prompt(nearFigure ? 'Pick up the figure' : '')
+    else hud.prompt('')
     const ahead = leaning(), yaw = camera.rotation.y
     camera.position.x -= ahead * Math.sin(yaw)
     camera.position.z -= ahead * Math.cos(yaw)
@@ -1436,12 +1402,12 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     onHome(callback) { onHome = callback },
     // For automated checks.
     get state() {
-      const base = { space, map: w?.layout.map.id, doorsOpened, shelf: shelf.count, ready: Boolean(w), coins: save.coins, stained: stained.level }
+      const base = { space, map: w?.layout.map.id, doorsOpened, ready: Boolean(w), coins: save.coins, stained: stained.level }
       if (!w?.run) return base
       return {
         ...base, phase: w.run.phase, time: w.run.time, locked: w.run.locked, wave: w.run.wave,
         remaining: w.run.pending + w.run.inside + w.horde.list.length, monsters: w.horde.list.length,
-        health: w.health, stamina: stamina.value, carrying: w.carrying, figure: w.layout.figure, door: w.layout.door,
+        health: w.health, stamina: stamina.value, door: w.layout.door,
         third: w.third, slot: w.slot, slots: slots(), tour: w.story?.state ?? null,
       }
     },

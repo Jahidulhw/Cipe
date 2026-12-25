@@ -1,17 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { combat, journey, monsters, stamina as staminaSpec, trophies, world } from '../src/config.js'
+import { combat, journey, monsters, stamina as staminaSpec, world } from '../src/config.js'
 import { createLayout, difficulty, navPad, sightHeight } from '../src/world/layout.js'
 import { createRun } from '../src/world/run.js'
 import { createHorde, hiddenFrom } from '../src/world/monsters.js'
 import { createStamina, punchTargets, combatAction } from '../src/world/combat.js'
 import { createRandom } from '../src/world/random.js'
-import { collide, createGrid, flowField, segmentClear } from '../src/world/space.js'
-import { createShelfRecord } from '../src/world/shelf.js'
+import { collide, createGrid, flowField } from '../src/world/space.js'
 
 const seeds = [1, 2, 3, 17, 99, 1234, 98765, 424242]
 
-test('Aero Bay is 200 m square with buildings and trees, a clear door and a reachable hidden figure', () => {
+test('Aero Bay is 200 m square with buildings and trees and a clear door', () => {
   for (const seed of seeds) {
     const layout = createLayout(seed)
     assert.equal(world.size, 200)
@@ -23,11 +22,6 @@ test('Aero Bay is 200 m square with buildings and trees, a clear door and a reac
       const dz = Math.max(0, Math.abs(layout.door.z - box.z) - box.d / 2)
       assert.ok(Math.hypot(dx, dz) >= world.clear - 1e-9, `seed ${seed}: cover too close to the door`)
     }
-    const { figure, door, spawn, grid } = layout
-    assert.ok(Math.hypot(figure.x - door.x, figure.z - door.z) >= world.figureDistance)
-    assert.ok(Number.isFinite(layout.reach[grid.index(figure.x, figure.z)]), `seed ${seed}: figure unreachable`)
-    assert.ok(!segmentClear(layout.boxes, spawn.x, spawn.z, figure.x, figure.z, 0, sightHeight),
-      `seed ${seed}: the figure can be seen from the door`)
   }
 })
 
@@ -200,18 +194,4 @@ test('the player is pushed out of cover and kept on the floor', () => {
   const q = { x: 50, z: -50 }
   collide(q, 0.3, [], 40)
   assert.deepEqual(q, { x: 39.7, z: -39.7 })
-})
-
-test('saved figures stay on the shelf across visits', () => {
-  const store = new Map()
-  const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
-  const shelf = createShelfRecord(storage)
-  assert.equal(shelf.count, 0)
-  assert.equal(shelf.add(), 0)
-  assert.equal(shelf.add(), 1)
-  assert.equal(createShelfRecord(storage).count, 2)
-  for (let i = 2; i < trophies.total; i++) shelf.add()
-  assert.equal(shelf.add(), -1)
-  assert.ok(createShelfRecord(storage).full)
-  assert.equal(createShelfRecord(null).count, 0)
 })

@@ -191,9 +191,6 @@ kbd:last-child {
 .run-info span, .run-prompt, .run-message {
   padding: 6px 12px; border-radius: 10px; background: #201b28d0; border: 1px solid #ffffff26;
 }
-.run-door-number:empty { display: none; }
-.run-carry { display: none; color: #ffe27a; }
-.run-carry.shown { display: inline; }
 .run-home {
   position: absolute; top: 0; left: 0; align-items: center; gap: 9px;
   padding: 8px 13px 8px 10px; border-radius: 12px; white-space: nowrap;

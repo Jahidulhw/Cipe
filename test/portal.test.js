@@ -162,12 +162,12 @@ test('monsters never reach the doorway home', () => {
   }
 })
 
-test('every map keeps its reachable figure without loose pickups', () => {
+test('no map hides a figure or loose pickups, and every kill still pays for the Armory', () => {
   for (const map of worlds) for (const seed of [1, 2, 3, 4]) {
     const layout = createLayout(seed, 0, map)
     assert.equal(layout.loot, undefined)
-    const { x, z } = layout.figure
-    assert.ok(Number.isFinite(layout.reach[layout.grid.index(x, z)]))
+    assert.equal(layout.figure, undefined)
+    assert.equal(map.loot, undefined)
   }
   for (const type of Object.keys(monsters.types)) assert.ok(coins.kill[type] > 0)
   assert.ok(coins.kill.brute > coins.kill.runner)

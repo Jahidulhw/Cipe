@@ -3,12 +3,12 @@ import { gunSpec } from './guns.js'
 import { gunPicture } from './weapons.js'
 
 // The run's overlay: wave progress and arrow, health and stamina, the
-// shelf count, prompts, messages, the hurt flash and the fade to black.
+// prompts, messages, the hurt flash and the fade to black.
 export function createHud(root = document.body) {
   const hud = document.createElement('div')
   hud.id = 'run'
   hud.innerHTML = `
-    <div class="run-info"><span class="run-door-number"></span><span class="run-bank"></span><span class="run-carry">Carrying a figure</span></div>
+    <div class="run-info"><span class="run-bank"></span></div>
     <div class="run-weapons"><div class="weapon-list"></div></div>
     <div class="run-reward" role="status"></div>
     <div class="run-ammo"><b></b><span></span><i></i></div>
@@ -48,7 +48,6 @@ export function createHud(root = document.body) {
   root.append(hud)
   const $ = selector => hud.querySelector(selector)
   const parts = {
-    number: $('.run-door-number'), carry: $('.run-carry'),
     home: $('.run-home'), homeLabel: $('.run-home strong'), arrow: $('.run-arrow'), distance: $('.run-distance'),
     wave: $('.run-wave'), title: $('.wave-heading strong'), progress: $('.wave-heading span'), boss: $('.run-boss i'),
     bars: $('.run-bars'), health: $('.run-health'), stamina: $('.run-stamina'),
@@ -103,10 +102,8 @@ export function createHud(root = document.body) {
       rewardTime = 0
       parts.reward.classList.remove('shown')
     },
-    door(n) { set('number', n, v => { parts.number.textContent = v && `Door ${v}` }) },
     // Nothing on the screen but the room, for a while.
     bare(on) { set('bare', on, v => document.body.classList.toggle('bare', v)) },
-    carrying(on) { set('carry', on, v => parts.carry.classList.toggle('shown', v)) },
     // types is who can come here.
     encounter(run, list, types = monsters.types) {
       set('locked', run.locked, v => parts.wave.classList.toggle('shown', v))
@@ -116,7 +113,7 @@ export function createHud(root = document.body) {
       const waiting = run.phase === 'quiet' || run.phase === 'break'
       const title = run.final ? boss ? boss.spec.name : 'Final boss' : `Wave ${run.wave} / ${run.waveCount}`
       const left = run.pending + list.length + (run.inside ?? 0)
-      const status = waiting ? `Starts in ${Math.ceil(run.countdown)}s`
+      const status = waiting ? 'Listen…'
         : boss ? boss.down ? 'Finish him' : boss.winding ? boss.spec.tell ?? 'Slam · Dodge' : `${Math.ceil(boss.health)} / ${Math.ceil(boss.maxHealth)}`
         : run.final ? types.boss.name : run.hold && !left ? 'Listen…' : `${left} left`
       const objective = run.objective

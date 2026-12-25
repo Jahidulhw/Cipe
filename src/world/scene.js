@@ -2,25 +2,9 @@ import {
   BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry,
   AdditiveBlending, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, PointLight, Scene, SphereGeometry, TorusGeometry,
 } from 'three'
-import { trophies, world } from '../config.js'
+import { world } from '../config.js'
 export { createMonsterBody } from './creatures/body.js'
 import { lowGraphics } from '../worlds/index.js'
-
-// One of Cipe's figures as plain shapes: a base, a body and a head.
-export function createFigure(color, height = trophies.height) {
-  const figure = new Group()
-  figure.name = 'figure'
-  const paint = new MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.25 })
-  const base = new Mesh(new CylinderGeometry(0.45, 0.5, 0.12, 16), new MeshLambertMaterial({ color: '#2a2633' }))
-  base.position.y = 0.06
-  const body = new Mesh(new ConeGeometry(0.32, 0.55, 16), paint)
-  body.position.y = 0.4
-  const head = new Mesh(new SphereGeometry(0.22, 16, 12), paint)
-  head.position.y = 0.82
-  figure.add(base, body, head)
-  figure.scale.setScalar(height / 1.04)
-  return figure
-}
 
 const shadowGeometry = new CircleGeometry(1, 20).rotateX(-Math.PI / 2)
 const shadowMaterial = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false })
@@ -38,18 +22,11 @@ export function blobShadow(radius) {
 export async function buildWorld(layout, renderer, pause) {
   const scene = new Scene()
   scene.name = 'world'
-  const { map, terrain } = layout
+  const { map } = layout
   const { buildLook } = await map.loadLook()
   const look = await buildLook(scene, layout, renderer, pause, lowGraphics)
   const door = createWorldDoor(layout.door)
   scene.add(door.root)
-
-  const figure = createFigure(trophies.colors[0], 0.55)
-  const baseY = terrain.elevation(layout.figure.x, layout.figure.z)
-  figure.position.set(layout.figure.x, baseY + 0.25, layout.figure.z)
-  const figureShadow = blobShadow(0.3)
-  figureShadow.position.set(layout.figure.x, baseY + 0.01, layout.figure.z)
-  scene.add(figure, figureShadow)
 
   function animate(dt) {
     look.update(dt)
@@ -57,26 +34,11 @@ export async function buildWorld(layout, renderer, pause) {
 
   let time = 0
   return {
-    scene, door, figure, animate, finishFrame: look.finishFrame, look,
+    scene, door, animate, finishFrame: look.finishFrame, look,
     turn(sounds, how) { map.turn({ look, sounds }, how) },
-    // Colour of the figure hidden here: the shelf slot it will fill.
-    paintFigure(color) {
-      figure.traverse(mesh => {
-        if (mesh.isMesh && mesh.material.emissive && mesh.material.color.getHexString() !== '2a2633') {
-          mesh.material.color.set(color)
-          mesh.material.emissive.set(color)
-        }
-      })
-    },
-    takeFigure() {
-      figure.visible = false
-      figureShadow.visible = false
-    },
     update(dt, locked) {
       time += dt
       animate(dt)
-      figure.rotation.y += dt * 1.2
-      figure.position.y = baseY + 0.25 + Math.sin(time * 2.4) * 0.08
       door.update(time, locked)
     },
     dispose() {

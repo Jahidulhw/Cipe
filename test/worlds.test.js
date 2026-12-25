@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { player, world, yard } from '../src/config.js'
-import { createLayout, sightHeight } from '../src/world/layout.js'
+import { createLayout } from '../src/world/layout.js'
 import { createRotation } from '../src/world/rotation.js'
 import { createRandom } from '../src/world/random.js'
-import { collide, segmentClear } from '../src/world/space.js'
+import { segmentClear } from '../src/world/space.js'
 import { createHorde } from '../src/world/monsters.js'
 import { worlds } from '../src/worlds/index.js'
 import schoolyard from '../src/worlds/schoolyard/index.js'
@@ -78,7 +78,6 @@ test('the gate is open and the full track and infield are clear and reachable on
     for (let j = z-d/2; j <= z+d/2; j += .5) {
       assert.ok(Number.isFinite(reach[grid.index(i,j)]))
       assert.equal(terrain.elevation(i,j),0)
-      assert.ok(!schoolyard.loot.allowed(i,j))
     }
   }
   const p = { x: yard.west-1, z: yard.south+1 }
@@ -86,20 +85,6 @@ test('the gate is open and the full track and infield are clear and reachable on
   assert.ok(terrain.edge(p.x,p.z) >= player.radius-1e-9)
   assert.equal(terrain.groundRay({ y: 2 },{ y: -.5 },10),4)
   assert.equal(terrain.groundRay({ y: 2 },{ y: 1 },10),10)
-})
-
-test('the yard figure is reachable and hidden behind solid cover', () => {
-  const sites = new Set()
-  for (const seed of [1,2,3,11,59,112,705,666009]) {
-    const { boxes, door, figure, grid, half, opaque, reach, spawn } = createLayout(seed, 0, schoolyard)
-    assert.ok(Math.hypot(door.x-figure.x,door.z-figure.z) >= world.figureDistance)
-    assert.ok(!segmentClear(boxes.filter(opaque),spawn.x,spawn.z,figure.x,figure.z,0,sightHeight))
-    assert.ok(schoolyard.loot.allowed(figure.x,figure.z))
-    assert.ok(Number.isFinite(reach[grid.index(figure.x,figure.z)]))
-    assert.ok(!collide({ ...figure },player.radius,boxes,half))
-    sites.add(grid.index(figure.x,figure.z))
-  }
-  assert.ok(sites.size > 1)
 })
 
 test('every truck passenger can reach a player on the infield', () => {
