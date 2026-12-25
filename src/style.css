@@ -378,16 +378,17 @@ kbd:last-child {
 .playing #replay.shown { display: flex; }
 #replay b { font-size: 13px; color: #7ff0df; }
 
-/* The flower travels with the player without using a numbered slot. */
+/* The flower has its own slot in both hotbars. */
 .weapon-list { display: contents; }
+.flower-slot[hidden] { display: none; }
+.flower-slot.selected { border: 2px solid #bcfff4; box-shadow: 0 0 8px #66f0e5; background: #1a4147; }
 .flower-slot {
   box-sizing: border-box;
   width: 52px;
   height: 52px;
   margin-left: 5px;
-  padding: 5px;
   border-radius: 11px;
   border: 1px solid #98e9de88;
   background: radial-gradient(circle at 55% 40%, #254a53, #181629);
-  filter: brightness(calc(.84 + var(--glow, .22) * .65)) drop-shadow(0 0 calc(7px * var(--glow, .22)) #66f0e5aa);
+  filter: brightness(calc(.84 + var(--glow, .22) * .28)) drop-shadow(0 0 calc(7px * var(--glow, .22)) #66f0e5aa);
 }

@@ -26,7 +26,6 @@ export function createStory({ sounds, save, search = '' }) {
   const speaker = createSpeaker(sounds, recipes, clown.sounds, { rate })
   const { glow, hold, height, daylight } = carried
   const keepsake = createFlower({ toneMapped: false, height, daylight, bloody: true })
-  keepsake.halo.material.alphaTest = 0.01 // only its light marks the last visit's picture
   let again = query.has('tour') // once more, whatever the save says
   let from = query.get('part') // and from this part on
   let later = null // or a later trip, whatever the save says: all of it, or its last fight

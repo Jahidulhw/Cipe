@@ -1,4 +1,6 @@
 import test from 'node:test'
+import { readFile } from 'node:fs/promises'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import assert from 'node:assert/strict'
 import { bay, player, world } from '../src/config.js'
 import { createLayout } from '../src/world/layout.js'
@@ -62,4 +64,33 @@ test('rays follow terrain below the old test floor', () => {
   assert.equal(rayMonsters([m],eye,{x:0,y:0,z:-1},5).monster,m)
   assert.equal(rayMonsters([m],{...eye,y:1},{x:0,y:0,z:-1},5),null)
   assert.ok(Math.abs(groundRay(eye,{x:0,y:-1,z:0},4)-1)<.01)
+})
+
+test('all four Eco tree shapes have closed crowns and a storm pivot for every leaf', async () => {
+  const data = await readFile(new URL('../public/bay/trees.glb', import.meta.url))
+  const { scene } = await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset, data.byteOffset + data.length), '')
+  const heights = new Set()
+  for (let i = 0; i < 4; i++) {
+    const part = name => scene.getObjectByName(name + i).geometry
+    const crown = part('Crown')
+    heights.add(crown.boundingBox.max.y)
+    assert.ok(part('Trunk').boundingBox.max.y > crown.boundingBox.min.y)
+    for (const geometry of [crown, part('Leaves')]) {
+      const { _pivot, position } = geometry.attributes
+      assert.equal(_pivot.count, position.count)
+      assert.ok(_pivot.array.every(Number.isFinite))
+    }
+    // Every edge on every cushion belongs to two triangles, including
+    // underneath. Open cards or a missing face leave unmatched edges.
+    const edges = new Map(), indices = crown.index.array
+    for (let t = 0; t < indices.length; t += 3) {
+      for (let j = 0; j < 3; j++) {
+        const a = indices[t+j], b = indices[t+(j+1)%3]
+        const key = Math.min(a,b) + '/' + Math.max(a,b)
+        edges.set(key, (edges.get(key) ?? 0) + 1)
+      }
+    }
+    assert.ok([...edges.values()].every(n => n === 2))
+  }
+  assert.equal(heights.size, 4)
 })

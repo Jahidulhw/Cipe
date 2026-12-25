@@ -242,7 +242,8 @@ export const throwing = {
 
 // Pip's flower sits in a dedicated slot between story interactions.
 export const keepsake = {
-  height: 0.21, daylight: 0.34, hold: [-0.022, -0.1, -0.02],
+  height: 0.25, daylight: 0.32, hold: [-0.022, -0.066, -0.02], palm: [-0.034, -0.069, 0.014], curl: [1.27, 0.86],
+  tilt: 0.38, halo: 0.45, sparks: 7, sparkSize: 0.028, rise: 0.44,
   // How bright it is: before she dies, after, and once the clown has been
   // stopped from taking it, or not.
   glow: { given: 1, dim: 0.22, saved: 1.7, missed: 0.06 },
@@ -369,7 +370,8 @@ export const bay = {
   rim: 94, terrainStep: 0.625, terrainSize: 240,
   skylineSeed: 1384, plantSeed: 17112, skySeed: 182,
   trees: 113, palms: 26, grassRange: 34, grassCount: 97000,
-  sprigs: 21, lowSprigs: 8,
+  crowns: [0x65c632, 0x45bd44, 0x82ce30, 0x36b953],
+  breeze: { reach: 0.095, speed: 1.24 },
   low: { grassRange: 21, grassCount: 28000, pixelRatio: 1, terrainStep: 1 },
   music: {
     day: { url: '/bay/day.mp3', volume: 0.46 },

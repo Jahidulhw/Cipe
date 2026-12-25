@@ -16,7 +16,7 @@ const common = `
   uniform float time, cellSize, storm, elapsed;
   uniform vec3 sun;
   uniform vec4 stainArea;
-  uniform sampler2D clouds, detail, land, errors, sprig, stains;
+  uniform sampler2D clouds, detail, land, errors, stains;
   uniform samplerCube reflections;
   varying vec3 P, N, tint;
   varying vec2 st;

@@ -1,7 +1,7 @@
 import { Group, MathUtils, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { avatar, furniture, player } from './config.js'
+import { avatar, furniture, keepsake, player } from './config.js'
 import { angleDelta, createGait, joint } from './gait.js'
 import { footprint } from './player.js'
 import { createGunGrip } from './firearms/grip.js'
@@ -120,6 +120,12 @@ export function createCipe(model) {
     parent.add(frame)
     return frame
   }
+  // A narrow stem needs a closer grip than the other props. Fold the
+  // fingertips around it, and release them again when slot 6 is stowed.
+  const tips = [2, 3, 4, 5].flatMap(i => keepsake.curl.map((angle, j) => {
+    const finger = hinge(model, 'finger' + i + '-' + (j + 2) + 'R', forward)
+    return amount => finger(angle * amount)
+  }))
   const palm = upright('rightPalm', 'wristR')
   const grip = new Group()
   grip.poseGun = createGunGrip(model)
@@ -198,6 +204,7 @@ export function createCipe(model) {
     const pose = { swing, lean, low, seated, hold, pillow, close, gripPitch, inward, run, guard, punch, aim: aim * (1 - rest - low), both, look }
     left(pose)
     right(pose)
+    for (const bend of tips) bend(item === 'flower' ? hold : 0)
     // A can sits inside the curled fingers. The pillow lies across both
     // upturned palms. Undo the forearm pitch so the label stays upright.
     if (item === 'pillow') {

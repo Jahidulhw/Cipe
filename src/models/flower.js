@@ -1,5 +1,6 @@
-import { AdditiveBlending, CylinderGeometry, DataTexture, Group, LinearFilter, Mesh, MeshLambertMaterial, SphereGeometry, Sprite, SpriteMaterial } from 'three'
+import { AdditiveBlending, BufferGeometry, Color, CylinderGeometry, DataTexture, Float32BufferAttribute, Group, LinearFilter, Mesh, MeshLambertMaterial, Points, PointsMaterial, SphereGeometry, Sprite, SpriteMaterial } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { keepsake as spec } from '../config.js'
 import { soak } from '../blood/soak.js'
 
 const { cos, sin, PI } = Math
@@ -22,78 +23,150 @@ export function glowTexture() {
   return glow
 }
 
-const petal = new SphereGeometry(1, 12, 8)
-{
-  // Cupped, with the tip turned up.
-  const { position } = petal.attributes
+// Bend a closed surface from the base to the tip. Keep colour in the mesh
+// so the luminous edge follows the folds on both sides of each petal.
+function sculpt(geometry, shape) {
+  const { position } = geometry.attributes
+  const colors = new Float32BufferAttribute(new Float32Array(position.count * 3), 3)
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
-    position.setXYZ(i, x * 0.4 * (1 - 0.25 * z), y * 0.07 + 0.32 * (z * 0.5 + 0.5) ** 2 + 0.16 * x * x, z * 0.6 + 0.66)
+    const [a, b, c, tint] = shape(x, y, z)
+    position.setXYZ(i, a, b, c)
+    colors.setXYZ(i, tint.r, tint.g, tint.b)
   }
-  petal.computeVertexNormals()
+  geometry.setAttribute('color', colors)
+  geometry.computeVertexNormals()
+  return geometry
 }
-// All six, every other one a little smaller and higher.
-const crown = mergeGeometries(Array.from({ length: 6 }, (_, i) => {
-  const size = i % 2 ? 0.038 : 0.043
-  return petal.clone().scale(size, size, size).rotateY(i * PI / 3).translate(0, i % 2 ? 0.002 : 0, 0)
-}))
-const stalk = new CylinderGeometry(0.5, 0.62, 1, 8), heart = new SphereGeometry(1, 14, 10)
-// Only light: nothing can touch it.
+
+function ring(count, angle, radius, width, rise, lift, root, tip) {
+  const petal = sculpt(new SphereGeometry(1, 16, 12), (x, y, z) => {
+    const t = .5 + y/2, u = x, v = -z
+    const fold = .006*u*u + .002*v + .0015*cos(10*u)*sin(PI*t)
+    const tint = new Color(root).lerp(new Color(tip), t**1.7)
+    tint.lerp(new Color('#f4ffff'), .34 * (u*u + .23*t))
+    return [u*width*(.56+.68*t), lift + rise*t*t + fold, .004 + t*radius, tint]
+  })
+  return Array.from({ length: count }, (_, i) => petal.clone()
+    .rotateX(.06*sin(4*i)).rotateY(angle + i*2*PI/count))
+}
+
+const petals = mergeGeometries([
+  ...ring(9, .14, .066, .018, .006, 0, '#103b97', '#47dbfb'),
+  ...ring(8, .52, .055, .016, .019, .002, '#0874ab', '#8ffff4'),
+  ...ring(6, .24, .038, .012, .024, .004, '#0daebf', '#dcffdc'),
+])
+
+// A domed seed head with a ring of gold-tipped stamens and tiny pollen grains.
+const core = sculpt(new SphereGeometry(1, 20, 12), (x, y, z) =>
+  [.015*x, .012 + .012*y, .015*z, new Color('#da5a06').lerp(new Color('#ffdb45'), Math.max(0,y)**2)])
+const pollen = sculpt(new SphereGeometry(1, 7, 5), (x, y, z) =>
+  [x, y, z, new Color('#ffa00d').lerp(new Color('#fff7a9'), .5 + .5*y)])
+const heart = mergeGeometries([core, ...Array.from({ length: 37 }, (_, i) => {
+  const outer = i < 14, a = outer ? i*PI/7 : i*2.4
+  const d = outer ? .016 : .013*Math.sqrt((i-14)/23)
+  const r = outer ? .0024 : .0016, h = outer ? .016 : .012 + .012*Math.sqrt(1-(d/.015)**2)
+  return pollen.clone().scale(r, outer ? .005 : r, r).translate(sin(a)*d, h, cos(a)*d)
+})])
+
+const bend = t => .008*sin(2*PI*t)*t
+function greenery(height) {
+  const stalk = sculpt(new CylinderGeometry(.0027, .0035, height, 10, 16), (x, y, z) => {
+    const t = .5 + y/height
+    return [x+bend(t), height*t, z, new Color('#137158').lerp(new Color('#91dc64'), t*t)]
+  })
+  const leaf = sculpt(new SphereGeometry(1, 16, 12), (x, y, z) => {
+    const t = .5 + .5*y, w = x*sin(PI*t)**.35
+    const tint = new Color('#04745e').lerp(new Color('#9def65'), t)
+    if (Math.abs(x) < .01) tint.lerp(new Color('#d6ff80'), .58)
+    return [.018*w, .035*t + .007*sin(PI*t) - .006*Math.abs(w) - .0012*z, .061*t, tint]
+  })
+  const blades = [[.58, -1.28, 1.11], [.63, 1.43, .92], [.53, .57, .62]]
+  return mergeGeometries([stalk, ...blades.map(([t, a, s]) =>
+    leaf.clone().scale(s, s, s).rotateY(a).translate(bend(t), height*t, 0))])
+}
+
+// A four-point glint with a soft falloff. Draw all the floating sparks in
+// one pass. Cipe's palm and first-person copy share the animated buffer.
+function glintTexture() {
+  const size = 64, data = new Uint8Array(size*size*4).fill(255)
+  for (let i = 0; i < size*size; i++) {
+    const x = Math.abs((i%size+.5)/size*2-1), y = Math.abs((Math.floor(i/size)+.5)/size*2-1)
+    const star = Math.max(0, 1 - x - y - 16*x*y)
+    data[i*4+3] = 255*Math.min(1, star*2 + .29*Math.exp(-9*(x*x+y*y)))
+  }
+  const texture = new DataTexture(data, size, size)
+  texture.magFilter = texture.minFilter = LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+const glint = glintTexture()
 class Halo extends Sprite {
   raycast() {}
 }
 
-// The flower Pip gives him: six pale petals around a warm heart, and a light
-// of its own. Its stem starts at the origin. toneMapped is off beyond the
-// door, where colours are used as they are. daylight is how much it takes of
-// the light around it, and shine() sets its own, 0 to 1. stain() puts blood
-// on it, 0 to 1, if it was made to take any.
-export function createFlower({ toneMapped = true, height = 0.17, daylight = 1, bloody = false } = {}) {
-  const root = new Group()
+export function createFlower({ toneMapped = true, height = .17, daylight = 1, bloody = false } = {}) {
+  const root = new Group(), head = new Group()
   root.name = 'flower'
-  const paint = (color, emissive, strength) => {
-    const material = new MeshLambertMaterial({ color, emissive, emissiveIntensity: strength, toneMapped })
+  head.position.y = height
+  head.rotation.x = spec.tilt
+  root.add(head)
+
+  function paint(strength) {
+    const material = new MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: strength, toneMapped })
     material.color.multiplyScalar(daylight)
+    material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('vec3 totalEmissiveRadiance = emissive;',
+        'vec3 totalEmissiveRadiance = emissive * vColor.rgb;')
+    }
     return material
   }
-  const petals = paint('#a2f3ee', '#35c9e0', 0.55), middle = paint('#fff0b8', '#ffc45c', 0.9), green = paint('#3f9d6b', '#0b3a24', 0.4)
+  const bloom = paint(1), gold = paint(1), green = paint(.22)
   const soaked = { value: 0 }
-  // More of it on one side.
-  if (bloody) soak(petals, soaked, '.7+6.*p.x+3.*p.z', 2.6)
-  const stem = new Mesh(stalk, green)
-  stem.scale.set(0.0052, height, 0.0052)
-  stem.position.y = height / 2
-  root.add(stem)
-  for (const [y, a] of [[0.36, 0.4], [0.5, 3.3]]) {
-    const leaf = new Mesh(petal, green)
-    leaf.position.set(0.004 * sin(a), height * y, 0.004 * cos(a))
-    leaf.rotation.set(0, a, 0)
-    leaf.scale.set(0.018, 0.03, 0.026)
-    root.add(leaf)
+  if (bloody) soak(bloom, soaked, '.7+6.*p.x+3.*p.z', 2.6)
+  const stem = greenery(height)
+  root.add(new Mesh(stem, green))
+  head.add(new Mesh(petals, bloom), new Mesh(heart, gold))
+
+  const light = { transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped, alphaTest: .01 }
+  const halo = new Halo(new SpriteMaterial({ ...light, map: glowTexture(), color: '#67f6ff' }))
+  halo.scale.setScalar(spec.halo)
+  halo.position.y = .012
+  head.add(halo)
+  const count = spec.sparks
+  const dots = new BufferGeometry()
+  const position = new Float32BufferAttribute(new Float32Array(count*3), 3)
+  const color = new Float32BufferAttribute(new Float32Array(count*3), 3)
+  dots.setAttribute('position', position)
+  dots.setAttribute('color', color)
+  const sparks = new Points(dots, new PointsMaterial({ ...light, map: glint, vertexColors: true, size: spec.sparkSize }))
+  sparks.frustumCulled = false
+  sparks.raycast = () => {}
+  root.add(sparks)
+  let time = 0
+  function update(dt) {
+    time += dt
+    for (let i = 0; i < count; i++) {
+      const t = (time * spec.rise + i/count) % 1, a = 2.4*i + time*.56
+      const d = .076 + .013*cos(3*a), shine = sin(PI*t)**2 * (.78+.22*cos(7*time+i))
+      position.setXYZ(i, d*cos(a), height-.042+.134*t, d*sin(a))
+      color.setXYZ(i, shine, shine, shine*(i%2 ? .39 : 1))
+    }
+    position.needsUpdate = color.needsUpdate = true
   }
-  const head = new Group()
-  head.position.y = height
-  head.rotation.x = 0.22
-  head.add(new Mesh(crown, petals))
-  const bud = new Mesh(heart, middle)
-  bud.scale.set(0.0125, 0.0105, 0.0125)
-  bud.position.y = 0.009
-  head.add(bud)
-  root.add(head)
-  const halo = new Halo(new SpriteMaterial({ map: glowTexture(), color: '#8ff5ff', transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped, opacity: 0.5 }))
-  halo.scale.setScalar(0.34)
-  halo.position.y = height + 0.012
-  root.add(halo)
+  function shine(level) {
+    bloom.emissiveIntensity = .58 * level
+    gold.emissiveIntensity = .86 * level
+    halo.material.opacity = .66 * level
+    sparks.material.opacity = level
+  }
+  update(0)
+  shine(1)
   return {
-    object: root, head, halo, height,
-    shine(level) {
-      petals.emissiveIntensity = 0.55 * level
-      middle.emissiveIntensity = 0.9 * level
-      halo.material.opacity = 0.5 * level
-    },
+    object: root, head, halo, height, shine, update,
     stain(level) { soaked.value = level },
     dispose() {
-      for (const material of [petals, middle, green, halo.material]) material.dispose()
+      for (const resource of [stem, dots, bloom, gold, green, halo.material, sparks.material]) resource.dispose()
     },
   }
 }

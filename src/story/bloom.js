@@ -54,6 +54,7 @@ export function createBloom({ scene, place, sounds, music = null, settings = gui
       time += dt
       const [far, speed] = spec.sway, breath = 0.86 + 0.14 * sin(time * 1.9)
       object.rotation.set(far * sin(time * speed), 0.6, far * 0.7 * sin(time * speed * 0.71 + 1))
+      flower.update(dt)
       flower.shine(breath * 1.15)
       pool.material.opacity = spec.light * breath * u
       light.update(dt, spec.light * u, heart)

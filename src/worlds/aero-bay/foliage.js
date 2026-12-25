@@ -1,37 +1,13 @@
 import {
-  BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Float32BufferAttribute,
-  IcosahedronGeometry, PlaneGeometry, Quaternion, SphereGeometry, Vector3,
+  BufferGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute,
+  IcosahedronGeometry, Quaternion, SphereGeometry, Vector3,
 } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { bay } from '../../config.js'
 import { createRandom } from '../../world/random.js'
 import { coast, elevation, surface } from './terrain.js'
 import { batch, shader } from './render.js'
 import { fractureGeometry, shatter, snap } from './fracture.js'
-
-// A sunlit spray with paired leaves. The alpha cutout breaks up the smooth
-// outline of each crown and stays on the fragments as the wind strips it.
-function leafTexture() {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 512
-  const ctx = canvas.getContext('2d')
-  const rand = createRandom(bay.plantSeed)
-  ctx.translate(256,256)
-  for (let i=0;i<18;i++) {
-    ctx.rotate(2.4)
-    const length = rand.range(93,212)
-    ctx.fillStyle = '#665638'
-    ctx.fillRect(-1,0,2,length)
-    for (let j=0;j<9;j++) for (const side of [-1,1]) {
-      const shade = Math.floor(rand.range(125,256))
-      ctx.fillStyle = 'rgb('+shade+','+shade+','+shade+')'
-      ctx.beginPath()
-      ctx.ellipse(side*rand.range(9,21),length*j/9+21,rand.range(16,34),rand.range(7,15),
-        side*rand.range(.34,1.34),0,Math.PI*2)
-      ctx.fill()
-    }
-  }
-  return new CanvasTexture(canvas)
-}
 
 // Each leaflet tapers from a curved central spine. Far palms use a plain
 // continuous strip with the same arc and silhouette.
@@ -63,17 +39,7 @@ export function foliage(scene, layout, uniforms, finishes, low) {
   const palmTrunk = new CylinderGeometry(.16,.25,1,10,8)
   const leaf = fractureGeometry(new IcosahedronGeometry(1,low ? 1 : 2))
   const simple = fractureGeometry(new IcosahedronGeometry(1,1))
-  const spray = fractureGeometry(new PlaneGeometry())
-  const sprays = createRandom(bay.plantSeed+1)
-  uniforms.sprig = { value:leafTexture() }
-  const edgeLeaves = shader(uniforms,`
-    vec4 leaf = texture2D(sprig,st);
-    if (leaf.a < .44) discard;
-    float lit = .48+.37*abs(dot(n,sun))+.31*leaf.r;
-    vec3 c = tint * lit * (.48+.66*leaf.r) + vec3(.11,.064,.01)*pow(leaf.r,3.);
-    gl_FragColor = vec4(haze(c,d),1.);
-  `,{name:'Leaf sprays',side:DoubleSide,...shatter,
-    vertex:shatter.vertex+`P.x += (1.-storm)*.045*sin(2.9*time+P.y*2.+P.z);`})
+  // Original shrubs on the buildings are separate from the tree canopy.
   const leaves = shader(uniforms,`
     float a = texture2D(detail,P.xy*.48+P.z*.32).r;
     float b = texture2D(detail,P.xz*.16+P.y*.05).b;
@@ -91,6 +57,13 @@ export function foliage(scene, layout, uniforms, finishes, low) {
     gl_FragColor = vec4(haze(c,d),1.);
   `
   const stem = shader(uniforms,bark,{name:'Bark'})
+  // Seat the flared roots in the slope without leaning the whole trunk.
+  const wood = shader(uniforms,bark,{name:'Eco trunks',vertex:`
+    if (position.y < .55) {
+      float floorY = texture2D(land,P.xz/(${bay.terrainSize.toFixed(1)}+cellSize)+.5).r;
+      P.y += (floorY-transform[3].y)*(1.-smoothstep(.05,.55,position.y));
+    }
+  `})
   const broken = shader(uniforms,bark,{name:'Broken limbs',vertex:snap})
   const palmLeaf = shader(uniforms,`
     vec3 c = tint*(.67+.42*abs(dot(n,sun)))+.06*rim;
@@ -102,59 +75,51 @@ export function foliage(scene, layout, uniforms, finishes, low) {
   function plant(x,y,z,r,h) {
     add(leaf,leaves,rand.pick(greens),x,y,z,r,h,r,0,rand()*6)
   }
-  function groves() {
-    const branch = new CylinderGeometry(.34,1,1,5)
-    const fork = createRandom(bay.corruption.fractureSeed)
-    function limb(from,to,width,loose) {
-      const delta = to.clone().sub(from)
-      const mid = from.clone().lerp(to,.5)
-      add(branch,loose ? broken : stem,0x78503b,mid.x,mid.y,mid.z,width,delta.length(),width,
-        new Quaternion().setFromUnitVectors(up,delta.normalize()))
-    }
-    for (const {x,y,z,s,phase} of layout.trees) {
-      const detailed = Math.hypot(x,z-20)<(low ? 48 : 66)
-      add(twig,stem,0x895639,x,y+1.82*s,z,.31*s,4.52*s,.31*s)
-      const count = detailed ? (low ? 5 : 9) : (low ? 2 : 3)
-      const green = rand.pick(greens)
-      function crown(geometry,color,cx,cy,cz,r,h,angle) {
-        add(geometry,leaves,color,cx,cy,cz,r,h,r,0,angle)
-        const count = detailed ? (low ? bay.lowSprigs : bay.sprigs) : 4
-        for (let k=0;k<count;k++) {
-          const a = k*2.4+phase, dy = (k+.5)*2/count-1, radius = Math.sqrt(1-dy*dy)*r*.93
-          const span = r*sprays.range(.71,1.05)
-          add(spray,edgeLeaves,color,cx+radius*Math.sin(a),cy+dy*h*.93,cz+radius*Math.cos(a),
-            span,span,1,-Math.asin(dy)+sprays.range(-.56,.56),a+.35,sprays()*6.28)
-        }
+  // One indexed canopy and one trunk per silhouette. Each clump shares
+  // a baked centre with its leaf fans, even as the storm pulls it apart.
+  const grove = shader(uniforms,`
+    float face = dot(n,sun);
+    float light = clamp(.09 + .5*st.x + .22*st.y + .18*n.y + .28*face,0.,1.);
+    vec3 shade = tint*vec3(.21,.49,.72) + vec3(.018,.04,.065);
+    vec3 c = mix(shade,tint,light);
+    c += vec3(.31,.15,.018)*light*light + vec3(.105,.15,.025)*rim*light;
+    gl_FragColor = vec4(haze(c,d),1.);
+  `,{name:'Eco crowns', side:DoubleSide, ...shatter, vertex:shatter.vertex+`
+    float sway = (1.-storm)*smoothstep(1.9,8.,position.y);
+    float breeze = time*${bay.breeze.speed.toFixed(3)} + dot(P.xz,vec2(.53,.38));
+    P.xz += sway*${bay.breeze.reach.toFixed(3)}*(sin(breeze)+.36*sin(breeze*1.7+P.y))*vec2(1.,.42);
+    P.y += sway*.028*sin(2.1*breeze+position.x);
+  `})
+  async function groves() {
+    const {scene: models} = await new GLTFLoader().loadAsync('/bay/trees.glb')
+    const shapes = models.children.filter(n => n.name.startsWith('Trunk')).map(({name,geometry:trunk}) => {
+      const i = name.slice('Trunk'.length)
+      const part = name => models.getObjectByName(name+i).geometry
+      const canopy = [part('Crown')]
+      if (!low) canopy.push(part('Leaves'))
+      for (const mesh of canopy) {
+        mesh.setAttribute('pivot',mesh.getAttribute('_pivot'))
+        mesh.deleteAttribute('_pivot')
       }
-      crown(detailed ? leaf : simple,green,x,y+5*s,z,2.34*s,2.47*s,0)
-      for (let i=0;i<count;i++) {
-        const a = i*2.4+phase, r = s*rand.range(1.19,1.93)
-        const dx = Math.cos(a)*r, dz = Math.sin(a)*r, dy = (3.84+.96*(i%3))*s
-        const scale = rand.range(1.28,1.79)*s
-        crown(simple,i%3 ? green : rand.pick(greens),x+dx,y+dy,z+dz,scale,scale*1.18,a)
-        if (i<4) {
-          // Crooked, tapering forks are mostly concealed until the leaves rip off.
-          const end = new Vector3(x+dx,y+dy,z+dz)
-          const base = new Vector3(x,y+s*(1.44+.22*i),z)
-          const bend = base.clone().lerp(end,.49)
-          bend.x += .29*s*Math.sin(a)
-          bend.z -= .29*s*Math.cos(a)
-          limb(base,bend,.22*s,false)
-          limb(bend,end,.137*s,false)
-          for (let j=0;j<(detailed ? 3 : 2);j++) {
-            const angle = a+fork.range(-1.8,1.8)
-            const dir = new Vector3(Math.cos(angle),fork.range(.25,1.4),Math.sin(angle))
-            const joint = end.clone().addScaledVector(dir,.78*s)
-            limb(end,joint,.083*s,false)
-            for (const side of [-1,1]) {
-              const tip = joint.clone().addScaledVector(dir,.66*s)
-              tip.x += side*.4*s*Math.sin(angle)
-              tip.z -= side*.4*s*Math.cos(angle)
-              limb(joint,tip,.042*s,side===1 || j===1)
-            }
-          }
-        }
+      return {trunk, canopy, tips:models.children.filter(n => n.name.startsWith('Tip'+i+'_'))}
+    })
+    const rotation = new Quaternion(), turn = new Quaternion(), point = new Vector3()
+    for (const [i,{x,y,z,s,phase}] of layout.trees.entries()) {
+      const {trunk,canopy,tips} = shapes[i%shapes.length]
+      const green = rand.pick(bay.crowns)
+      rotation.setFromAxisAngle(up,phase)
+      add(trunk,wood,0xa5653d,x,y,z,s,s,s,rotation)
+      for (const mesh of canopy) add(mesh,grove,green,x,y,z,s,s,s,rotation)
+      for (const tip of tips) {
+        point.copy(tip.position).applyQuaternion(rotation).multiplyScalar(s)
+        const size = tip.scale
+        add(tip.geometry,broken,0x895639,x+point.x,y+point.y,z+point.z,
+          size.x*s,size.y*s,size.z*s,turn.multiplyQuaternions(rotation,tip.quaternion))
       }
+      // Keep the existing seeded palms and meadow in exactly the same places.
+      const near = Math.hypot(x,z-20)<(low ? 48 : 66)
+      const draws = near ? (low ? 12 : 21) : (low ? 5 : 7)
+      for (let j=0;j<draws;j++) rand()
     }
     const feather = fractureGeometry(frond(22)), blade = fractureGeometry(frond(8))
     for (const {x,y,z,s,phase} of layout.palms) {
@@ -193,7 +158,7 @@ export function foliage(scene, layout, uniforms, finishes, low) {
   }
   function update(elapsed) {
     // Retire the entire batch after its last fragments have hit the ground.
-    leaves.visible = edgeLeaves.visible = palmLeaf.visible = elapsed < bay.corruption.collapseSpread + 3.1
+    leaves.visible = grove.visible = palmLeaf.visible = elapsed < bay.corruption.collapseSpread + 3.1
   }
-  return {plant,groves,flowers,flush,update,dispose:()=>uniforms.sprig.value.dispose()}
+  return {plant,groves,flowers,flush,update}
 }

@@ -1,5 +1,5 @@
 import { Box3, DirectionalLight, Frustum, Group, HemisphereLight, MathUtils, Matrix4, PerspectiveCamera, Plane, Quaternion, Scene, Vector3, Vector4 } from 'three'
-import { aiming, avatar, combat, door as roomDoor, journey, player, portal, room, stamina as staminaSpec, world } from '../config.js'
+import { aiming, avatar, combat, door as roomDoor, journey, keepsake, player, portal, room, stamina as staminaSpec, world } from '../config.js'
 import { setGround } from '../gait.js'
 import { setDoorway } from '../player.js'
 import { lowGraphics, worlds } from '../worlds/index.js'
@@ -76,7 +76,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   for (const [name, { object, offset }] of Object.entries(story.held())) {
     const carried = object.clone()
     carried.traverse(node => node.layers.set(1))
-    carried.quaternion.copy(restTurn)
+    if (name !== 'flower') carried.quaternion.copy(restTurn)
     viewModel.keepsakes[name] = { object, offset, carried }
   }
   const flower = createKeepsake({ flower: story.keepsake, showSlot: hud.flower })
@@ -189,6 +189,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     scene.environment = roomScene.environment
     const made = [renderer.compileAsync(scene, camera), stained.try(() => renderer.compileAsync(scene, camera))]
     for (const { object } of Object.values(keepsakes)) object.removeFromParent()
+    if (kept === 'flower') rig.add(keepsakes.flower.object)
     hands.rig.removeFromParent()
     return Promise.all(made)
   }
@@ -307,7 +308,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const rng = createRandom(seed ^ 0x9e3779b9)
     w = {
       level, layout, built, link, toWorld, toRoom, cut, rng, effects,
-      sounds: soundtrack, story: tale, guest, posture: createPosture(), keepsake: null, clock: 0, blood, makeBody, targets, pace: 0,
+      sounds: soundtrack, story: tale, guest, posture: createPosture(), clock: 0, blood, makeBody, targets, pace: 0,
       entered: false, broken: false, run: null, horde: null,
       health: combat.health, hurtSafe: 0,
       push: { x: 0, z: 0 }, dodge: null, dodgeWait: 0,
@@ -352,7 +353,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (space === 'world') return // straight there, while it was black
     hud.update(dt)
     hud.bare((bare = Math.max(0, bare - dt)) > 0)
+    if (items.selected >= 0) flower.stow()
     flower.update(dt, { on: save.carries })
+    keep(flower.held ? 'flower' : null)
     if (doorway.angle > 0) w?.built.animate(dt)
     shakeHandle(dt)
     const aimed = !prologue?.locked && controls.active() && !controls.resting() && doorway.inView(camera) && !busy()
@@ -482,7 +485,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     camera.updateProjectionMatrix()
     refreshSlots()
     const carried = slots().indexOf(inHand)
-    if (carried > 0) w.slot = carried
+    if (flower.held) w.slot = -1
+    else if (carried > 0) w.slot = carried
     else if (inHand) w.slot = 0
     attachWeapon()
     hud.world(true)
@@ -504,7 +508,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (w.third) views.seed(w.boom.clone().applyMatrix4(w.toRoom))
     if (views.thirdPerson !== w.third) views.toggle()
     roomScene.add(cipe.model)
-    keep(null) // nothing from the story stays in his fist
+    keep(flower.held ? 'flower' : null)
     detachWeapon()
     wash()
     setAim(false)
@@ -526,7 +530,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     finale.lost()
     controls.resumeRoom(0, 0)
     roomScene.add(cipe.model)
-    keep(null) // nothing from the story stays in his fist
+    flower.stow()
+    keep(null)
     detachWeapon()
     wash()
     setAim(false)
@@ -653,17 +658,23 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     cipe.grip.add(item.carried)
     viewModel.rig.add(item.object)
   }
-  // Something from the story in his hand, instead of a weapon.
+  // The same pair of models follows him through the door. Room inventory
+  // changes can clear the grip while the next world is being prepared.
+  let kept = null
   function keep(name) {
-    if (w.keepsake === name) return
-    const { [w.keepsake]: last, [name]: next } = viewModel.keepsakes
+    const { [kept]: last, [name]: next } = viewModel.keepsakes
+    if (kept === name && (!next || next.carried.parent === cipe.grip)) return
     last?.carried.removeFromParent()
     last?.object.removeFromParent()
-    w.keepsake = name
-    if (name) detachWeapon()
-    else attachWeapon()
+    kept = name
+    if (space === 'world') {
+      if (name) detachWeapon()
+      else attachWeapon()
+    }
     if (!next) return
-    next.carried.scale.setScalar(1 / cipe.grip.getWorldScale(scaleProbe).x)
+    const scale = 1 / cipe.grip.getWorldScale(scaleProbe).x
+    next.carried.scale.setScalar(scale)
+    if (name === 'flower') next.carried.position.fromArray(keepsake.palm).multiplyScalar(scale)
     cipe.grip.add(next.carried)
     viewModel.rig.add(next.object)
   }
@@ -675,7 +686,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     hands.update(null, null, 0)
   }
   function select(slot) {
-    if (slot >= slots().length || slot === w.slot) return
+    if (slot >= slots().length) return
+    if (slot >= 0) flower.stow()
+    if (slot === w.slot) return
     w.guns.get(currentId())?.cancelBurst()
     w.slot = slot
     w.punch = null
@@ -702,7 +715,16 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       if (w && w.layout.map !== next) unload()
       return
     }
-    if (space !== 'world' || !controls.active() || event.repeat || busy()) return
+    if (!controls.active() || event.repeat || busy()) return
+    if (event.code === 'Digit6') {
+      if (space === 'world' && w.story?.body.still) return
+      if (!flower.toggle()) return
+      if (space === 'room') {
+        if (items.selected >= 0) items.select(items.selected)
+      } else if (flower.held && !w.story?.body.hands) select(-1)
+      return
+    }
+    if (space !== 'world') return
     if (event.code === 'Space') {
       event.preventDefault()
       jump()
@@ -737,6 +759,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       if (event.button === 0) w.story.body.clicked = true
       return
     }
+    if (flower.held) return
     const action = combatAction(currentId(), event.button)
     if (action === 'punch') {
       select(0)
@@ -1274,9 +1297,12 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
     // Empty hands use Cipe's relaxed pose.
     // The rig solves its gait on a local floor at zero, independent of altitude.
-    const inHands = armed() ? null : w.story.body.hands ?? 'none'
+    const scripted = w.story?.body.hands
+    flower.update(dt, { on: w.story?.carries ?? save.carries, inHand: scripted === 'flower', glow: w.story?.glow, near: w.guest?.near })
+    let inHands = armed() ? null : scripted ?? 'none'
+    if (flower.held) inHands = 'flower'
+    else if (inHands === 'flower') inHands = 'none'
     keep(inHands)
-    flower.update(dt, { on: (w.story?.carries ?? save.carries) && inHands !== 'flower', glow: w.story?.glow, near: w.guest?.near })
     const id = inHands === 'fists' ? 'fist' : inHands ? null : currentId()
     const jab = w.punch ? Math.sin(clamp(w.punch.time / combat.punch.time, 0, 1) * Math.PI) : 0
     const grab = w.story?.body.grab ?? 0
@@ -1368,7 +1394,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     viewModel.fists.forEach((hand, i) => {
       hand.visible = fist || (Boolean(keepsake) && i === 1)
       if (fist) poseFist(hand, punching[i], w.clock, grab)
-      else if (hand.visible) poseHold(hand, w.clock, keepsake.object, keepsake.offset)
+      else if (hand.visible) poseHold(hand, space === 'room' ? flower.time : w.clock, keepsake.object, keepsake.offset)
     })
     camera.updateMatrixWorld()
     camera.matrixWorld.decompose(viewModel.rig.position, viewModel.rig.quaternion, handScale)
@@ -1389,6 +1415,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   return {
     sounds,
     get away() { return space === 'world' },
+    get holdingFlower() { return flower.held },
+    drawFlower() { drawHands(null, null, viewModel.keepsakes.flower) },
     get busy() { return busy() },
     pause(paused) {
       if (space !== 'world') return

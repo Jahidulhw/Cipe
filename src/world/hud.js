@@ -58,10 +58,10 @@ export function createHud(root = document.body) {
     ammo: $('.run-ammo'), ammoCount: $('.run-ammo b'), ammoName: $('.run-ammo span'), ammoReload: $('.run-ammo i'),
     marker: $('.run-marker'), reward: $('.run-reward'),
   }
-  const flower = document.createElement('img')
-  flower.className = 'flower-slot'
-  flower.alt = 'Pip’s flower'
-  flower.src = new URL('./flower.svg', import.meta.url).href
+  const flower = document.createElement('div')
+  flower.className = 'slot flower-slot'
+  flower.innerHTML = '<kbd>6</kbd><img alt="Pip’s flower">'
+  flower.querySelector('img').src = new URL('./flower.svg', import.meta.url).href
   const hotbar = root.querySelector('#hotbar')
   const weapons = $('.run-weapons')
   hotbar.append(flower)
@@ -92,7 +92,8 @@ export function createHud(root = document.body) {
       show(true)
       setTimeout(show, 300, false)
     },
-    flower(on, level) {
+    flower(on, level, held) {
+      set('flowerHeld', held, v => flower.classList.toggle('selected', v))
       flower.hidden = !on
       if (on) set('flowerGlow', Math.round(level * 20), v => flower.style.setProperty('--glow', v / 20))
     },

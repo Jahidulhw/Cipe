@@ -25,7 +25,7 @@ export async function buildLook(scene, layout, renderer, pause, lowGraphics) {
   const spin = city.windFarm()
   city.flush()
   await pause()
-  trees.groves()
+  await trees.groves()
   trees.flush()
   await renderer.compileAsync(scene,new PerspectiveCamera())
   env.capture(renderer)
@@ -90,7 +90,6 @@ export async function buildLook(scene, layout, renderer, pause, lowGraphics) {
     },
     dispose() {
       interference.dispose()
-      trees.dispose()
       env.dispose()
     },
   }

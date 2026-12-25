@@ -12,7 +12,7 @@ import { createStones } from './stones.js'
 // blood on his own hands.
 export function createProps({ scene, sounds, place, palms, music = null, speaker = null, actor = null, eyes = null, blood = null, look = null, keepsake = null, stain = () => {} }) {
   const stones = createStones({ scene, sounds, place })
-  const gift = createFlower({ toneMapped: false, height: 0.21, bloody: true })
+  const gift = createFlower({ toneMapped: false, height: carried.height, daylight: carried.daylight, bloody: true })
   const light = createLight({ scene })
   gift.object.position.set(0, -0.17, 0.1)
   gift.object.scale.setScalar(1.45)
@@ -124,6 +124,7 @@ export function createProps({ scene, sounds, place, palms, music = null, speaker
       give() { gift.object.visible = false },
     },
     update(dt, ear) {
+      if (gift.object.visible) gift.update(dt)
       stones.update(dt)
       this.bunch?.update(dt, ear)
       if (ear) sing(ear)

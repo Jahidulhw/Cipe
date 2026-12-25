@@ -110,3 +110,38 @@ test('where she died there is nothing before the ending, and after it her flower
   visit.leave()
   assert.equal(scene.children.length, 0, 'and it leaves nothing behind')
 })
+
+test('slot 6 follows the gift, toggles during the tour and stays independent of the weapon slots', () => {
+  const storage = memory(), save = createSave(storage)
+  const flower = createFlower(), palm = flower.object.clone()
+  let icon
+  const slot = createKeepsake({ flower, showSlot: (on, level, held) => { icon = { on, level, held } } })
+  const tick = state => slot.update(.1, { on: save.carries, ...state })
+  tick()
+  assert.equal(slot.toggle(), false)
+  const gift = { inHand: true, glow: 1 }
+  tick(gift)
+  assert.ok(slot.held && icon.held && icon.on)
+  slot.toggle()
+  tick(gift)
+  assert.ok(!slot.held && !icon.held && icon.on)
+  slot.toggle()
+  const lights = palm.children.find(o => o.isPoints)
+  const positions = lights.geometry.attributes.position
+  const before = positions.array.slice()
+  for (let i = 0; i < 10; i++) tick(gift)
+  assert.notDeepEqual(positions.array, before)
+  const bright = flower.halo.material.opacity
+  save.tell('told')
+  for (let i = 0; i < 10; i++) tick()
+  assert.ok(flower.halo.material.opacity < bright / 3)
+  assert.ok(icon.on && !icon.held)
+  slot.toggle()
+  tick()
+  assert.ok(slot.held && icon.held)
+  slot.stow()
+  tick()
+  assert.ok(!slot.held && icon.on && createSave(storage).carries)
+  assert.deepEqual(save.loadout, [])
+  flower.dispose()
+})

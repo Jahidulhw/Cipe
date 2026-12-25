@@ -261,7 +261,7 @@ function frameLoop(time) {
   if (landing && !items.moving) controls.settleHead()
   landing = items.moving
   // Zooming the lens onto the PC leaves the body where it was.
-  if (!computer.active) cipe.update(camera, controls, dt, items.holding, { air: controls.air, asleep: intro?.asleep, gun: items.item(items.holding)?.action?.spec })
+  if (!computer.active) cipe.update(camera, controls, dt, journey?.holdingFlower ? 'flower' : items.holding, { air: controls.air, asleep: intro?.asleep, gun: items.item(items.holding)?.action?.spec })
   const normal = views.cameraFor(controls, computer.active, dt, views.thirdPerson ? items.aimDistance() : undefined)
   const view = intro?.cameraFor(normal) ?? normal
   const frame = firearms.update(dt, view)
@@ -269,7 +269,8 @@ function frameLoop(time) {
   renderer.render(scene, frame.view)
   journey?.drawDoorway(frame.view)
   if (!computer.active && view === camera && !frame.scoped) {
-    items.render()
+    if (journey?.holdingFlower) journey.drawFlower()
+    else items.render()
   }
   needsRender = false
 }
