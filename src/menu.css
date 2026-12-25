@@ -261,8 +261,8 @@ body { overflow: hidden; }
 #controls::before { content: 'Paused'; text-transform: uppercase; font: 400 36px Lilita, sans-serif; }
 .pause-actions { width: 100%; display: flex; justify-content: center; gap: 16px; margin-bottom: 14px; }
 #controls button {
-  width: 43%;
-  font: 400 23px Lilita, sans-serif;
+  flex: 1; min-width: 0; padding-inline: 6px;
+  font: 400 clamp(14px, 2.5vw, 21px) Lilita, sans-serif;
   text-transform: uppercase;
   justify-content: center;
   background: #fffaee;

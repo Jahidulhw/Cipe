@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, PerspectiveCamera, Vector3 } from 'three'
-import { createOpening, inspectionTarget } from '../src/opening.js'
+import { createOpening, inspectionTarget, roomTask } from '../src/opening.js'
 import { createSave } from '../src/world/save.js'
 import { lines } from '../src/opening-lines.js'
 
@@ -40,16 +40,16 @@ test('legacy saves and multiplayer bypass the opening without marking a fresh so
   assert.equal(createOpening(save).phase, 'look')
 })
 
-test('hold X continuously to skip only the opening, keeping Eco and its Armory lock intact', () => {
+test('holding X cannot bypass inspections or finish the opening at the PC', () => {
   const load = archive(), opening = createOpening(load())
-  opening.update(1, { skip: true })
-  opening.update(.1, { skip: false })
-  opening.update(.9, { skip: true })
+  assert.equal(lines.skip, undefined)
+  opening.update(5, { skip: true })
+  assert.equal(opening.phase, 'look')
   assert.ok(opening.locked)
-  opening.update(.4, { skip: true })
-  assert.equal(createOpening(load()).phase, 'done')
-  assert.equal(load().chapter, 'tour')
-  assert.equal(load().armory, false)
+  inspectAll(opening)
+  opening.update(5, { skip: true, focused: true })
+  assert.equal(opening.phase, 'pc')
+  assert.equal(load().opened, false)
 })
 
 for (const playable of [true, false]) test('interrupt once after 20 seconds with ' + (playable ? 'a playable video' : 'an unavailable embed'), () => {
@@ -121,4 +121,19 @@ test('the notification permits a direct door visit or leaving the PC without wat
     assert.equal(load().armory, false)
     assert.equal(load().chapter, 'tour')
   }
+})
+
+test('returning players see a room objective appropriate to their progress', () => {
+  const save = archive({ coins: 0 })()
+  assert.equal(roomTask(save, false), lines.eco)
+  save.tell('told')
+  assert.equal(roomTask(save, false), lines.install)
+  save.updateArmory(0)
+  save.updateArmory(10000)
+  assert.equal(roomTask(save, false), lines.equip)
+  save.buy('vale')
+  assert.equal(roomTask(save, false), lines.chase)
+  assert.equal(roomTask(save, true), lines.enter)
+  save.returnFromTruck()
+  assert.equal(roomTask(save, false), lines.finale)
 })

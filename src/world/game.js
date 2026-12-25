@@ -122,7 +122,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   let lastRoomView = null
   const lastEye = camera.position.clone()
 
-  hud.shelf(shelf.count)
   hud.door('')
   hud.coins(save.coins)
   save.subscribe(() => hud.coins(save.coins))
@@ -529,9 +528,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       w.carrying = false
       if (shelf.add() >= 0) {
         trophyShelf.show(shelf.count)
-        hud.shelf(shelf.count)
         if (!alone) sounds.pickup()
-        notes.push(`Figure saved on the shelf: ${shelf.count}/${trophies.total}`)
+        notes.push('Figure saved on the shelf.')
       }
     }
     hud.carrying(false)

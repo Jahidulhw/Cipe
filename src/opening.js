@@ -2,13 +2,22 @@ import { Box3, Ray, Vector3 } from 'three'
 import { furniture } from './config.js'
 import { lines } from './opening-lines.js'
 
+export function roomTask(save, doorOpen) {
+  if (doorOpen) return lines.enter
+  if (save.chapter === 'tour') return lines.eco
+  if (save.chapter === 'finale') return lines.finale
+  if (save.chapter !== 'truck') return lines.door
+  if (!save.armory) return lines.install
+  return save.needsGun ? lines.equip : lines.chase
+}
+
 const checks = Object.keys(lines.objects)
 export function createOpening(save, multiplayer = false) {
   const seen = new Set(checks.filter(id => save.inspected.includes(id)))
   let phase = multiplayer || save.opened ? 'done' : seen.size === checks.length ? 'pc' : 'look'
-  let held = 0, elapsed = 0, started = false, clip
-  function finish(next) {
-    phase = next
+  let elapsed = 0, started = false, clip
+  function finish() {
+    phase = 'door'
     clip = null
     save.finishOpening()
   }
@@ -16,7 +25,6 @@ export function createOpening(save, multiplayer = false) {
     get phase() { return phase },
     get locked() { return phase !== 'door' && phase !== 'done' },
     get watching() { return Boolean(clip?.running()) },
-    get skipProgress() { return held / 1.2 },
     seen: id => seen.has(id),
     inspect(id) {
       if (phase !== 'look' || seen.has(id) || !checks.includes(id)) return false
@@ -29,7 +37,7 @@ export function createOpening(save, multiplayer = false) {
       if (phase === 'pc') phase = 'noise'
     },
     approachDoor() {
-      if (phase === 'pc') finish('door')
+      if (phase === 'pc') finish()
     },
     watch(video) {
       if (phase !== 'pc') return
@@ -37,14 +45,12 @@ export function createOpening(save, multiplayer = false) {
       started = false
       clip = video
     },
-    update(dt, { skip, focused, standing, away }) {
+    update(dt, { focused, standing, away }) {
       if (phase === 'done') return
       if (phase === 'door') {
         if (away) phase = 'done'
         return
       }
-      held = skip ? held + dt : 0
-      if (held >= 1.2) return finish('done')
       if (phase === 'pc' && focused && clip?.running()) {
         // Count from playback, or from selection if the embed never starts.
         if (!started && clip.playing()) {
@@ -57,7 +63,7 @@ export function createOpening(save, multiplayer = false) {
           clip.interrupt()
           clip = null
         }
-      } else if (phase === 'noise' && standing) finish('door')
+      } else if (phase === 'noise' && standing) finish()
     },
   }
 }

@@ -1,4 +1,4 @@
-import { createOpening } from './opening.js'
+import { createOpening, roomTask } from './opening.js'
 import { openingView } from './opening-view.js'
 import { lines } from './opening-lines.js'
 import { ACESFilmicToneMapping, Box3, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Vector3, WebGLRenderer } from 'three'
@@ -69,7 +69,7 @@ const items = createItems({ scene, camera, renderer, grip: cipe.grip, heightMap:
 addPillow(items, scene)
 addDecoy(items)
 scene.add(cipe.model)
-let journey, shared, intro, opening, prologue
+let journey, shared, intro, opening, prologue, task
 const controls = createPlayer(camera, canvas, { surfaceAt, computer, waking: () => intro?.waking, onPause(paused) {
   desktop.pause(paused)
   intro?.pause(paused)
@@ -96,6 +96,11 @@ export function startGame({ session, alarm, third }) {
   if (session) {
     shared = shareBedroom({ session, scene, camera, controls, cipe, ceilingLight, doorway })
   } else {
+    task = document.createElement('aside')
+    task.id = 'room-task'
+    task.dataset.label = lines.task
+    task.hidden = true
+    document.body.append(task)
     intro = startMorning({ camera, controls, scene, ceilingLight, alarm })
     journey = createJourney({ prologue: opening, renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
     if (opening.locked) prologue = openingView({ opening, scene, screen, desktop, camera, controls, computer, journey, doorway })
@@ -218,6 +223,11 @@ function frameLoop(time) {
     } else controls.update(dt)
     if (controls.playing()) intro?.update(dt)
     journey?.updateHome(controls.playing() ? dt : 0)
+    if (task && !prologue) {
+      const text = roomTask(save, doorway.open)
+      if (task.textContent !== text) task.textContent = text
+      if (task.hidden) task.hidden = false
+    }
     if (journey?.away) journey.update(0)
   }
   if (journey?.away) {

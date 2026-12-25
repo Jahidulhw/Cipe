@@ -105,11 +105,28 @@ byId('copy').onclick = async () => {
     setTimeout(() => { label.textContent = 'Copy' }, 1500)
   } catch { connection.textContent = 'Select the code and copy it manually.' }
 }
-byId('fullscreen').hidden = !document.fullscreenEnabled
-byId('fullscreen').onclick = async () => {
-  if (document.fullscreenElement) await document.exitFullscreen()
-  else await document.documentElement.requestFullscreen()
+const fullscreen = byId('fullscreen'), gameFullscreen = byId('game-fullscreen')
+fullscreen.hidden = gameFullscreen.hidden = !document.fullscreenEnabled
+function syncFullscreen() {
+  const label = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'
+  fullscreen.title = gameFullscreen.textContent = label
 }
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {
+    gameFullscreen.textContent = 'Fullscreen blocked'
+  }
+}
+fullscreen.onclick = gameFullscreen.onclick = toggleFullscreen
+document.addEventListener('fullscreenchange', syncFullscreen)
+document.addEventListener('keydown', event => {
+  if (!document.fullscreenEnabled || event.repeat || event.code !== 'KeyF' || !event.shiftKey ||
+      event.ctrlKey || event.metaKey || event.altKey || event.target.matches?.('input,textarea')) return
+  event.preventDefault()
+  toggleFullscreen()
+})
 document.addEventListener('keydown', event => {
   if (starting || event.repeat) return
   if (menu.dataset.screen !== 'home') {

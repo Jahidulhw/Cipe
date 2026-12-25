@@ -1,4 +1,4 @@
-import { coins, combat, monsters, stamina as staminaSpec, trophies } from '../config.js'
+import { coins, combat, monsters, stamina as staminaSpec } from '../config.js'
 import { gunSpec } from './guns.js'
 import { gunPicture } from './weapons.js'
 
@@ -8,7 +8,7 @@ export function createHud(root = document.body) {
   const hud = document.createElement('div')
   hud.id = 'run'
   hud.innerHTML = `
-    <div class="run-info"><span class="run-door-number"></span><span class="run-shelf"></span><span class="run-bank"></span><span class="run-carry">Carrying a figure</span></div>
+    <div class="run-info"><span class="run-door-number"></span><span class="run-bank"></span><span class="run-carry">Carrying a figure</span></div>
     <div class="run-weapons"><div class="weapon-list"></div></div>
     <div class="run-reward" role="status"></div>
     <div class="run-ammo"><b></b><span></span><i></i></div>
@@ -48,7 +48,7 @@ export function createHud(root = document.body) {
   root.append(hud)
   const $ = selector => hud.querySelector(selector)
   const parts = {
-    number: $('.run-door-number'), shelf: $('.run-shelf'), carry: $('.run-carry'),
+    number: $('.run-door-number'), carry: $('.run-carry'),
     home: $('.run-home'), homeLabel: $('.run-home strong'), arrow: $('.run-arrow'), distance: $('.run-distance'),
     wave: $('.run-wave'), title: $('.wave-heading strong'), progress: $('.wave-heading span'), boss: $('.run-boss i'),
     bars: $('.run-bars'), health: $('.run-health'), stamina: $('.run-stamina'),
@@ -103,7 +103,6 @@ export function createHud(root = document.body) {
       rewardTime = 0
       parts.reward.classList.remove('shown')
     },
-    shelf(count) { set('shelf', count, n => { parts.shelf.textContent = `Shelf ${n}/${trophies.total}` }) },
     door(n) { set('number', n, v => { parts.number.textContent = v && `Door ${v}` }) },
     // Nothing on the screen but the room, for a while.
     bare(on) { set('bare', on, v => document.body.classList.toggle('bare', v)) },

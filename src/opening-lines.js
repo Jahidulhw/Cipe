@@ -2,7 +2,15 @@
 export const lines = {
   doorCheck: 'Try the door',
   locked: 'I just woke up. Give me a minute.',
+  task: 'Room task',
   look: 'Look around',
+  inspect: 'Press E to check each item',
+  eco: 'Hold E at the door to enter Eco',
+  install: 'Wait for the Armory on your PC',
+  equip: 'Equip a gun with ammo at the PC',
+  chase: 'Hold E at the door for the truck chase',
+  finale: 'Take Pip’s flower back through the door',
+  enter: 'Walk through the door',
   check: 'Check',
   objects: {
     shelf: ['Shelf', 'All these little guys and nobody thought to wake me up?'],
@@ -18,5 +26,4 @@ export const lines = {
   leave: 'Leave the PC with Esc, then press E to stand up',
   stand: 'Get up',
   door: 'Hold E at the door',
-  skip: 'Hold X to skip the opening',
 }

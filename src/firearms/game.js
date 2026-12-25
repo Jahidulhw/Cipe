@@ -116,7 +116,7 @@ export function createFirearms({ scene, canvas, camera, items, controls, grip, a
       sound.enable()
       if (locker.current().reload()) sound.click()
     }
-    if (e.code === 'KeyF') aiming = true
+    if (e.code === 'KeyF' && !e.shiftKey) aiming = true
   })
   document.addEventListener('keyup', (e) => {
     if (e.code === 'KeyF') aiming = false

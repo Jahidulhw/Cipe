@@ -33,33 +33,28 @@ export function openingView({ opening, scene, screen, desktop, camera, controls,
   const pillow = new Box3().setFromObject(scene.getObjectByName('movablePillow'), true).expandByScalar(.06)
   const notice = document.createElement('aside')
   notice.id = 'opening'
-  const title = document.createElement('strong'), list = document.createElement('div'), hint = document.createElement('small')
-  notice.append(title, list, hint)
+  notice.dataset.label = lines.task
+  const title = document.createElement('strong'), list = document.createElement('div')
+  notice.append(title, list)
   document.body.append(notice)
   const ids = Object.keys(lines.objects)
   const ping = new Audio('/message.wav')
   const voice = createVoice({ sounds: journey.sounds, settings: { ...guide, voice: { ...guide.voice, hum: .26 } } })
   const source = { x: -room.width / 2 - .2, y: 1.1, z: door.z }
   const tint = screen.material.color.clone()
-  let last, held = false, glow, count = -1, pulse = 0
-  function key(event) {
-    if (event.code === 'KeyX' && (event.type === 'keyup' || !event.target.matches?.('input,textarea'))) held = event.type === 'keydown'
-  }
-  const release = () => { held = false }
-  window.addEventListener('keydown', key)
-  window.addEventListener('keyup', key)
-  window.addEventListener('blur', release)
+  let last, glow, count = -1, pulse = 0
   function target() {
     return !controls.resting() && controls.active() ? inspectionTarget(camera, pillow, opening) : null
   }
   return {
     target,
-    pause(on) { voice.pause(on); release() },
+    pause(on) { voice.pause(on) },
     update(dt) {
-      opening.update(dt, { skip: held, focused: computer.focused, standing: !controls.resting(), away: journey.away })
+      opening.update(dt, { focused: computer.focused, standing: !controls.resting(), away: journey.away })
       const phase = opening.phase
       const n = ids.filter(opening.seen).length
       if (phase !== last || count !== n) {
+        notice.hidden = false
         count = n
         if (last !== phase) desktop.notifyViewer(phase === 'pc' ? lines : null)
         if (phase === 'pc') {
@@ -79,15 +74,15 @@ export function openingView({ opening, scene, screen, desktop, camera, controls,
             glow.material.map.dispose()
             glow.material.dispose()
           }
-          window.removeEventListener('keydown', key)
-          window.removeEventListener('keyup', key)
-          window.removeEventListener('blur', release)
           return
         }
         last = phase
         list.replaceChildren()
         if (phase === 'look') {
           title.textContent = lines.look + ' ' + n + '/' + ids.length
+          const help = document.createElement('small')
+          help.textContent = lines.inspect
+          list.append(help)
           for (const id of ids) {
             const row = document.createElement('div')
             row.textContent = (opening.seen(id) ? '✓ ' : '○ ') + lines.objects[id][0]
@@ -97,8 +92,6 @@ export function openingView({ opening, scene, screen, desktop, camera, controls,
         }
         if (phase === 'noise') title.textContent = lines.leave
         if (phase === 'door') title.textContent = lines.door
-        hint.hidden = !opening.locked
-        hint.textContent = lines.skip
       }
       if (pulse > 0) {
         pulse = Math.max(0, pulse - dt)
@@ -106,9 +99,9 @@ export function openingView({ opening, scene, screen, desktop, camera, controls,
       }
       if (phase === 'pc') {
         const instruction = computer.focused ? (opening.watching ? '' : lines.watch) : lines.pc
+        notice.hidden = !instruction
         if (title.textContent !== instruction) title.textContent = instruction
       }
-      hint.style.setProperty('--held', opening.skipProgress * 100 + '%')
       if (glow) glow.visible = !doorway.open
       if (phase === 'noise' || phase === 'door') voice.update(dt, source, camera.position, camera.rotation.y)
     },
