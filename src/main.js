@@ -102,6 +102,8 @@ export function startGame({ session, alarm, third }) {
     task.hidden = true
     document.body.append(task)
     intro = startMorning({ camera, controls, scene, ceilingLight, alarm })
+    // A reload partway through the tasks keeps the light he already turned on.
+    if (opening.locked && opening.seen('light')) ceilingLight.set(true)
     journey = createJourney({ prologue: opening, renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
     if (opening.locked) prologue = openingView({ opening, scene, screen, desktop, camera, controls, computer, journey, doorway })
     // Home through the door with a gun in hand: it stays in hand.
@@ -138,7 +140,7 @@ document.addEventListener('keydown', event => {
   const slot = /^Digit([1-9])$/.exec(event.code)?.[1] - 1
   if (slot < hands.slots) items.select(slot)
   if (event.code === 'KeyE' && opening?.locked && !controls.changingPose) {
-    if (opening.phase === 'noise' && controls.seated()) return controls.getUp()
+    if (opening.phase !== 'pc' && controls.resting()) return controls.getUp()
     const id = roomCheck()
     if (id) {
       if (id !== opening.next) return journey.say(lines.objects[opening.next][0])
@@ -181,7 +183,7 @@ document.addEventListener('wheel', event => {
 let previousTime = performance.now()
 let landing = false
 function roomCheck() {
-  if (opening?.phase !== 'look' || !controls.active()) return null
+  if (opening?.phase !== 'look' || !controls.active() || controls.resting()) return null
   if (ceilingLight.reachable(camera) && opening.next === 'light') return 'light'
   if (items.aimedItem() === 'pillow') return 'pillow'
   if (!opening.seen('mirror') && lookingInMirror(camera)) return 'mirror'
@@ -191,7 +193,7 @@ function roomCheck() {
 function roomPrompt() {
   if (!controls.active()) return ''
   if (opening?.locked) {
-    if (opening.phase === 'noise' && controls.seated()) return lines.stand
+    if (opening.phase !== 'pc' && controls.resting()) return lines.stand
     if (!controls.resting() && doorway.inView(camera)) return lines.doorCheck
     if (computer.inView() && opening.phase === 'look') return ''
     if (computer.inView() && !controls.seated()) return lines.sit
@@ -250,8 +252,9 @@ function frameLoop(time) {
   }
   if (controls.playing()) ceilingLight.update(dt)
   const check = roomCheck()
+  // The wake-up hint already labels the switch.
   items.update(dt, { lightOn: ceilingLight.on, active: controls.active(), inspecting: Boolean(check),
-    prompt: check ? lines.objects[opening.next][0] : roomPrompt() })
+    prompt: check === 'light' ? '' : check ? lines.objects[opening.next][0] : roomPrompt() })
   // A thrown item that comes down by the head lifts it on top.
   if (landing && !items.moving) controls.settleHead()
   landing = items.moving
