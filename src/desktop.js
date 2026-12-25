@@ -97,7 +97,7 @@ export async function createDesktop(refresh, leave, services, save) {
   root.innerHTML = `
     <div class="pc-area"></div>
     <div class="pc-tasks"></div>
-    <button class="pc-leave"><kbd>Esc</kbd> Leave PC</button>`
+    <button class="pc-leave"><kbd>O</kbd> Leave PC</button>`
   document.body.append(root)
   root.querySelector('.pc-leave').onclick = leave
   const area = root.querySelector('.pc-area')

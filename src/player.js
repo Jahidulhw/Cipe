@@ -271,7 +271,7 @@ export function createPlayer(camera, canvas, { surfaceAt = () => furniture.bed.h
     else if (!computer?.active || locked()) setPlaying(locked())
   })
   window.addEventListener('blur', () => {
-    // Clicking YouTube moves focus to a child browsing context. Keep Escape
+    // Clicking YouTube moves focus to a child browsing context. Keep the keys
     // with the game once the click has reached the cross-origin player.
     if (document.activeElement?.tagName === 'IFRAME' && document.hasFocus()) {
       const frame = document.activeElement

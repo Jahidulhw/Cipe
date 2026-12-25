@@ -11,7 +11,7 @@ import { createCeilingLight } from './lights.js'
 import { createHeightMap, createItems, obstacles } from './items.js'
 import { addPillow } from './pillow.js'
 import { addDecoy } from './models/decoy.js'
-import { createComputerView } from './computer.js'
+import { computerKey, createComputerView } from './computer.js'
 import { createDesktop } from './desktop.js'
 import { loadCipe } from './cipe.js'
 import { createViews } from './views.js'
@@ -129,9 +129,11 @@ function leavePC() {
 }
 
 document.addEventListener('keydown', event => {
-  if (event.code === 'Escape' && !event.repeat && computer.using && controls.playing()) {
+  const pcKey = computer.using && controls.playing() ? computerKey(event) : null
+  if (pcKey) {
     event.preventDefault()
-    return leavePC()
+    if (pcKey === 'blur') event.target.blur()
+    return pcKey === 'leave' ? leavePC() : undefined
   }
   if (event.repeat || !controls.active()) return
   // Beyond the door the journey handles the keys.

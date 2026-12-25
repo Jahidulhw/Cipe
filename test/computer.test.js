@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Box3, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { computer, player } from '../src/config.js'
-import { createComputerView } from '../src/computer.js'
+import { computerKey, createComputerView } from '../src/computer.js'
 import { addDesk } from '../src/models/desk.js'
 import { woodFinishes } from '../src/models/finishes.js'
 import { batch } from '../src/models/kit.js'
+import { parts } from '../src/story/replay.js'
 
 const desk = new Scene()
 addDesk(desk, woodFinishes(null))
@@ -74,7 +75,7 @@ test('focus eases, fits the existing panel on resize and restores the original p
   assert.equal(camera.zoom, before.zoom)
 })
 
-test('escape during entry reverses smoothly from the current position', () => {
+test('leaving during entry reverses smoothly from the current position', () => {
   const { camera, view } = setup()
   const start = camera.position.clone()
   view.enter()
@@ -86,4 +87,21 @@ test('escape during entry reverses smoothly from the current position', () => {
   view.update(0.21)
   assert.deepEqual(camera.position, start)
   assert.equal(view.active, false)
+})
+
+test('O leaves the PC unless it is being typed, and Esc only steps out of a text box', () => {
+  const box = { matches: selector => selector.includes('input') }, page = { matches: () => false }
+  assert.equal(computerKey({ code: 'KeyO', target: page }), 'leave')
+  assert.equal(computerKey({ code: 'KeyO', target: box }), null)
+  assert.equal(computerKey({ code: 'KeyO', target: page, repeat: true }), null)
+  assert.equal(computerKey({ code: 'KeyO', target: page, metaKey: true }), null, 'Cmd+O stays with the browser')
+  assert.equal(computerKey({ code: 'Escape', target: page }), 'ignore')
+  assert.equal(computerKey({ code: 'Escape', target: box }), 'blur')
+  assert.equal(computerKey({ code: 'KeyE', target: page }), null)
+})
+
+test('the testing menu leaves O to the PC and gives every part its own key', () => {
+  const keys = parts.map(part => part.key)
+  assert.ok(!keys.includes('O'))
+  assert.equal(new Set(keys).size, keys.length)
 })

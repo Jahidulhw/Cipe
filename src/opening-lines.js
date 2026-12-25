@@ -20,7 +20,7 @@ export const lines = {
   sit: 'Sit at the desk',
   watch: 'Open YouTube and watch a video',
   reaction: 'What’s that?',
-  leave: 'Leave the PC with Esc, then press E to stand up',
+  leave: 'Leave the PC with O, then press E to stand up',
   stand: 'Get up',
   door: 'Hold E at the door',
 }

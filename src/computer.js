@@ -1,6 +1,14 @@
 import { Box3, MathUtils, Quaternion, Raycaster, Vector3 } from 'three'
 import { computer, furniture } from './config.js'
 
+// What a key does while he uses the PC: O leaves it, unless it is being typed
+// into a text box. Esc only steps out of the box.
+export function computerKey({ code, target, repeat, ctrlKey, metaKey, altKey }) {
+  const typing = Boolean(target?.matches?.('input, textarea, [contenteditable]'))
+  if (code === 'Escape') return typing ? 'blur' : 'ignore'
+  return code === 'KeyO' && !typing && !(repeat || ctrlKey || metaKey || altKey) ? 'leave' : null
+}
+
 // Both the ray and the close-up use the actual curved glass after batching.
 // Size the view at the nearer edges. Windows fit inside the shorter centre.
 export function createComputerView(camera, screen) {

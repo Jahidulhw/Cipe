@@ -48,6 +48,13 @@ function mount(root, tools, services = {}) {
   const search = home.querySelector('input')
   const full = tools.querySelector('.yt-full')
   let session, current
+  // A clicked video keeps the keyboard. Hand it back once the mouse is off it.
+  video.addEventListener('mouseleave', () => {
+    const frame = document.activeElement
+    if (frame?.tagName !== 'IFRAME' || !video.contains(frame)) return
+    frame.blur()
+    window.focus()
+  })
 
   function update(state) {
     session = state
