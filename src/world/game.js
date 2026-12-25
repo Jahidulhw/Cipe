@@ -56,7 +56,7 @@ function createViewModel() {
 // background while Cipe is home. Holding E opens the door onto it, and he
 // walks through the doorway into it and back, with no cut: each side is
 // drawn through the opening of the other.
-export function createJourney({ renderer, roomScene, camera, cipe, controls, items, doorway, canvas, views }) {
+export function createJourney({ renderer, roomScene, camera, cipe, controls, items, doorway, canvas, views, prologue }) {
   const hud = createHud()
   const sounds = createSounds()
   const rotation = createRotation(worlds)
@@ -345,7 +345,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // Home: E on the shut door, held, opens it onto the next world. Not
   // ready yet, the handle rattles. E on the open door shuts it again.
   function useDoor() {
-    if (space !== 'room' || busy()) return
+    if (space !== 'room' || busy() || prologue?.locked) return
     if (doorway.open) {
       if (!w?.entered) doorway.toggle()
       return
@@ -362,7 +362,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     flower.update(dt, { on: save.carries })
     if (doorway.angle > 0) w?.built.animate(dt)
     shakeHandle(dt)
-    const aimed = controls.active() && !controls.resting() && doorway.inView(camera) && !busy()
+    const aimed = !prologue?.locked && controls.active() && !controls.resting() && doorway.inView(camera) && !busy()
     if (holding && aimed && keys.has('KeyE') && !doorway.open) {
       hold = Math.min(1, hold + dt / journey.hold)
       if (hold >= 1) {
@@ -1423,6 +1423,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   prepare()
 
   return {
+    sounds,
     get away() { return space === 'world' },
     get busy() { return busy() },
     pause(paused) {

@@ -1,3 +1,6 @@
+import { createOpening } from './opening.js'
+import { openingView } from './opening-view.js'
+import { lines } from './opening-lines.js'
 import { ACESFilmicToneMapping, Box3, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Vector3, WebGLRenderer } from 'three'
 import { furniture, hands, lighting, player } from './config.js'
 import { createRoom } from './room.js'
@@ -66,10 +69,11 @@ const items = createItems({ scene, camera, renderer, grip: cipe.grip, heightMap:
 addPillow(items, scene)
 addDecoy(items)
 scene.add(cipe.model)
-let journey, shared, intro
+let journey, shared, intro, opening, prologue
 const controls = createPlayer(camera, canvas, { surfaceAt, computer, waking: () => intro?.waking, onPause(paused) {
   desktop.pause(paused)
   intro?.pause(paused)
+  prologue?.pause(paused)
   journey?.pause(paused)
   if (paused) firearms.cancel()
 } })
@@ -88,11 +92,13 @@ function syncGuns() {
 }
 export function startGame({ session, alarm, third }) {
   if (third) views.toggle()
+  opening = services.opening = createOpening(save, Boolean(session))
   if (session) {
     shared = shareBedroom({ session, scene, camera, controls, cipe, ceilingLight, doorway })
   } else {
     intro = startMorning({ camera, controls, scene, ceilingLight, alarm })
-    journey = createJourney({ renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
+    journey = createJourney({ prologue: opening, renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
+    if (opening.locked) prologue = openingView({ opening, scene, screen, camera, controls, computer, journey, doorway })
     // Home through the door with a gun in hand: it stays in hand.
     journey.onHome(id => {
       syncGuns()
@@ -104,7 +110,7 @@ export function startGame({ session, alarm, third }) {
   save.subscribe(syncGuns)
   controls.enter()
   // Lets automated checks place the camera without pointer lock.
-  if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, journey, intro, session, render: () => { needsRender = true } }
+  if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, journey, intro, opening, session, render: () => { needsRender = true } }
   renderer.setAnimationLoop(frameLoop)
 }
 
@@ -126,6 +132,16 @@ document.addEventListener('keydown', event => {
   if (event.code === 'KeyV') return views.toggle()
   const slot = /^Digit([1-9])$/.exec(event.code)?.[1] - 1
   if (slot < hands.slots) items.select(slot)
+  if (event.code === 'KeyE' && opening?.locked && !controls.changingPose) {
+    if (opening.phase === 'noise' && controls.seated()) return controls.getUp()
+    const id = prologue.target()
+    if (id && opening.inspect(id)) return journey.say(lines.objects[id][1], 3.2)
+    if (!controls.resting() && doorway.inView(camera)) return journey.say(lines.locked)
+    if (computer.inView()) {
+      if (opening.phase === 'look') return journey.say(lines.look)
+      if (!controls.seated()) return controls.sitDown(screenMiddle)
+    }
+  }
   // Pick up a loose item before interacting with the furniture behind it.
   if (event.code === 'KeyE' && items.interact()) return controls.settleHead()
   if (event.code !== 'KeyE' || controls.changingPose) return
@@ -150,6 +166,12 @@ let previousTime = performance.now()
 let landing = false
 function roomPrompt() {
   if (!controls.active()) return ''
+  if (opening?.locked) {
+    if (opening.phase === 'noise' && controls.seated()) return lines.stand
+    if (!controls.resting() && doorway.inView(camera)) return lines.doorCheck
+    if (computer.inView() && opening.phase === 'look') return ''
+    if (computer.inView() && !controls.seated()) return lines.sit
+  }
   if (computer.inView()) return 'E: Use computer'
   if (controls.resting()) return 'Get up'
   if (ceilingLight.reachable(camera)) {
@@ -166,7 +188,12 @@ function roomPrompt() {
 
 function frameLoop(time) {
   const dt = Math.min((time - previousTime) / 1000, player.maxStepSeconds)
+  const elapsed = Math.max(0, Math.min(.5, (time - previousTime) / 1000))
   previousTime = time
+  if (prologue && !intro.waking && controls.playing()) {
+    prologue.update(elapsed)
+    if (opening.phase === 'done') prologue = null
+  }
   // The installation must also run while he sits at an idle PC.
   if (journey && !journey.away && controls.playing() && save.updateArmory(Date.now())) {
     if (!computer.focused) journey.say('1 new app installed · Funds received', 5)
@@ -193,7 +220,9 @@ function frameLoop(time) {
     return
   }
   if (controls.playing()) ceilingLight.update(dt)
-  items.update(dt, { lightOn: ceilingLight.on, active: controls.active(), prompt: roomPrompt() })
+  const check = prologue?.target()
+  items.update(dt, { lightOn: ceilingLight.on, active: controls.active(), inspecting: Boolean(check),
+    prompt: check ? lines.check + ' ' + lines.objects[check][0] : roomPrompt() })
   // A thrown item that comes down by the head lifts it on top.
   if (landing && !items.moving) controls.settleHead()
   landing = items.moving

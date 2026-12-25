@@ -835,11 +835,11 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
       refresh()
     },
     // prompt is what E does otherwise, shown when no item is in view.
-    update(dt, { lightOn = true, active = true, prompt = '' } = {}) {
+    update(dt, { lightOn = true, active = true, prompt = '', inspecting = false } = {}) {
       if (message > 0 && (message -= dt) <= 0) ui.say('')
       for (const item of items) if (item.fall) fall(item, dt)
       target = active ? aim() : null
-      ui.prompt(target && slots.includes(null) ? 'Pick up' : active ? prompt : '')
+      ui.prompt(!inspecting && target && slots.includes(null) ? 'Pick up' : active ? prompt : '')
       const level = lightOn ? 1 : lighting.dark * 1.6
       sky.intensity = 1.7 * level
       key.intensity = 1.3 * level

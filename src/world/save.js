@@ -6,7 +6,7 @@ export const starterFunds = coins.starterGuns.reduce((sum, id) => {
   return sum + gun.price + gun.ammo.price
 }, 0)
 const cheapest = Math.min(...gunIds.map(id => gunSpec(id).price))
-const blank = () => ({ armory: false, installAt: null, coins: 0, owned: [], equipped: [], ammo: {}, story: '', finale: '' })
+const blank = () => ({ opened: false, inspected: [], armory: false, installAt: null, coins: 0, owned: [], equipped: [], ammo: {}, story: '', finale: '' })
 export { gunIds }
 // The world hotbar holds fists and up to this many guns.
 export const carryLimit = 4
@@ -18,7 +18,7 @@ export function createSave(storage = null) {
   try {
     const stored = JSON.parse(storage?.getItem(coins.storageKey) ?? 'null')
     if (stored) {
-      data = { ...data, ...stored, ammo: { ...stored.ammo } }
+      data = { ...data, opened: true, ...stored, ammo: { ...stored.ammo } }
       // Legacy saves that already left Eco install on the first frame at home.
       if (stored.armory === undefined && (stored.story || stored.finale)) data.installAt = 0
     }
@@ -44,6 +44,11 @@ export function createSave(storage = null) {
     for (const listener of listeners) listener()
   }
   const save = {
+    // A missing opening flag in an existing save predates the prologue.
+    get opened() { return data.opened || Boolean(data.story || data.finale) },
+    get inspected() { return data.inspected },
+    inspect(ids) { data.inspected = ids; changed() },
+    finishOpening() { data.opened = true; changed() },
     get coins() { return data.coins },
     get armory() { return data.armory },
     // The story can finish while still in Eco. Only the bedroom starts the clock.

@@ -7,7 +7,7 @@ const icon = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.
   <rect x="2" y="13" width="76" height="54" rx="14" fill="#ff0033"/>
   <path d="M33 28 54 40 33 52Z" fill="white"/></svg>`)
 
-function mount(root, tools) {
+function mount(root, tools, services = {}) {
   // Only Cipe's channel: his page, his tabs, and only his videos play.
   root.innerHTML = `
     <div class="yt-home">
@@ -61,24 +61,36 @@ function mount(root, tools) {
   function destroy() {
     const previous = current
     current = null
+    services.opening?.watch(null)
     clearTimeout(previous?.timer)
     previous?.player?.destroy()
+    video.classList.remove('interrupted')
     video.replaceChildren()
   }
 
   // Say why, and offer the video on YouTube itself in the real browser.
   function fail(request, message, id) {
-    if (current !== request) return
-    destroy()
+    if (current !== request || request.interrupted || request.failed) return
+    clearTimeout(request.timer)
+    request.failed = true
+    request.state = null
+    request.audio = null
+    request.player?.destroy()
+    request.player = null
     const box = document.createElement('div')
     const note = document.createElement('p')
     note.textContent = message
-    box.append(note)
+    const thumb = new Image()
+    thumb.alt = title.textContent
+    thumb.src = 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'
+    thumb.onerror = () => { thumb.onerror = null; thumb.src = icon }
+    box.className = 'yt-unavailable'
+    box.append(thumb, note)
     video.replaceChildren(box)
     if (id) {
       const open = document.createElement('button')
       open.className = 'yt-open'
-      open.textContent = 'Watch on YouTube'
+      open.textContent = 'Open on YouTube'
       open.onclick = () => window.open('https://www.youtube.com/watch?v=' + id, '_blank', 'noopener')
       box.append(open)
     }
@@ -99,6 +111,21 @@ function mount(root, tools) {
   async function play(id) {
     destroy()
     const request = current = {}
+    services.opening?.watch({
+      running: () => current === request && !session.minimized && !session.paused && request.state !== 2,
+      playing: () => request.state === 1,
+      interrupt() {
+        if (current !== request) return
+        clearTimeout(request.timer)
+        request.interrupted = true
+        if (document.fullscreenElement === request.player?.getIframe?.()) document.exitFullscreen().catch(() => {})
+        request.player?.pauseVideo?.()
+        video.classList.add('interrupted')
+        request.timer = setTimeout(() => {
+          if (current === request) tools.querySelector('.yt-back').click()
+        }, 1350)
+      },
+    })
     const unavailable = () => fail(request, 'Couldn’t load YouTube. Check your connection and try again.', id)
     home.hidden = true
     watch.hidden = tools.hidden = full.hidden = false
@@ -110,28 +137,32 @@ function mount(root, tools) {
     request.timer = setTimeout(unavailable, computer.loadTimeout)
     try {
       const YT = await youtubeAPI()
-      if (request !== current) return
+      if (request !== current || request.interrupted || request.failed) return
       // Build the frame ourselves so it always tells YouTube which site it is
       // on. Without that (some embedded browsers strip it) YouTube refuses to play.
       const frame = document.createElement('iframe')
-      const query = new URLSearchParams({ enablejsapi: 1, origin: location.origin, playsinline: 1, controls: 1, fs: 0, rel: 0 })
+      const query = new URLSearchParams({ enablejsapi: 1, origin: location.origin, playsinline: 1, controls: 1, fs: 1, rel: 0 })
       frame.src = 'https://www.youtube.com/embed/' + id + '?' + query
       frame.referrerPolicy = 'strict-origin-when-cross-origin'
-      frame.allow = 'autoplay; encrypted-media; picture-in-picture'
+      frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'
       frame.title = item.title
       frame.width = frame.height = '100%'
       video.replaceChildren(frame)
       request.player = new YT.Player(frame, {
         events: {
           onReady({ target }) {
-            if (request !== current) return
-            clearTimeout(request.timer)
+            if (request !== current || request.interrupted || request.failed) return
             request.audio = playback(target)
             update(session)
             if (session.focused && !session.paused && !session.minimized) target.playVideo()
           },
-          onStateChange() {
-            if (request === current) update(session)
+          onStateChange({ data }) {
+            if (request !== current || request.failed || request.interrupted) return
+            // A ready iframe can still get stuck buffering. Give a stalled
+            // load the same thumbnail fallback as an explicit embed error.
+            if (data === 1 || data === 2 || data === 0) clearTimeout(request.timer)
+            request.state = data
+            update(session)
           },
           onError({ data }) {
             const why = {
