@@ -180,7 +180,7 @@ document.addEventListener('keydown', event => {
   else if (controls.canLieDown()) controls.lieDown()
 })
 document.addEventListener('wheel', event => {
-  if (controls.active() && event.deltaY) items.cycle(Math.sign(event.deltaY))
+  if (!journey?.away && controls.active() && event.deltaY) items.cycle(Math.sign(event.deltaY))
 }, { passive: true })
 let previousTime = performance.now()
 let landing = false

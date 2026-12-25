@@ -242,7 +242,8 @@ export const throwing = {
 
 // Pip's flower sits in a dedicated slot between story interactions.
 export const keepsake = {
-  height: 0.25, daylight: 0.32, hold: [-0.022, -0.066, -0.02], palm: [-0.034, -0.069, 0.014], curl: [1.27, 0.86],
+  height: 0.25, daylight: 0.32, hold: [-0.022, -0.066, -0.02], palm: [-0.034, -0.069, 0.014],
+  curl: [1.47, 1.05], thumb: [0.34, 0.37, -0.68],
   tilt: 0.38, halo: 0.45, sparks: 7, sparkSize: 0.028, rise: 0.44,
   // How bright it is: before she dies, after, and once the clown has been
   // stopped from taking it, or not.

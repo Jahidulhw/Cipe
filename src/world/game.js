@@ -716,9 +716,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       return
     }
     if (!controls.active() || event.repeat || busy()) return
-    if (event.code === 'Digit6') {
-      if (space === 'world' && w.story?.body.still) return
-      if (!flower.toggle()) return
+    const still = space === 'world' && w.story?.body.still
+    if (!still && flower.handleKey(event.code)) {
       if (space === 'room') {
         if (items.selected >= 0) items.select(items.selected)
       } else if (flower.held && !w.story?.body.hands) select(-1)

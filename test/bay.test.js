@@ -66,7 +66,7 @@ test('rays follow terrain below the old test floor', () => {
   assert.ok(Math.abs(groundRay(eye,{x:0,y:-1,z:0},4)-1)<.01)
 })
 
-test('all four Eco tree shapes have closed crowns and a storm pivot for every leaf', async () => {
+test('all four Eco trees have closed trunks, branches and crowns and a storm pivot for every leaf', async () => {
   const data = await readFile(new URL('../public/bay/trees.glb', import.meta.url))
   const { scene } = await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset, data.byteOffset + data.length), '')
   const heights = new Set()
@@ -80,17 +80,23 @@ test('all four Eco tree shapes have closed crowns and a storm pivot for every le
       assert.equal(_pivot.count, position.count)
       assert.ok(_pivot.array.every(Number.isFinite))
     }
-    // Every edge on every cushion belongs to two triangles, including
-    // underneath. Open cards or a missing face leave unmatched edges.
-    const edges = new Map(), indices = crown.index.array
+  }
+  assert.equal(heights.size, 4)
+  for (const { name, geometry } of scene.children) {
+    if (!/^(Trunk|Tip|Crown)/.test(name)) continue
+    // UV seams split vertices on the bark. Match by position so that each
+    // physical edge, including the underside, must border two triangles.
+    const { position } = geometry.attributes
+    const points = Array.from({ length: position.count }, (_, i) =>
+      [position.getX(i), position.getY(i), position.getZ(i)].join(','))
+    const edges = new Map(), indices = geometry.index.array
     for (let t = 0; t < indices.length; t += 3) {
       for (let j = 0; j < 3; j++) {
-        const a = indices[t+j], b = indices[t+(j+1)%3]
-        const key = Math.min(a,b) + '/' + Math.max(a,b)
+        const a = points[indices[t+j]], b = points[indices[t+(j+1)%3]]
+        const key = a < b ? a + '/' + b : b + '/' + a
         edges.set(key, (edges.get(key) ?? 0) + 1)
       }
     }
-    assert.ok([...edges.values()].every(n => n === 2))
+    assert.ok(edges.size && [...edges.values()].every(n => n === 2), name)
   }
-  assert.equal(heights.size, 4)
 })

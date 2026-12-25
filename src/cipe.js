@@ -122,10 +122,16 @@ export function createCipe(model) {
   }
   // A narrow stem needs a closer grip than the other props. Fold the
   // fingertips around it, and release them again when slot 6 is stowed.
-  const tips = [2, 3, 4, 5].flatMap(i => keepsake.curl.map((angle, j) => {
-    const finger = hinge(model, 'finger' + i + '-' + (j + 2) + 'R', forward)
-    return amount => finger(angle * amount)
-  }))
+  function curl(bone, angle, axis = forward) {
+    const bend = hinge(model, 'finger' + bone + 'R', axis)
+    return amount => bend(angle * amount)
+  }
+  const tips = [
+    curl('1-1', keepsake.thumb[0], side),
+    curl('1-2', keepsake.thumb[1], side),
+    curl('1-3', keepsake.thumb[2]),
+    ...[2, 3, 4, 5].flatMap(i => keepsake.curl.map((angle, j) => curl(i + '-' + (j + 2), angle))),
+  ]
   const palm = upright('rightPalm', 'wristR')
   const grip = new Group()
   grip.poseGun = createGunGrip(model)

@@ -16,8 +16,8 @@ export function createKeepsake({ flower, showSlot }) {
   return {
     get held() { return held },
     get time() { return time },
-    toggle() {
-      if (!available) return false
+    handleKey(code) {
+      if (code !== 'Digit6' || !available) return false
       held = !held
       return true
     },
