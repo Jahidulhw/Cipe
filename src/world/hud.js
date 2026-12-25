@@ -9,7 +9,7 @@ export function createHud(root = document.body) {
   hud.id = 'run'
   hud.innerHTML = `
     <div class="run-info"><span class="run-door-number"></span><span class="run-shelf"></span><span class="run-bank"></span><span class="run-carry">Carrying a figure</span></div>
-    <div class="run-weapons"></div>
+    <div class="run-weapons"><div class="weapon-list"></div></div>
     <div class="run-reward" role="status"></div>
     <div class="run-ammo"><b></b><span></span><i></i></div>
     <div class="run-marker"></div>
@@ -55,10 +55,18 @@ export function createHud(root = document.body) {
     hp: $('.health b'), energy: $('.stamina b'),
     prompt: $('.run-prompt'), key: $('.run-prompt kbd'), promptText: $('.run-prompt span'), hold: $('.run-hold i'),
     message: $('.run-message'), hurt: $('.run-hurt'), fade: $('.run-fade'),
-    bank: $('.run-bank'), weapons: $('.run-weapons'),
+    bank: $('.run-bank'), weapons: $('.weapon-list'),
     ammo: $('.run-ammo'), ammoCount: $('.run-ammo b'), ammoName: $('.run-ammo span'), ammoReload: $('.run-ammo i'),
     marker: $('.run-marker'), reward: $('.run-reward'),
   }
+  const flower = document.createElement('img')
+  flower.className = 'flower-slot'
+  flower.alt = 'Pip’s flower'
+  flower.src = new URL('./flower.svg', import.meta.url).href
+  const hotbar = root.querySelector('#hotbar')
+  const weapons = $('.run-weapons')
+  hotbar.append(flower)
+  flower.hidden = true
   let marker = 0
   let messageTime = 0
   let rewardTime = 0
@@ -85,7 +93,12 @@ export function createHud(root = document.body) {
       show(true)
       setTimeout(show, 300, false)
     },
+    flower(on, level) {
+      flower.hidden = !on
+      if (on) set('flowerGlow', Math.round(level * 20), v => flower.style.setProperty('--glow', v / 20))
+    },
     world(on) {
+      ;(on ? weapons : hotbar).append(flower)
       document.body.classList.toggle('in-world', on)
       rewardTime = 0
       parts.reward.classList.remove('shown')

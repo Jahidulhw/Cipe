@@ -121,9 +121,6 @@ export function createCipe(model) {
     return frame
   }
   const palm = upright('rightPalm', 'wristR')
-  // The same on his chest, in metres.
-  const pocket = upright('chest', 'spine01')
-  pocket.scale.setScalar(1 / scale)
   const grip = new Group()
   grip.poseGun = createGunGrip(model)
   palm.add(grip)
@@ -216,7 +213,7 @@ export function createCipe(model) {
   // His own view leaves his body out, except for his arms when they're needed.
   const arms = ['Hands', 'Cuffs', 'Sleeves'].map(name => model.getObjectByName(name)).filter(Boolean)
   function showArms(on) { for (const mesh of arms) on ? mesh.layers.enable(0) : mesh.layers.disable(0) }
-  return { model, update, grip, pocket, showArms }
+  return { model, update, grip, showArms }
 }
 
 export async function loadCipe() {

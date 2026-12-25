@@ -4,7 +4,7 @@ import { distance } from './memories.js'
 
 const reach = 1.5, takes = 2.6 // how near he has to be, and for how long
 
-// At half health he winds the key and comes for her flower, on Cipe's shoulder,
+// At half health he winds the key and comes for her flower,
 // with both hands. Two punches stop him. Then it glows and weakens him.
 export function protectFlower({ actor, speaker, body }) {
   let result = 'waiting', time = 0, winding = 0, startHealth = 0

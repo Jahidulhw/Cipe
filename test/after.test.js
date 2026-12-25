@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Box3, Group, Scene, Vector3 } from 'three'
+import { Box3, Scene, Vector3 } from 'three'
 import { guide } from '../src/guide/settings.js'
 import { createPlace } from '../src/guide/place.js'
 import { createKeepsake, nearness } from '../src/keepsake.js'
@@ -48,7 +48,7 @@ test('her story is told once in a save, and having her flower is never taken bac
   assert.equal(new Set(parts.map(({ key }) => key)).size, parts.length)
 })
 
-test('her flower is on him from her story until he plants it, never in the hotbar, and flickers when the clown is near', () => {
+test('her flower has its own slot until planting, and flickers when the clown is near', () => {
   const save = createSave(memory())
   assert.equal(save.carries, false)
   save.tell('told')
@@ -58,22 +58,25 @@ test('her flower is on him from her story until he plants it, never in the hotba
   save.finishStory()
   assert.ok(!save.carries && save.planted)
 
-  const flower = createFlower(), chest = new Group(), rig = new Group(), levels = []
+  const flower = createFlower(), levels = []
+  let visible, brightness
   const shine = flower.shine
   flower.shine = level => { levels.push(level); shine(level) }
-  const worn = createKeepsake({ flower, chest, rig })
+  const slot = createKeepsake({ flower, showSlot(on, level) { visible = on; brightness = level } })
   const run = (state, seconds = 4) => {
     levels.length = 0
-    for (let t = 0; t < seconds; t += 1 / 60) worn.update(1 / 60, { on: true, ...state })
+    for (let t = 0; t < seconds; t += 1 / 60) slot.update(1 / 60, { on: true, ...state })
     return Math.max(...levels.slice(60)) - Math.min(...levels.slice(60))
   }
   assert.ok(run({}) < 0.02, 'dim and steady')
   assert.ok(levels.at(-1) < 0.3)
-  assert.ok(worn.shown && chest.children[0].visible && rig.children[0].visible)
+  assert.ok(visible)
+  assert.equal(brightness, levels.at(-1))
+  assert.equal(flower.object.parent, null)
   assert.ok(run({ near: nearness(5) }) > 0.5, 'he is close')
   assert.ok(run({ near: nearness(40) }) < 0.02, 'he is far away')
-  worn.update(0, { on: false })
-  assert.ok(!chest.children[0].visible && !rig.children[0].visible)
+  slot.update(0, { on: false })
+  assert.equal(visible, false)
 })
 
 test('where she died there is nothing before the ending, and after it her flower hums and the clown waits for his fight', async () => {

@@ -207,7 +207,6 @@ function frameLoop(time) {
   journey?.drawDoorway(frame.view)
   if (!computer.active && view === camera && !frame.scoped) {
     items.render()
-    journey?.drawKeepsake()
   }
   needsRender = false
 }

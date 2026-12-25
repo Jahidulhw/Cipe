@@ -231,14 +231,9 @@ export const throwing = {
   tops: { desk: 1.15, chair: 1.3, basket: 0.32, dresser: furniture.dresser.h + 0.23, hardCase: 0.4, lockbox: 0.15 },
 }
 
-// Pip's flower, the only one there is. Cipe has it on him, tucked under his
-// collar, until he plants it. height is how tall it is, daylight how much of
-// the light around it it takes, and hold where it sits in his fist. worn is
-// where it is on his left shoulder, seen from both sides, and view where he sees it himself.
+// Pip's flower sits in a dedicated slot between story interactions.
 export const keepsake = {
   height: 0.21, daylight: 0.34, hold: [-0.022, -0.1, -0.02],
-  worn: { at: [0.115, 0.03, 0.03], turn: [0.1, 0, -0.3], size: 1.1 },
-  view: { at: [-0.4, -0.38, -0.55], turn: [0.3, 0.2, 0.16] },
   // How bright it is: before she dies, after, and once the clown has been
   // stopped from taking it, or not.
   glow: { given: 1, dim: 0.22, saved: 1.7, missed: 0.06 },

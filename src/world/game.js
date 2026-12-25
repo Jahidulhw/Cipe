@@ -83,7 +83,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     carried.quaternion.copy(restTurn)
     viewModel.keepsakes[name] = { object, offset, carried }
   }
-  const flower = createKeepsake({ flower: story.keepsake, chest: cipe.pocket, rig: viewModel.rig })
+  const flower = createKeepsake({ flower: story.keepsake, showSlot: hud.flower })
   const hands = createPose()
   // Blood on his hands and sleeves, bare or gloved, seen by others and by
   // himself. It never comes home with him.
@@ -1391,7 +1391,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     camera.position.x -= ahead * Math.sin(yaw)
     camera.position.z -= ahead * Math.cos(yaw)
     const frame = drawFromWorld(view)
-    if (!w.third && (id || flower.shown || viewModel.keepsakes[inHands])) drawHands(id, punching, viewModel.keepsakes[inHands], grab)
+    if (!w.third && (id || viewModel.keepsakes[inHands])) drawHands(id, punching, viewModel.keepsakes[inHands], grab)
     camera.position.x += ahead * Math.sin(yaw)
     camera.position.z += ahead * Math.cos(yaw)
     if (frame !== 'room') built.finishFrame?.(frame === 'portal')
@@ -1432,8 +1432,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       w.guest?.pause(paused)
     },
     useDoor, updateHome, update, drawDoorway, replay,
-    // At home, over whatever is in his hands.
-    drawKeepsake() { if (flower.shown) drawHands(null, [0, 0], null, 0) },
     say: (text, time = 2) => hud.say(text, time),
     // Called on getting home with a gun ID, 'fist', or null for empty hands.
     onHome(callback) { onHome = callback },
