@@ -259,8 +259,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const blood = await createBlood({ renderer, scene: built.scene, look: built.look, layout, onHands: (...much) => stained.add(...much), low: lowGraphics, pause })
     await pause()
     const makeBody = map.createBodies?.({ scene: built.scene, ground: layout.terrain.elevation, blood, speaker: story.speaker })
-      ?? createMonsterBody(built.scene, map.skins, layout.terrain)
-    await makeBody.prepare?.(pause)
+      ?? (map.skins && createMonsterBody(built.scene, map.skins, layout.terrain))
+    await makeBody?.prepare?.(pause)
     // What her story can ask for: the day to break, the way home, and monsters.
     const targets = []
     const trip = {
@@ -295,7 +295,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       soundtrack.dispose?.()
       tale?.leave()
       guest?.leave()
-      makeBody.dispose?.()
+      makeBody?.dispose?.()
       blood?.dispose()
       built.dispose()
       preparing = false
@@ -326,7 +326,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     w.sounds.dispose?.()
     w.story?.leave()
     if (w.horde) w.horde.clear()
-    else w.makeBody.dispose?.()
+    else w.makeBody?.dispose?.()
     w.guest?.leave()
     if (cipe.model.parent === w.built.scene) roomScene.add(cipe.model)
     detachWeapon()
@@ -416,14 +416,14 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       w.entered = true
       rotation.entered(w.layout.map)
       doorsOpened++
-      w.run = createRun(w.level, { last: w.story?.last })
+      w.run = createRun(w.level, { last: w.story?.last, guest: w.guest })
       w.layout.seal(true)
       doorway.set(false)
       setDoorway(false)
       w.horde = createHorde({ layout: w.layout, rng: w.rng, health: w.run.settings.health, makeBody: w.makeBody })
       w.health = combat.health
       stamina.reset()
-      if (!w.story?.start()) explain()
+      if (!w.story?.start() && !w.guest) explain()
       w.guest?.start()
     }
     space = 'world'
@@ -1254,8 +1254,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         return
       }
 
-      run.hold = w.guest?.holds ?? false
-      run.inside = w.guest?.waiting ?? 0
       const spawn = (type, fallback) => horde.spawn(camera.position, visibleFrom(viewNow()), type, fallback)
       // The first wave waits for the tour.
       for (const event of w.story?.touring ? [] : run.update(dt, horde.list.length, spawn)) {
@@ -1453,7 +1451,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       if (!w?.run) return base
       return {
         ...base, phase: w.run.phase, time: w.run.time, locked: w.run.locked, wave: w.run.wave,
-        remaining: w.run.pending + w.horde.list.length, monsters: w.horde.list.length,
+        remaining: w.run.pending + w.run.inside + w.horde.list.length, monsters: w.horde.list.length,
         health: w.health, stamina: stamina.value, carrying: w.carrying, figure: w.layout.figure, door: w.layout.door,
         third: w.third, slot: w.slot, slots: slots(), tour: w.story?.state ?? null,
       }

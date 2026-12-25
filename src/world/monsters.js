@@ -39,8 +39,8 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
   }
   fence()
   let time = 0
-  // Some maps have their own.
-  const types = { ...monsters.types, ...layout.map?.monsters }
+  // A map with its own cast need not admit the default creatures.
+  const types = layout.map?.monsters ?? monsters.types
   const kinds = Object.entries(types).filter(([, type]) => type.share > 0)
 
   function routesFor({ type, spec }) {
@@ -48,6 +48,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
     return routes.get(type)
   }
   function chooseType() {
+    if (!kinds.length) return null
     let roll = rng()
     for (const [name, type] of kinds) {
       if ((roll -= type.share) < 0) return name
@@ -59,6 +60,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
   // long time, allow a distant, visible emergence instead of stalling.
   function spawn(from, visible = () => false, type = chooseType(), fallback = false) {
     const spec = types[type]
+    if (!spec) return null
     const [near, far] = monsters.spawn.distance
     const nav = routesFor({ type, spec })
     const field = nav.route(from, time)

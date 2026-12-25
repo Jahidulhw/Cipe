@@ -107,8 +107,9 @@ export function createHud(root = document.body) {
       const status = waiting ? `Starts in ${Math.ceil(run.countdown)}s`
         : boss ? boss.down ? 'Finish him' : boss.winding ? boss.spec.tell ?? 'Slam · Dodge' : `${Math.ceil(boss.health)} / ${Math.ceil(boss.maxHealth)}`
         : run.final ? types.boss.name : run.hold && !left ? 'Listen…' : `${left} left`
-      set('title', title, v => { parts.title.textContent = v })
-      set('status', status, v => { parts.progress.textContent = v })
+      const objective = run.objective
+      set('title', objective?.title ?? title, v => { parts.title.textContent = v })
+      set('status', objective?.status ?? status, v => { parts.progress.textContent = v })
       set('warning', Boolean(boss?.winding), v => parts.wave.classList.toggle('warning', v))
       if (boss) set('bossHp', Math.max(0, boss.health) / boss.maxHealth, v => { parts.boss.style.width = `${v*100}%` })
     },

@@ -53,7 +53,8 @@ test('finished worlds load their own scenery and hunt cues', async () => {
   assert.ok(worlds.includes(aero) && worlds.includes(schoolyard))
   for (const map of worlds.filter(m => m.finished)) {
     assert.equal(typeof (await map.loadLook()).buildLook, 'function')
-    for (const type of ['runner','brute']) assert.ok(map.skins[type].color)
+    if (map === schoolyard) assert.equal(map.skins, undefined)
+    else for (const type of ['runner','brute']) assert.ok(map.skins[type].color)
   }
   const cues = []
   const effects = { tone: () => cues.push('bell'), hiss() {} }
@@ -104,9 +105,9 @@ test('yard loot is reachable, the figure is hidden behind solid cover, and no pi
   assert.ok(sites.size > 1)
 })
 
-test('both monster types can reach a player on the infield', () => {
+test('every truck passenger can reach a player on the infield', () => {
   const layout = createLayout(27, 0, schoolyard)
-  for (const type of ['runner','brute']) {
+  for (const type of Object.keys(schoolyard.monsters)) {
     const horde = createHorde({ layout, rng: createRandom(84) })
     const player = { x: yard.track.x, z: yard.track.z }
     const m = horde.spawn(player, () => false, type)

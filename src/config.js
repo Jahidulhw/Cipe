@@ -480,7 +480,7 @@ export const portal = {
 }
 
 export const coins = {
-  kill: { runner: 8, brute: 20, boss: 100, clown: 8, stout: 20 },
+  kill: { runner: 8, brute: 20, boss: 100, balloon: 8, puppet: 8, rabbit: 8, jack: 20 },
   piles: 72, pile: [5, 11],
   lootDistance: 8, // no closer to the door than this
   trail: 5, spacing: 3.6,

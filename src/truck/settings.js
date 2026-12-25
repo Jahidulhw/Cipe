@@ -48,8 +48,8 @@ export const truck = {
     left: 2, waits: 16,
     winds: 1.15, // he winds it up, and it drives off
   },
-  // Who is in there, in the order they come out.
-  crew: ['clown', 'clown', 'clown', 'clown', 'clown', 'stout'],
+  // The four orders on the van's menu. Last Scoop jams the door as before.
+  crew: ['balloon', 'puppet', 'rabbit', 'puppet', 'balloon', 'jack'],
   // How they get out: steps up to the edge, crouches, and jumps this far up
   // over this long. Then it finds its feet.
   hop: { steps: 0.3, crouch: 0.16, high: 0.55, flies: 0.52, lands: 0.3, apart: 1.05, clear: 1.5, floor: 0.66 },
@@ -88,10 +88,11 @@ export const truck = {
   // only what is under wall Hz is left of it, and open Hz everywhere else.
   tune: { beat: 0.76, rests: 2, off: 0.42, drift: 0.55, wall: 640, open: 9500 },
 
-  // Who climbs out, in the same numbers as in config.js. They never come any
-  // other way.
+  // Match the sizes of the GLBs. No passengers in the random spawn pool.
   monsters: {
-    clown: { ...clown.monsters.runner, share: 0 },
-    stout: { ...clown.monsters.brute, share: 0 },
+    balloon: { ...clown.monsters.runner, name: 'Lost Balloon', share: 0, height: 1.57, eyes: [1, .57, .06] },
+    puppet: { ...clown.monsters.runner, name: 'Cold Nose', share: 0, height: 1.47, eyes: [.3, .96, 1] },
+    rabbit: { ...clown.monsters.runner, name: 'Loose Tooth', share: 0, height: 1.42, eyes: [.7, 1, .18] },
+    jack: { ...clown.monsters.brute, name: 'Last Scoop', share: 0, height: 2.14, eyes: [1, .24, .5] },
   },
 }

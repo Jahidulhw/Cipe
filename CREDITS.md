@@ -77,3 +77,13 @@ To rebuild `public/light/dresser.bin` after moving static props or changing thei
 ```powershell
 & 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' -b --factory-startup --python-exit-code 1 --python tools/bake-shelf.py -- dresser
 ```
+
+### Wind-Up Ices passengers
+
+The Schoolyard’s Lost Balloon, Cold Nose puppet, Loose Tooth rabbit and Last Scoop jack-in-the-box are original models made for Cipe’s Room. Their geometry, vertex colors and joint pivots are generated in Blender with no downloaded models or textures. The names come from the ice cream truck’s menu.
+
+To rebuild the four GLBs in `public/models/truck/`, run this command from the project root.
+
+```powershell
+& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' -b --factory-startup --python-exit-code 1 --python tools/truck/build.py
+```

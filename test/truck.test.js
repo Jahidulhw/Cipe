@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Matrix4, Scene, Vector3, Vector4 } from 'three'
+import { readFile } from 'node:fs/promises'
+import { Box3, Matrix4, Scene, Vector3, Vector4 } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { coins, combat, player } from '../src/config.js'
 import { guide } from '../src/guide/settings.js'
 import { pitch } from '../src/clown/synth.js'
@@ -20,6 +22,12 @@ import { worlds } from '../src/worlds/index.js'
 import { gap, wrap } from './bot.js'
 
 const yard = worlds.find(({ id }) => id === 'schoolyard')
+
+async function loadToy(type) {
+  const file = await readFile(new URL(`../public/models/truck/${type}.glb`, import.meta.url))
+  const { scene } = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '')
+  return scene
+}
 
 // Just enough of a page for the signs that are painted on it.
 globalThis.document = { createElement() {
@@ -78,7 +86,7 @@ async function visit({ seed = 4, at = [-1.5, 29], sound = fakeSound(), dt = 1 / 
   const cipe = new Vector3(at[0], player.eyeHeight, at[1]), said = [], heard = [], bursts = [], horde = createHorde({ layout, rng: random })
   const trip = { layout, targets: [], place: (type, spot, body, how) => horde.place(type, spot, cipe, body, how), get list() { return horde.list } }
   const blood = { marks: { pool() {}, splash() {} }, spray: { burst() {} }, burst: spot => bursts.push({ ...spot }) }
-  const guest = await createGuest({ scene, look, layout, sounds: sound.sounds, blood, trip, say: text => said.push(text), random })
+  const guest = await createGuest({ scene, look, layout, sounds: sound.sounds, blood, trip, say: text => said.push(text), random, loadToy })
   const it = {
     guest, layout, scene, look, cipe, said, heard, bursts, horde, trip, sound, time: 0, hurts: 0,
     get spot() { return guest.state },
@@ -266,7 +274,7 @@ test('one that is shot in the air falls, and still counts as out', async () => {
   assert.ok(it.run(2, () => guest.phase === 'leaves'), 'nobody to wait for')
   // None of them stays up there.
   it.run(1.5)
-  const fallen = it.scene.children.filter(node => node.name === 'clown' && node.visible)
+  const fallen = it.scene.children.filter(node => node.name === 'toy' && node.visible)
   assert.ok(fallen.length === 6 && fallen.every(({ position }) => position.y < 0.01))
 })
 
@@ -498,9 +506,127 @@ test('every sound it can make is there, and clean', async () => {
 test('the yard knows its visitors: they never come any other way, and each pays', () => {
   assert.equal(typeof yard.loadGuest, 'function')
   const layout = createLayout(6, 1, yard), horde = createHorde({ layout, rng: createRandom(6) })
-  for (let i = 0; i < 200; i++) assert.ok(!(horde.chooseType() in truck.monsters))
+  assert.deepEqual(Object.keys(horde.types).sort(), ['balloon', 'jack', 'puppet', 'rabbit'])
+  assert.equal(horde.chooseType(), null)
+  for (const type of [undefined, 'runner', 'brute', 'boss', 'clown', 'stout']) {
+    assert.equal(horde.spawn(layout.spawn, () => false, type, true), null)
+  }
   for (const type of new Set(truck.crew)) assert.ok(type in horde.types && coins.kill[type] > 0 && horde.types[type].health > 0, type)
   // Railings and nets don't stop a bullet, but walls and lamp posts do.
   assert.ok(layout.boxes.filter(layout.stops).some(({ kind }) => kind === 'school') && !layout.boxes.filter(layout.stops).some(({ kind }) => ['fence', 'gate', 'net'].includes(kind)))
   assert.ok(combat.punch.range > 1.4)
+})
+
+test('Lap 1 has a single delivery, preceded by the chime, with no outdoor spawns or boss', async () => {
+  const it = await visit(), { guest, horde } = it
+  const run = createRun(it.layout.level, { guest })
+  const events = [], orders = new Set()
+  let heard = false, quiet = false, wedged = false, sprung = false
+  const warnings = new Set()
+  const jack = it.scene.children.find(node => node.userData.type === 'jack')
+  const lid = jack.getObjectByName('lid'), spring = jack.getObjectByName('spring')
+  const noSpawn = () => assert.fail('The truck supplies every passenger')
+  guest.start()
+  assert.equal(run.objective.status, 'Listen…')
+  it.run(160, () => {
+    events.push(...run.update(1/60, horde.list.length, noSpawn))
+    assert.equal(run.final, false)
+    assert.ok(run.locked)
+    if (guest.speaker.playing.includes('tune') && guest.phase === 'drives') {
+      heard = true
+      warnings.add(run.objective.status)
+    }
+    if (guest.phase === 'stands' && !guest.speaker.playing.includes('tune')) quiet = true
+    if (guest.phase !== 'opens' && guest.holds) assert.equal(horde.list.length, 0)
+    if (guest.phase === 'opens') {
+      assert.ok(heard && quiet)
+      assert.equal(run.inside + horde.list.length, truck.crew.length)
+      const next = guest.crew.inside[0]
+      if (next?.lit) {
+        assert.deepEqual(guest.vehicle.stares[next.i*2].color, truck.monsters[next.type].eyes)
+      }
+      const emerging = guest.crew.out.at(-1)
+      if (emerging) {
+        assert.equal(run.objective.status, truck.monsters[emerging.type].name)
+        orders.add(run.objective.status)
+      }
+    }
+    if (jack.visible && !guest.crew.out.at(-1).leaves) {
+      assert.ok(Math.abs(lid.rotation.x) < .001)
+      assert.ok(spring.scale.y < .01)
+      wedged = true
+    }
+    if (jack.visible && lid.rotation.x < -1.5 && spring.scale.y > .9) sprung = true
+    return !guest.holds
+  })
+  assert.ok(wedged && sprung)
+  assert.deepEqual([...warnings], ['Pip’s tune… Watch the gate', 'He’s circling the yard', 'He’s coming back to the gate'])
+  assert.deepEqual(orders, new Set(['Cold Nose', 'Loose Tooth', 'Lost Balloon', 'Last Scoop']))
+  assert.deepEqual(events, ['wave'], 'the school bell and dusk still trigger once')
+  assert.equal(horde.list.length, 6)
+  // Even if the truck drives off, the door waits for the last survivor.
+  it.until('gone')
+  while (horde.list.length) {
+    assert.deepEqual(run.update(.05, horde.list.length, noSpawn), [])
+    horde.hit(horde.list[0], 999, 1, 0, 0)
+  }
+  assert.deepEqual(run.update(.05, 0, noSpawn), ['clear'])
+  assert.ok(!run.locked)
+  assert.deepEqual(run.update(300, 0, noSpawn), [])
+  guest.leave()
+})
+
+test('the four exported toys have painted, articulated geometry and match their combat height', async () => {
+  for (const [type, spec] of Object.entries(truck.monsters)) {
+    const model = await loadToy(type)
+    const bounds = new Box3().setFromObject(model, true)
+    assert.ok(Math.abs(bounds.min.y) < .05 && Math.abs(bounds.max.y - spec.height) < .08, type)
+    assert.ok(model.getObjectByName('eyes').parent === model.getObjectByName('head'))
+    const colors = new Set()
+    let triangles = 0, parts = 0
+    model.traverse(node => {
+      if (!node.isMesh) return
+      const { attributes, index } = node.geometry
+      assert.ok(node.material.vertexColors)
+      assert.equal(attributes.position.count, attributes.color.count)
+      for (const key of ['position', 'normal', 'color']) assert.ok(attributes[key].array.every(Number.isFinite))
+      for (let i = 0; i < attributes.color.count; i++) {
+        const c = attributes.color
+        colors.add([c.getX(i), c.getY(i), c.getZ(i)].map(v => Math.round(v*16)).join())
+      }
+      triangles += index.count / 3
+      parts++
+    })
+    assert.ok(colors.size >= 12 && triangles < 15000 && parts <= 12, type)
+  }
+})
+
+test('passengers share geometry but move and flash independently, can be shot, and leave no props', async () => {
+  const it = await visit(), { guest, horde, scene } = it
+  guest.start()
+  assert.ok(it.run(120, () => !guest.holds))
+  const actors = scene.children.filter(node => node.name === 'toy')
+  assert.deepEqual(actors.map(node => node.userData.type), truck.crew)
+  assert.equal(actors[1].getObjectByName('jaw').geometry, actors[3].getObjectByName('jaw').geometry)
+  for (const [i, m] of horde.list.entries()) {
+    const root = actors[i], head = root.getObjectByName('head')
+    const rest = head.quaternion.clone()
+    assert.equal(root.position.x, m.x)
+    m.winding = m.spec.windup / 2
+    horde.hit(m, 1, 0, 1, 0)
+    m.body.sync(m)
+    assert.ok(head.quaternion.angleTo(rest) > .05, m.type)
+    assert.ok(head.material.emissiveIntensity > 0)
+    if (i === 1) assert.equal(actors[3].getObjectByName('head').material.emissiveIntensity, 0)
+    root.updateMatrixWorld()
+    const centre = new Box3().setFromObject(head, true).getCenter(new Vector3())
+    const facing = new Vector3(Math.sin(m.facing), 0, Math.cos(m.facing))
+    const from = centre.addScaledVector(facing, 4), direction = facing.negate()
+    assert.equal(m.body.rayDistance(from, direction, 1), Infinity)
+    assert.ok(Number.isFinite(m.body.rayDistance(from, direction, 5)), m.type)
+    assert.ok(m.body.isHead(from, direction), m.type)
+  }
+  horde.clear()
+  guest.leave()
+  assert.equal(scene.children.length, 0)
 })

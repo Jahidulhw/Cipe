@@ -110,9 +110,9 @@ export function createCrew({ vehicle, trip, bodies, speaker, bits, horn, random 
     send(player) {
       const one = inside.shift()
       if (!one) return null
-      const big = one.type === 'stout', spot = choose(player)
+      const big = one.type === 'jack', spot = choose(player)
       const at = vehicle.world(here.set(one.den[0], hop.floor, -0.15))
-      const m = trip.place(one.type, at, bodies(big ? 'brute' : 'runner'), { age: 5, up: at.y, y: at.y, shade: 0.03, den: one.den })
+      const m = trip.place(one.type, at, bodies(one.type), { age: 5, up: at.y, y: at.y, shade: 0.03, den: one.den })
       m.led = lead(m, spot, player, big)
       out.push(m)
       vehicle.stares[one.i * 2].on = vehicle.stares[one.i * 2 + 1].on = 0
@@ -127,7 +127,8 @@ export function createCrew({ vehicle, trip, bodies, speaker, bits, horn, random 
         if (one.blink < -0.12) one.blink = 0.6 + 2.6 * random()
         const on = one.lit * (one.blink < 0 ? 0 : 1) * (0.86 + 0.14 * sin(one.blink * 40))
         for (const k of [0, 1]) {
-          const eye = vehicle.stares[one.i * 2 + k], wide = one.type === 'stout' ? 0.085 : 0.058
+          const eye = vehicle.stares[one.i * 2 + k], wide = one.type === 'jack' ? 0.085 : 0.058
+          eye.color = truck.monsters[one.type].eyes
           eye.at.set(x + (k ? wide : -wide), y + 0.012 * sin(one.blink * 5 + one.i), z)
           eye.on = on
         }

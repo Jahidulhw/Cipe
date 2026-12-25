@@ -34,7 +34,8 @@ for (const map of worlds) {
     layout.seal(true)
     const target = { x: layout.door.x, z: layout.door.z - world.door.depth/2 - player.radius }
     const horde = createHorde({ layout, rng: createRandom(87) })
-    for (const type of Object.keys(monsters.types)) {
+    for (const [type, spec] of Object.entries(horde.types)) {
+      if (!Number.isFinite(spec.health)) continue // the unkillable stalker belongs to the story
       assert.equal(horde.spawn(target, () => true, type), null)
       const m = horde.spawn(target, () => true, type, true)
       assert.ok(m)
@@ -47,7 +48,8 @@ for (const map of worlds) {
     }
   })
 
-  test(`${map.id} articulated monsters share geometry, flash independently and unload cleanly`, () => {
+  // The truck's Blender models have their own geometry and pose tests.
+  if (map.skins) test(`${map.id} articulated monsters share geometry, flash independently and unload cleanly`, () => {
     const scene = new Scene()
     const layout = createLayout(22, 0, map)
     const makeBody = createMonsterBody(scene, map.skins, layout.terrain)
@@ -91,7 +93,8 @@ for (const map of worlds) {
 }
 
 test('the boss winds up, misses outside its ring, recovers and hits only once per slam', () => {
-  const layout = createLayout(3,0,worlds[1])
+  // Exercise the shared boss on flat ground, independent of the yard's roster.
+  const { map, ...layout } = createLayout(3,0,worlds[1])
   const horde = createHorde({ layout, rng: createRandom(33) })
   const target = { x: -12, z: 10 }
   const boss = horde.spawn(target, () => false, 'boss')

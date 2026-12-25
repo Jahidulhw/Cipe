@@ -1,0 +1,197 @@
+import {
+  CircleGeometry, Float32BufferAttribute, MathUtils, Mesh, MeshBasicMaterial, Raycaster,
+} from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { combat } from '../config.js'
+import { clown } from '../clown/settings.js'
+import { truck } from './settings.js'
+
+const { abs, cos, exp, max, min, sin } = Math
+const { smoothstep } = MathUtils
+const sides = [['L', -1], ['R', 1]]
+const loadModel = async type => (await new GLTFLoader().loadAsync(`/models/truck/${type}.glb`)).scene
+
+// The pivots are part of the exports. Stride follows distance travelled, so
+// a puppet stuck behind the fence doesn't keep marching in place.
+function pose(toy, m) {
+  const { parts: p, base, type, offset } = toy
+  const walk = m.walk ?? 0, step = m.stride + offset, t = m.age + offset
+  const turn = sin(step) * walk, crouch = m.kneel ?? 0, jump = m.raise ?? 0
+  const wind = m.winding ? 1 - m.winding / m.spec.windup : 0
+  const strike = m.impact / m.spec.windup, recoil = m.flash / combat.flash
+  const back = smoothstep(wind, 0, .75) * (1 - smoothstep(wind, .75, 1))
+  const snap = smoothstep(wind, .75, 1) + strike * strike
+  p.body.position.y = base
+  p.head.rotation.x = -.16 * back + .24 * snap - .35 * recoil
+  p.head.rotation.y = .13 * sin(t * 2)
+  p.head.rotation.z = .12 * sin(t * 3.2) + .33 * back
+  if (p.key) p.key.rotation.z = -.65 * Math.floor(m.stride * 2) - .36 * t
+
+  if (type === 'puppet') {
+    // Loose strings pull the wrists up before the lower jaw clacks shut.
+    p.body.position.y += .041 * abs(turn) - .093 * crouch
+    p.body.rotation.z = .11 * turn
+    p.body.rotation.x = .09 - .25 * back + .4 * snap
+    p.jaw.rotation.x = .12 + .095 * sin(t * 13) + .78 * back
+    for (const [side, s] of sides) {
+      p['leg' + side].rotation.x = .61 * s * turn - crouch * .76
+      p['arm' + side].rotation.x = -.72 - .56 * s * turn - jump - .94 * snap
+      p['arm' + side].rotation.z = s * (.16 + back * 1.1)
+      p['fore' + side].rotation.x = -.4 - .32 * cos(t * 7 + s) - .45 * back
+    }
+  } else if (type === 'rabbit') {
+    // Both feet leave together. The broken ear lags behind the good one.
+    const hop = max(0, sin(step)) * walk
+    p.body.position.y += .19 * hop - .065 * crouch
+    p.body.rotation.x = .2 * hop + .55 * snap - .24 * back
+    p.earL.rotation.x = -.25 * cos(step) * walk + .32 * snap
+    p.earR.rotation.z = -.36 * sin(step - .8) * walk - .4 * snap
+    for (const [side, s] of sides) {
+      p['leg' + side].rotation.x = -.58 * hop
+      p['arm' + side].rotation.x = -.38 - .66 * hop - jump - 1.35 * snap
+      p['arm' + side].rotation.z = s * (.08 + .8 * back)
+    }
+  } else if (type === 'balloon') {
+    // Suspended by its knot. The streamers trail the turn and the lunge.
+    p.body.position.y += .089 + .078 * sin(t * 4) - .07 * crouch
+    p.body.rotation.z = .16 * sin(t * 3.7)
+    p.body.rotation.x = .16 * walk - .38 * back + .52 * snap
+    for (const [side, s] of sides) {
+      p['ribbon' + side].rotation.x = .38 * walk + .27 * cos(t * 5 + s) + .63 * snap
+      p['arm' + side].rotation.z = s * (.16 * sin(t * 5) + .74 * back)
+      p['arm' + side].rotation.y = s * (.8 * back - .85 * snap)
+    }
+  } else {
+    // The box wedges shut in the van. Its lid clears the spring first.
+    const free = !m.den || Boolean(m.leaves)
+    const age = free ? m.age - (toy.released ??= m.age) : 0
+    const pop = smoothstep(age, .095, .28)
+    const stretch = pop * (1 + .29 * sin((age - .15) * 24) * exp(-age * 3)
+      + .085 * sin(t * 7) - .56 * back + .38 * snap - .14 * recoil)
+    p.lid.rotation.x = -2.05 * smoothstep(age, 0, .15) + .1 * sin(t * 5) * pop
+    p.crank.rotation.x = -m.stride * 2 - t * (free ? 1 : 7)
+    p.spring.scale.y = max(.001, stretch)
+    p.bust.scale.setScalar(max(.001, pop))
+    p.bust.position.y = p.spring.position.y + toy.length * stretch
+    p.bust.rotation.z = .15 * turn + .08 * sin(t * 5)
+    p.bust.rotation.x = .55 * snap - .25 * back
+    for (const [side, s] of sides) {
+      p['arm' + side].rotation.y = s * (.68 * back - .81 * snap)
+      p['arm' + side].rotation.z = s * (.25 * turn + .68 * back)
+    }
+  }
+}
+
+// One load per design and one independent set of moving parts per passenger.
+// The truck owns them through the jump, the fight and any fall in mid-air.
+export async function createToys({ scene, speaker, blood, pause, loadToy = loadModel }) {
+  const models = new Map(), all = [], resources = new Set()
+  for (const type of new Set(truck.crew)) {
+    const model = await loadToy(type)
+    models.set(type, model)
+    model.traverse(node => {
+      if (node.isMesh) resources.add(node.geometry).add(node.material)
+    })
+    await pause()
+  }
+
+  const disk = new CircleGeometry(1, 20).rotateX(-Math.PI / 2)
+  const rgba = []
+  for (let i = 0; i < disk.attributes.position.count; i++) rgba.push(1, 1, 1, i ? 0 : 1)
+  disk.setAttribute('color', new Float32BufferAttribute(rgba, 4))
+  const shade = new MeshBasicMaterial({ color: 0x1a0a28, transparent: true, vertexColors: true, opacity: .72, depthWrite: false })
+  const eyes = new MeshBasicMaterial({ vertexColors: true, toneMapped: false })
+  resources.add(disk).add(shade).add(eyes)
+  for (const [i, type] of truck.crew.entries()) {
+    const root = models.get(type).clone(), parts = {}, targets = []
+    const paint = root.getObjectByName('body').material.clone()
+    paint.roughness = type === 'balloon' ? .2 : type === 'rabbit' ? .87 : .46
+    paint.emissive.set(0xffcaa0)
+    paint.emissiveIntensity = 0
+    resources.add(paint)
+    root.traverse(node => {
+      if (!node.isMesh) return
+      parts[node.name] = node
+      node.material = node.name === 'eyes' ? eyes : paint
+      targets.push(node)
+    })
+    const shadow = new Mesh(disk, shade)
+    root.name = 'toy'
+    root.userData.type = type
+    root.visible = shadow.visible = false
+    scene.add(root, shadow)
+    all.push({
+      type, root, parts, paint, targets, shadow, offset: i * 1.73,
+      base: parts.body.position.y, length: parts.bust && parts.bust.position.y - parts.spring.position.y,
+    })
+  }
+
+  const ray = new Raycaster()
+  function makeBody(type) {
+    const toy = all.find(one => one.type === type && !one.claimed)
+    const { root, paint, shadow, targets, parts } = toy
+    toy.claimed = true
+    root.visible = true
+    function first(origin, direction, limit) {
+      root.updateMatrixWorld()
+      ray.set(origin, direction)
+      ray.far = limit
+      return ray.intersectObjects(targets, false)[0]
+    }
+    return {
+      bleeds: true,
+      sync(m) {
+        root.position.set(m.x, m.y, m.z)
+        root.rotation.y = m.facing
+        shadow.visible = !m.up
+        shadow.position.set(m.x, m.y + .012, m.z)
+        shadow.scale.setScalar(m.spec.radius * 1.6)
+        paint.color.setScalar(m.shade ?? 1)
+        paint.emissiveIntensity = .95 * m.flash / combat.flash
+        pose(toy, m)
+      },
+      rayDistance: (origin, direction, limit) => first(origin, direction, limit)?.distance ?? Infinity,
+      isHead(origin, direction) {
+        const hit = first(origin, direction, Infinity)?.object
+        return hit === parts.head || hit?.parent === parts.head
+      },
+      remove(m) {
+        shadow.visible = false
+        if (!m.dead) { root.visible = false; return }
+        toy.fall = { time: 0, up: m.up ?? 0 }
+        paint.emissiveIntensity = 0
+        speaker.play(type === 'balloon' ? 'pop' : 'squeal', {
+          at: { x: m.x, y: m.y + .8, z: m.z }, speed: type === 'jack' ? .72 : 1.15, plain: true,
+        })
+      },
+    }
+  }
+
+  makeBody.update = dt => {
+    if (dt <= 0) return
+    const { topple, lies, pool, spreads } = clown.horde
+    for (const toy of all) {
+      const { root, fall, type } = toy
+      if (!fall || !root.visible) continue
+      const t = fall.time += dt
+      const height = max(0, fall.up - 4.9 * t * t)
+      root.position.y = height - .35 * max(0, t - lies)
+      root.rotation.z = 1.48 * smoothstep(t, 0, topple)
+      if (type === 'balloon') root.scale.setScalar(1 - .86 * smoothstep(t, 0, .2))
+      if (!fall.landed && height === 0 && t >= topple) {
+        fall.landed = true
+        const { x, z } = root.position
+        blood?.marks.pool(x, z, { size: type === 'jack' ? pool.stout : pool.small, seconds: spreads })
+      }
+      if (t > lies + 1.6) root.visible = false
+    }
+  }
+  makeBody.dispose = () => {
+    for (const { root, shadow } of all) {
+      root.removeFromParent()
+      shadow.removeFromParent()
+    }
+    for (const item of resources) item.dispose()
+  }
+  return makeBody
+}

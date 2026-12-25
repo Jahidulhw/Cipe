@@ -1,6 +1,5 @@
 import { MathUtils, Vector3 } from 'three'
 import { createBalloon } from '../clown/balloon.js'
-import { createClownBodies } from '../clown/body.js'
 import { segmentClear } from '../world/space.js'
 import { createSpeaker } from '../world/speaker.js'
 import { createBits } from './bits.js'
@@ -12,6 +11,7 @@ import { build } from './model.js'
 import { createCurve, createLoop } from './route.js'
 import { truck } from './settings.js'
 import { rate, recipes } from './synth.js'
+import { createToys } from './toys.js'
 import { createVehicle } from './vehicle.js'
 
 const { clamp, damp, lerp, smoothstep } = MathUtils
@@ -22,8 +22,8 @@ const speakers = new WeakMap() // its sounds are made once, for every visit
 // guide's tune, stops at the gate and lets the small ones out. Then it goes
 // on behind the school, and that is the end of its first lap.
 // trip is what it can do to the fight, and say puts a line on the screen.
-export async function createGuest({ scene, look, layout, sounds, blood = null, trip, say = () => {}, pause = async () => {}, random = Math.random }) {
-  const { drive: pace, park, stop, waves } = truck, { elevation } = layout.terrain
+export async function createGuest({ scene, look, layout, sounds, blood = null, trip, say = () => {}, pause = async () => {}, random = Math.random, loadToy }) {
+  const { drive: pace, park, stop, waves } = truck
   if (!speakers.has(sounds)) speakers.set(sounds, createSpeaker(sounds, recipes, truck.sounds, { rate }))
   const speaker = speakers.get(sounds)
   await speaker.prepare(pause)
@@ -31,8 +31,7 @@ export async function createGuest({ scene, look, layout, sounds, blood = null, t
   vehicle.show(true)
   await pause()
   const driver = createDriver({ vehicle, random }), bits = createBits({ scene, dusk: look.uniforms.dusk, random })
-  const bodies = createClownBodies({ scene, ground: elevation, blood, speaker, random })
-  await bodies.prepare(pause, { small: truck.crew.filter(type => type === 'clown').length, stout: 1 })
+  const bodies = await createToys({ scene, speaker, blood, pause, loadToy })
   const balloon = createBalloon()
   scene.add(balloon.object)
 
@@ -54,6 +53,7 @@ export async function createGuest({ scene, look, layout, sounds, blood = null, t
   const spot = { ...loop.at(begins) }, cipe = new Vector3(0, 1.6, 30), horn = new Vector3(), rear = new Vector3(), tie = new Vector3(), way = new Vector3()
   const walls = layout.boxes.filter(box => box.h > 4.5 && max(box.w, box.d) > 3 && layout.opaque(box)) // what a tune doesn't come through
   let script = null, phase = 'waits', holds = true
+  let along = begins
   let speed = 0, push = 0, backwards = false, running = false, winding = 0
   let motor = 0, tune = null, engine = null, steam = null, time = 0, tick = 0, far = 100, gap = null, away = 0, behind = false
   let greeted = 0, honked = false, answer = 0, beeps = 0, cold = 0, burst = false
@@ -114,6 +114,7 @@ export async function createGuest({ scene, look, layout, sounds, blood = null, t
         from(vehicle.root.position, 'brake')
       }
       s = min(end, s + speed * dt)
+      if (phase === 'drives') along = s
       Object.assign(spot, path.at(s))
     }
     if (!halt) return
@@ -323,6 +324,23 @@ export async function createGuest({ scene, look, layout, sounds, blood = null, t
     // Whether there is more to come out of it.
     get holds() { return holds },
     get waiting() { return phase === 'opens' ? crew.inside.length : 0 },
+    get objective() {
+      const title = 'Wind-Up Ices'
+      if (phase === 'drives') {
+        if (along >= loop.length + begins) return { title, status: 'He’s coming back to the gate' }
+        if (along >= loop.length + loop.south(park.from)) return { title, status: 'He’s circling the yard' }
+        return { title, status: 'Pip’s tune… Watch the gate' }
+      }
+      if (phase === 'parks') return { title, status: 'Stand clear of the truck' }
+      if (phase === 'stands') return { title, status: running ? 'The tune is slowing…' : 'Something’s inside' }
+      if (phase === 'opens') {
+        const emerging = crew.out.at(-1)
+        if (emerging) return { title, status: truck.monsters[emerging.type].name }
+        return { title, status: crew.inside[0].lit ? 'Eyes in the dark' : 'Watch the doors' }
+      }
+      const left = crew.left
+      return { title, status: left ? `${left} ${left === 1 ? 'toy' : 'toys'} left` : 'Listen…' }
+    },
     get phase() { return phase },
     get speed() { return speed },
     start() { script ??= lap() },
@@ -340,7 +358,7 @@ export async function createGuest({ scene, look, layout, sounds, blood = null, t
       }
       crew.update(dt)
       if (phase !== 'gone') moves(dt)
-      bodies.update(dt, cipe)
+      bodies.update(dt)
       bits.update(dt)
       speaker.update(cipe, yaw)
     },

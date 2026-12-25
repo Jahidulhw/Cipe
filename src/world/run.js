@@ -4,20 +4,24 @@ import { difficulty } from './layout.js'
 // A trip ends only after every scheduled creature has spawned and died.
 // A failed spawn reserves its place, including the single final boss.
 // last goes straight to the boss, for testing.
-export function createRun(level = 0, { last = false } = {}) {
+export function createRun(level = 0, { last = false, guest = null } = {}) {
   const settings = difficulty(level)
-  const waves = [...journey.waves, ['boss']]
+  // Keep the last bell and dusk on their usual clock. For a delivery, the
+  // truck owns every entrance, so the scheduler has no creatures to place.
+  const waves = guest ? [[]] : [...journey.waves, ['boss']]
   let time = 0, wait = last ? 3 : settings.quiet, retry = 0
   let index = last ? waves.length - 1 : 0, sent = 0
   const run = {
     level, settings, phase: 'quiet',
     // More of them come from somewhere else, and this wave waits for them.
     // inside is how many can be seen waiting there.
-    hold: false, inside: 0,
+    hold: false,
+    get inside() { return guest?.waiting ?? 0 },
+    get objective() { return guest?.objective },
     get time() { return time },
     get wave() { return index + 1 },
-    get waveCount() { return journey.waves.length },
-    get final() { return index === journey.waves.length },
+    get waveCount() { return guest ? 1 : journey.waves.length },
+    get final() { return !guest && index === journey.waves.length },
     get locked() { return run.phase !== 'clear' },
     get countdown() { return Math.max(0, wait) },
     get pending() { return waves[index].length - sent },
@@ -47,8 +51,8 @@ export function createRun(level = 0, { last = false } = {}) {
           wait = spec.retry
           retry += wait
         }
-      } else if (alive === 0 && !run.hold) {
-        if (run.final) run.phase = 'clear'
+      } else if (alive === 0 && !run.hold && !guest?.holds) {
+        if (guest || run.final) run.phase = 'clear'
         else {
           index++
           sent = 0
