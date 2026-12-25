@@ -182,6 +182,14 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
     }
   }
 
+  // Only called between deliveries when the last passenger is dead.
+  // The next sync resets the fall, and the jack pops up afresh.
+  makeBody.restock = () => {
+    for (const toy of all) {
+      toy.claimed = false
+      toy.released = null
+    }
+  }
   makeBody.update = dt => {
     if (dt <= 0) return
     const { topple, lies, pool, spreads } = clown.horde

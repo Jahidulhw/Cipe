@@ -9,8 +9,8 @@ const notes = [-5, 0, 2, 4, 0, -3]
 
 // Who is in the back of the truck: first their eyes, and then all of them,
 // one after another. trip puts them into the fight.
-export function createCrew({ vehicle, trip, bodies, speaker, bits, horn, spots, ground, random = Math.random }) {
-  const { crew, hop, dens, exit, stop } = truck
+export function createCrew({ vehicle, trip, bodies, speaker, bits, horn, spots, ground, crew, random = Math.random }) {
+  const { hop, dens, exit, stop } = truck
   const inside = crew.map((type, i) => ({ type, i, den: dens[i % dens.length], lit: 0, blink: 1 + 2 * random() })), out = []
   const edge = new Vector3(), deep = new Vector3(), here = new Vector3()
   const taken = []

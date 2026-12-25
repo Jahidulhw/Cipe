@@ -1,5 +1,7 @@
 import { clown } from '../clown/settings.js'
 
+const first = ['balloon', 'puppet', 'rabbit', 'puppet', 'balloon', 'jack']
+
 // Add a delivery under a map's id to send the truck there. Metres, seconds,
 // radians. The loop starts on the east side and parks along the south side.
 export const deliveries = {
@@ -55,13 +57,37 @@ export const truck = {
     left: 2, waits: 16,
     winds: 1.15, // he winds it up, and it drives off
   },
-  // The four orders on the van's menu. Last Scoop jams the door as before.
-  crew: ['balloon', 'puppet', 'rabbit', 'puppet', 'balloon', 'jack'],
+  // Only the opening lap passes the stop before circling back. On later
+  // trips he picks up speed on the straights. Gaps are seconds after each
+  // passenger, with the normal stop timing wherever no override is given.
+  crew: first,
+  laps: [
+    { crew: first, drive: 1 },
+    {
+      crew: ['rabbit', 'rabbit', 'balloon', 'puppet', 'rabbit', 'puppet', 'jack'],
+      drive: 1.18, gaps: [.32, .88, .32, .88, .32, .55],
+      memory: 'Pip used to hum that tune on the walk to Mirror Beach.',
+    },
+    {
+      crew: ['puppet', 'balloon', 'jack', 'rabbit', 'balloon', 'rabbit', 'puppet', 'jack'],
+      drive: 1.32, gaps: [.45, .45, 2.6, .35, .35, .35, .45],
+      memory: '“I’ll go on ahead… just follow my humming!”  — Pip',
+    },
+    {
+      crew: ['jack', 'balloon', 'rabbit', 'puppet', 'jack', 'rabbit', 'puppet', 'balloon', 'jack'],
+      drive: 1.45, gaps: [2.6, .32, .32, .5, 2.6, .32, .32, .5],
+      memory: 'One last lap. Then I’m going back to her flower.',
+    },
+  ],
   // How they get out: steps up to the edge, crouches, and jumps this far up
   // over this long. Then it finds its feet.
   hop: { steps: 0.3, crouch: 0.16, high: 0.55, flies: 0.52, lands: 0.3, apart: 1.05, clear: 1.5, floor: 0.66 },
   // Eye positions in the van and where the passengers step out, in van space.
-  dens: [[0.36, 1.62, -0.45], [-0.42, 1.3, -0.2], [0.05, 1.86, 0.15], [-0.62, 1.74, 0.3], [0.62, 1.2, 0.1], [-0.06, 2.12, 0.75]],
+  dens: [
+    [0.36, 1.62, -0.45], [-0.42, 1.3, -0.2], [0.05, 1.86, 0.15],
+    [-0.62, 1.74, 0.3], [0.62, 1.2, 0.1], [-0.06, 2.12, 0.75],
+    [0.03, 1.14, -0.32], [0.57, 1.97, 0.25], [-0.46, 2.08, 0.13],
+  ],
   exit: { inside: -0.15, edge: -1.02, stuck: -0.8 },
 
   // How much a hit counts, on top of what a gun does. blunt is for fists and

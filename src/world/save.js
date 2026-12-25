@@ -1,7 +1,7 @@
 import { coins, retiredGuns } from '../config.js'
 import { gunIds, gunSpec } from './guns.js'
 
-const blank = () => ({ coins: 0, owned: [], equipped: [], ammo: {}, story: '' })
+const blank = () => ({ coins: 0, owned: [], equipped: [], ammo: {}, story: '', finale: '' })
 export { gunIds }
 // The world hotbar holds fists and up to this many guns.
 export const carryLimit = 4
@@ -19,6 +19,7 @@ export function createSave(storage = null) {
   const refund = data.owned.reduce((sum, id) => sum + (retiredGuns[id] ?? 0), 0)
   data.coins += refund
   if (!['told', 'skipped'].includes(data.story)) data.story = ''
+  if (!['ready', 'complete'].includes(data.finale)) data.finale = ''
   data.owned = data.owned.filter(id => gunSpec(id))
   data.equipped = data.equipped.filter(id => data.owned.includes(id)).slice(0, carryLimit)
   for (const id of Object.keys(data.ammo)) if (!gunSpec(id)) delete data.ammo[id]
@@ -37,6 +38,24 @@ export function createSave(storage = null) {
     get refunded() { return refund },
     // Her story is told once: '' until then, and 'told' or 'skipped' after.
     get story() { return data.story },
+    // Earlier saves already record Pip's tour. The last door is earned by
+    // crossing home after the truck, never by previewing or entering a map.
+    get chapter() {
+      if (data.finale === 'complete') return 'free'
+      if (data.finale === 'ready') return 'finale'
+      return data.story ? 'truck' : 'tour'
+    },
+    returnFromTruck() {
+      if (data.finale) return false
+      data.finale = 'ready'
+      changed()
+      return true
+    },
+    finishStory() {
+      if (data.finale !== 'ready') return
+      data.finale = 'complete'
+      changed()
+    },
     tell(how) {
       if (data.story === 'told') return // he has the flower: nothing takes that back
       data.story = how

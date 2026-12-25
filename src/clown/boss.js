@@ -264,7 +264,7 @@ export function createBoss({ scene, actor, eyes, layout, blood, speaker, sounds 
 
   function fight(view) {
     // Out of nowhere, but never with a blow ready.
-    if (!(m.held > 0)) {
+    if (!m.goal && !(m.held > 0)) {
       const { jumps } = stalker
       stalker.update(dt, { cipe, view, home: trip.door })
       if (stalker.jumps > jumps) m.cooldown = max(m.cooldown, 0.7)
@@ -280,12 +280,16 @@ export function createBoss({ scene, actor, eyes, layout, blood, speaker, sounds 
       cracked = broken
       crack(spec.cracks[broken][1])
       pop()
-      if (stalker.slip(cipe, view, trip.door)) {
+      if (!m.goal && stalker.slip(cipe, view, trip.door)) {
         dark = spec.slips
         stare = 0
         Object.assign(m, { impact: 0, cooldown: max(m.cooldown, 0.9) })
         speaker?.play('squeak', { at: { x: m.x, y: m.y, z: m.z }, speed: 0.8 })
       }
+    }
+    if (m.goal) {
+      dark = stare = body.dark = 0
+      return warning.hide()
     }
     // He calls small ones.
     if (called < spec.calls.length && hurt >= spec.calls[called]) {

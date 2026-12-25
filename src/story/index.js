@@ -28,7 +28,7 @@ export function createStory({ sounds, save, search = '' }) {
   let from = query.get('part') // and from this part on
   let later = null // or a later trip, whatever the save says: all of it, or its last fight
   const here = id => id === settings.tour.map
-  const waiting = id => here(id) && !later && (again || !save.story)
+  const waiting = id => here(id) && !later && (again || save.chapter === 'tour' || save.chapter === 'finale')
   function finished(how) {
     again = false
     from = null
@@ -174,6 +174,10 @@ export function createStory({ sounds, save, search = '' }) {
     async join(world) {
       if (!here(world.map.id)) return null
       speaker.prepare(world.pause)
+      if (save.chapter === 'finale' && !again && !later) {
+        const { createFinalVisit } = await import('../ending/index.js')
+        return createFinalVisit(world, { sounds, speaker })
+      }
       return waiting(world.map.id) ? tell(world) : visit(world)
     },
     // What he holds in the world, for his palm and for the first-person view,

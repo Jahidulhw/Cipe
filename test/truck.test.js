@@ -77,7 +77,12 @@ function fakeSound() {
 }
 
 // The yard with the truck in it, as the game runs it, but without a picture.
-async function visit({ seed = 4, at = [-1.5, 29], sound = fakeSound(), dt = 1 / 60, layout = createLayout(seed, 1, yard), route, lighting } = {}) {
+// Isolate the original delivery for the single-lap timing and damage tests.
+async function visit(options = {}) {
+  return encounter({ laps: truck.laps.slice(0, 1), ...options })
+}
+
+async function encounter({ seed = 4, at = [-1.5, 29], sound = fakeSound(), dt = 1 / 60, layout = createLayout(seed, 1, yard), route, lighting, laps } = {}) {
   const scene = new Scene(), random = createRandom(seed), value = of => ({ value: of })
   const look = lighting ?? { uniforms: {
     sun: value(new Vector3(-0.6, 0.7, 0.3)), dusk: value(0), texel: value(1 / 4096), noise: value(null), shadow: value(null), lightView: value(new Matrix4()),
@@ -86,7 +91,7 @@ async function visit({ seed = 4, at = [-1.5, 29], sound = fakeSound(), dt = 1 / 
   const cipe = new Vector3(at[0], player.eyeHeight, at[1]), said = [], heard = [], bursts = [], horde = createHorde({ layout, rng: random })
   const trip = { layout, targets: [], place: (type, spot, body, how) => horde.place(type, spot, cipe, body, how), get list() { return horde.list } }
   const blood = { marks: { pool() {}, splash() {} }, spray: { burst() {} }, burst: spot => bursts.push({ ...spot }) }
-  const guest = await createGuest({ scene, look, layout, route, sounds: sound.sounds, blood, trip, say: text => said.push(text), random, loadToy })
+  const guest = await createGuest({ scene, look, layout, route, laps, sounds: sound.sounds, blood, trip, say: text => said.push(text), random, loadToy })
   const it = {
     guest, layout, scene, look, cipe, said, heard, bursts, horde, trip, sound, time: 0, hurts: 0,
     get spot() { return guest.state },
@@ -619,6 +624,85 @@ test('Lap 1 has a single delivery, preceded by the chime, with no outdoor spawns
   assert.ok(!run.locked)
   assert.deepEqual(run.update(300, 0, noSpawn), [])
   guest.leave()
+})
+
+test('all four laps use the same truck, keep damage, and unlock only after the last delivery', async () => {
+  const dt = 1/30
+  const it = await encounter({ dt }), { guest, horde, scene } = it
+  const run = createRun(1, { guest })
+  const events = [], boarded = [], stops = [], seen = new Set()
+  const actors = scene.children.filter(node => node.name === 'toy')
+  assert.equal(run.waveCount, 4)
+  assert.ok(actors.length < truck.laps.flatMap(l => l.crew).length)
+  const spawn = () => assert.fail('no extra spawns between laps')
+  guest.start()
+  let previous, wear, survivor
+  assert.ok(it.run(400, () => {
+    assert.equal(run.wave, guest.lap)
+    events.push(...run.update(dt, horde.list.length, spawn))
+    assert.ok(run.locked)
+    if (previous !== guest.phase && guest.phase === 'stands') {
+      stops.push([it.spot.x, it.spot.z])
+      if (guest.lap === 1) {
+        assert.ok(it.hit([9, 1.6, 1.2], [1, 1.6, 1.2], { blunt: true, damage: 9 }))
+        wear = guest.damage.wear
+      }
+      assert.equal(guest.damage.wear, wear)
+    }
+    previous = guest.phase
+    for (const m of [...horde.list]) {
+      if (!seen.has(m)) {
+        seen.add(m)
+        ;(boarded[guest.lap - 1] ??= []).push(m.type)
+      }
+      if (m.led) continue
+      if (guest.lap === 4 && m === guest.crew.out.at(-1) && !guest.crew.inside.length) {
+        survivor = m
+        continue
+      }
+      assert.ok(horde.hit(m, 999, 0, 1, 0))
+    }
+    return guest.phase === 'gone'
+  }))
+  assert.deepEqual(boarded, truck.laps.map(l => l.crew))
+  assert.deepEqual(boarded.map(list => list.length), [6, 7, 8, 9])
+  assert.equal(stops.length, 4)
+  assert.ok(stops.every(([x, z]) => Math.hypot(x - stops[0][0], z - stops[0][1]) < .01))
+  assert.equal(it.count('burst'), 4)
+  assert.equal(it.count('note'), seen.size)
+  assert.equal(it.count('land'), seen.size)
+  assert.equal(it.count('cork'), boarded.flat().filter(type => type === 'jack').length)
+  assert.ok(truck.laps.slice(1).every(l => it.said.includes(l.memory)))
+  assert.deepEqual(events, ['wave'])
+  assert.equal(horde.list.length, 1)
+  assert.ok(horde.hit(survivor, 999, 0, 1, 0))
+  assert.deepEqual(run.update(dt, 0, spawn), ['clear'])
+  assert.deepEqual(run.update(dt, 0, spawn), [])
+  assert.equal(run.locked, false)
+  guest.leave()
+  assert.equal(scene.children.length, 0)
+})
+
+test('a survivor holds the next truck offscreen and pause freezes the changeover', async () => {
+  const it = await encounter({ dt: 1/30 }), { guest, horde } = it
+  guest.start()
+  assert.ok(it.until('between'))
+  assert.equal(guest.lap, 1)
+  assert.equal(horde.list.length, truck.crew.length)
+  assert.equal(guest.vehicle.root.parent, null)
+  assert.equal(it.shoot([0, 1.6, 30], [39.5, 1.6, 5]), null)
+  it.run(8)
+  assert.equal(guest.phase, 'between')
+  for (const m of [...horde.list]) horde.hit(m, 999, 1, 0, 0)
+  guest.update(0, { cipe: it.cipe, yaw: 0 })
+  assert.equal(guest.lap, 1)
+  assert.ok(guest.holds)
+  it.run(.2)
+  assert.equal(guest.lap, 2)
+  assert.equal(guest.phase, 'drives')
+  assert.equal(guest.crew.inside.length, truck.laps[1].crew.length)
+  guest.leave()
+  assert.equal(it.scene.children.length, 0)
 })
 
 test('the four exported toys have painted, articulated geometry and match their combat height', async () => {

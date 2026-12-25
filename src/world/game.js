@@ -65,8 +65,12 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // Only while developing, the address can ask for her story again: ?tour,
   // or ?tour&part=bench. Players get it once.
   const story = createStory({ sounds, save, search: import.meta.env.DEV ? location.search : '' })
-  // The first door opens to the map with the story, until it has been told.
-  rotation.choose(worlds.find(map => story.waiting(map.id)))
+  // Only the story fixes the next door. After the credits, resume rotation.
+  function chooseChapter() {
+    const visit = worlds.find(map => story.waiting(map.id))
+    rotation.choose(visit ?? (save.chapter === 'truck' && worlds.find(map => map.finished && deliveries[map.id])))
+  }
+  chooseChapter()
   const shelf = createShelfRecord()
   const trophyShelf = createTrophies(roomScene, shelf.count)
   const stamina = createStamina()
@@ -283,15 +287,19 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         reward(coinSpec.kill[m.type], 'Boss defeated')
       },
     }
-    const tale = await story.join({ map, built, layout, sounds: soundtrack, pause, blood, trip, bodies: makeBody, stain(level) { stained.level = level && Math.max(stained.level, level) } })
+    const tale = await story.join({ map, renderer, built, layout, sounds: soundtrack, pause, blood, trip, bodies: makeBody, stain(level) { stained.level = level && Math.max(stained.level, level) } })
     // Someone else may come by in this map.
-    const visitor = await (map.loadGuest?.() ?? (deliveries[map.id] && import('../truck/index.js')))
+    const visitor = tale?.finale ? null : await (map.loadGuest?.() ?? (deliveries[map.id] && import('../truck/index.js')))
     const guest = await visitor?.createGuest({ scene: built.scene, look: built.look, layout, sounds, blood, trip, pause, say: hud.say })
     // Compile the world's shaders, plain and cut at the doorway, before it shows.
     await pause()
     await Promise.all([compileViews(built.scene, cut), built.look.compile?.(), blood && compileHands(), bothSides])
     await meetShaders(pause)
-    // A dev selection may change while shaders compile. Keep builds serial
+    if (level === 0 && map === rotation.next() && order === orders) {
+      hud.warm()
+      await warmPortal(built, cut, toWorld, link, pause)
+    }
+    // A dev selection may change while shaders compile or warm. Keep builds serial
     // and never show a stale preview, even with several quick key presses.
     if (map !== rotation.next() || order !== orders) {
       soundtrack.dispose?.()
@@ -302,10 +310,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       built.dispose()
       preparing = false
       return prepare()
-    }
-    if (level === 0) {
-      hud.warm()
-      await warmPortal(built, cut, toWorld, link, pause)
     }
     const rng = createRandom(seed ^ 0x9e3779b9)
     w = {
@@ -372,7 +376,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         }
       }
     } else holding = false
-    hud.prompt(aimed ? (doorway.open ? (w?.entered ? '' : 'Shut the door') : holding ? 'Opening…' : 'Hold to open the door') : '',
+    const prompt = w?.story?.finale ? 'Hold to return to Pip’s flower' : 'Hold to open the door'
+    hud.prompt(aimed ? (doorway.open ? (w?.entered ? '' : 'Shut the door') : holding ? 'Opening…' : prompt) : '',
       holding ? hold : null)
     setDoorway(Boolean(w) && doorway.angle > roomDoor.open * 0.85)
 
@@ -482,6 +487,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function comeHome() {
     const alone = Boolean(w.story?.over)
     space = 'room'
+    const lastLap = w.guest && w.guest.lap === w.guest.lapCount && !w.run.locked && save.returnFromTruck()
+    chooseChapter()
     w.sounds.pause?.(true)
     w.story?.pause(true)
     w.guest?.pause(true)
@@ -515,10 +522,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     }
     hud.carrying(false)
     hud.coins(save.coins, null)
-    hud.say(alone ? '' : notes.length ? notes.join(' · ') : 'Home safe.', 3.5)
+    if (lastLap) notes.push('Open the door again. Pip’s flower is still there.')
+    hud.say(alone ? '' : notes.length ? notes.join(' · ') : 'Home safe.', lastLap ? 7 : 3.5)
     if (alone) bare = guideSettings.home
     lastEye.copy(camera.position)
-    onHome(alone ? 'flower' : currentId())
+    onHome(alone || (lastLap && save.story === 'told') ? 'flower' : currentId())
   }
 
   // Out of the world without the door. Returns the coins he had on him.
@@ -556,6 +564,10 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (busy()) return
     fadeTo(1, () => {
       const carrying = w.carrying, alone = Boolean(w.story?.over)
+      if (w.story?.finale || (w.guest && save.chapter !== 'free')) {
+        rotation.choose(w.layout.map)
+        doorsOpened = w.level
+      } else chooseChapter()
       const lost = leave()
       standAt(journey.wake)
       controls.lieDown()
@@ -936,7 +948,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
   function pickUp() {
     const { figure } = w.layout
-    if (w.carrying || Math.hypot(camera.position.x - figure.x, camera.position.z - figure.z) > journey.pickup) return
+    if (!w.built.figure.visible || w.carrying || Math.hypot(camera.position.x - figure.x, camera.position.z - figure.z) > journey.pickup) return
     w.carrying = true
     w.built.takeFigure()
     hud.carrying(true)
@@ -962,6 +974,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   }
 
   function reward(amount, source) {
+    if (w.story?.rewards === false) return
     purse.add(amount)
     hud.coins(save.coins, purse.carried)
     hud.reward(amount, source)
@@ -1107,7 +1120,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function drawDoorway(view) {
     lastRoomView = view
     if (!w || doorway.angle < 0.01 || space !== 'room') return
-    portals.draw({
+    const visible = portals.draw({
       view, frame: roomEnd, other: w.built.scene, carry: w.toWorld, cut: w.cut, far: world.far,
       around: enter => {
         if (!bodyNearDoorway()) return
@@ -1115,12 +1128,14 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         else restoreBody()
       },
     })
+    if (visible) w.story?.preview?.()
   }
 
   // Draw the world from beyond the door, or the room if the shoulder
   // camera hangs back through the doorway, with the other side in the opening.
   const turn = new Quaternion(), upAxis = new Vector3(0, 1, 0)
   function drawFromWorld(view) {
+    if (w.story?.draw?.(view)) return 'world'
     const near = bodyNearDoorway()
     if (!w.run.locked && view === follow && local(w.link.world, view.position).ahead < 0) {
       // The lens is in the room: carry it there and look out through the doorway.
@@ -1263,7 +1278,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         if (event === 'boss') sounds.warn()
         if (event === 'clear') {
           openWay()
-          hud.say('The way home is open.', 2)
+          hud.say(w.guest && save.chapter !== 'free' ? 'The truck is gone. Go home to reach Pip’s flower.' : 'The way home is open.', 4)
         }
       }
       horde.update(dt, { player: camera.position, speed: run.speed, hurt })
@@ -1380,6 +1395,20 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     w.guest?.update(busy() ? 0 : dt, { cipe: camera.position, yaw: camera.rotation.y })
     w.blood?.update(dt, camera.position, w.pace, w.air)
     if (told === 'end') explain()
+    if (told === 'finished') {
+      // The credits have already faded to black. Hand that fade to the room.
+      fade = 1
+      fadeTo(1, () => {
+        save.finishStory()
+        if (views.thirdPerson !== w.third) views.toggle()
+        leave()
+        controls.stand()
+        standAt(journey.wake)
+        onHome(save.story === 'told' ? 'flower' : null)
+        renderer.shadowMap.needsUpdate = true
+        fadeTo(0, null)
+      })
+    }
     if (told === 'skip') fadeTo(1, () => {
       w.story.skip()
       w.posture.reset()
@@ -1388,12 +1417,12 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     })
 
     // While sealed the objective is the current wave. Afterward point home.
-    hud.encounter(w.story?.touring ? { locked: false } : run, horde.list, horde.types)
+    hud.encounter(w.story?.encounter ?? (w.story?.touring ? { locked: false } : run), horde.list, horde.types)
     hud.homeward(run.locked ? null : homeMarker(view, camera.position, layout.door, innerWidth, innerHeight))
     hud.bars(w.health / combat.health, stamina.value / staminaSpec.max)
     hud.weapons(armed() ? slots() : [], w.slot)
     hud.ammo(id, held ? held.loaded : null, held ? held.reserve : null, held ? held.reloadShare : 0)
-    const nearFigure = !w.carrying && Math.hypot(camera.position.x - layout.figure.x, camera.position.z - layout.figure.z) < journey.pickup
+    const nearFigure = built.figure.visible && !w.carrying && Math.hypot(camera.position.x - layout.figure.x, camera.position.z - layout.figure.z) < journey.pickup
     const { ask = '', share = null, key = 'E', seat = null } = w.story?.body ?? {}
     if (!controls.active()) hud.prompt('')
     else if (ask) hud.prompt(ask, share, key, true)

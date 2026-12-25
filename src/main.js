@@ -17,6 +17,7 @@ import { createJourney } from './world/game.js'
 import { createFirearms } from './firearms/game.js'
 import { save } from './world/save.js'
 import { createReplay } from './story/replay.js'
+import './ending/visit.css'
 
 const canvas = document.querySelector('canvas')
 // The stencil buffer masks the doorway when the world beyond it is drawn.
