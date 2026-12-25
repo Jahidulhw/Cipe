@@ -84,6 +84,10 @@ export async function landscape(scene, layout, uniforms, pause, low) {
       stone = mix(stone,vec3(.06,.76,.91),.75*(1.-smoothstep(.022,.043,abs(lane+.175))));
       c = mix(c,stone,(1.-smoothstep(-.01,.045,lane))*smoothstep(4.,7.,shore));
     }
+    // Bare earth where he loses her.
+    float bare = distance(q,vec2(${bay.tour.loss.x.toFixed(2)},${bay.tour.loss.z.toFixed(2)})) + .3*(speck.r-.5) + .16*(fine-.5);
+    vec3 earth = mix(vec3(.2,.115,.06),vec3(.43,.27,.15),fine) * (.8+.4*speck.b);
+    c = mix(c,earth,1.-smoothstep(${(bay.dirt-.1).toFixed(2)},${(bay.dirt+.1).toFixed(2)},bare));
     float light = clamp(sunlit,.52,1.1);
     c *= vec3(light,light,.28+.73*light);
     if (storm > 0.) {
@@ -156,7 +160,8 @@ export function grass(scene, uniforms, low) {
     P = vec3(cameraPosition.x+offset.x,0.,cameraPosition.z+offset.y);
     vec4 field = texture2D(land,${landUV});
     float fade = (1.-smoothstep(radius*.58,radius,length(offset))) *
-      smoothstep(.01,.19,field.g) * smoothstep(8.,10.,field.b);
+      smoothstep(.01,.19,field.g) * smoothstep(8.,10.,field.b) *
+      smoothstep(${(bay.dirt-.05).toFixed(2)},${(bay.dirt+.25).toFixed(2)},distance(P.xz,vec2(${bay.tour.loss.x.toFixed(2)},${bay.tour.loss.z.toFixed(2)})));
     float wind = sin(1.6*P.x + .48*P.z + time*2.6) + .55*sin(2.8*P.z + time*3.3);
     P.y = field.r-.032;
     wind += storm*(1.35+sin(.62*P.x+.51*P.z-time*5.8));

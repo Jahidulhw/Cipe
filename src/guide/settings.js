@@ -168,13 +168,13 @@ export const guide = {
   // the screen for this long.
   home: 9,
 
-  // On later trips a flower grows where she died and hums her tune, slower:
-  // how tall it is, how much bigger than the one she gave him, and its head on
-  // top of that, how much light it gives and takes, how far that reaches, and
-  // how it moves in the wind. Its hum is this loud, up to this near, and fades
+  // The flower she gave him, once he has planted it where she died. It hums her
+  // tune, slower. How tall it is, how much bigger it gets, and its head on top
+  // of that, in how many seconds, how much light it gives and takes, how far
+  // that reaches, and how it moves in the wind. Its hum is this loud, up to this near, and fades
   // past that.
   after: {
-    height: 0.26, size: 1.9, head: 1.4, light: 0.5, daylight: 0.36, glow: 2.6, sway: [0.07, 0.9],
+    height: 0.26, size: 1.9, head: 1.4, grows: 6, light: 0.75, daylight: 0.36, glow: 2.6, sway: [0.07, 0.9],
     hum: { volume: 0.5, near: 1.8, fade: 1.2, beat: 0.64, mood: 'calm' },
   },
 

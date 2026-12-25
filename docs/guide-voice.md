@@ -178,7 +178,7 @@ Hum it once, lips shut, soft and relaxed. It's 16 seconds long at 120 beats a mi
 
 D, E and F♯ (so, la and ti) are the ones just below G. High D is the one above it.
 
-On every later trip, the flower that grows where she died hums it too, from the same file.
+After the credits, the flower he planted where she died hums it too, from the same file.
 
 ### Her last hum
 

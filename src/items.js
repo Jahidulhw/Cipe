@@ -783,25 +783,6 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
       } else if (selected !== slot) select(slot)
       return true
     },
-    // Into his hand, whatever else he carries. With no slot left, something
-    // that has its own place in the room goes back there.
-    take(id) {
-      const item = items.find(i => i.id === id)
-      if (!item) return false
-      if (!slots.includes(item) && !slots.includes(null)) {
-        const slot = slots.findIndex(i => i.home)
-        if (slot < 0) return false
-        const other = slots[slot]
-        slots[slot] = null
-        goHome(other)
-      }
-      item.away = false
-      const slot = slots.indexOf(item)
-      if (slot < 0) pickUp(item)
-      else if (slot !== selected) select(slot)
-      solids = null
-      return true
-    },
     // Into a free hotbar slot without changing what is in hand.
     give(id) {
       const item = items.find(i => i.id === id && !i.home)

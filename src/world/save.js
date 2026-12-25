@@ -45,6 +45,10 @@ export function createSave(storage = null) {
       if (data.finale === 'ready') return 'finale'
       return data.story ? 'truck' : 'tour'
     },
+    // Pip's flower is on him from her story until the credits. After that it
+    // grows where he planted it.
+    get carries() { return !save.planted && Boolean(data.story || data.finale) },
+    get planted() { return data.finale === 'complete' },
     returnFromTruck() {
       if (data.finale) return false
       data.finale = 'ready'
@@ -56,13 +60,13 @@ export function createSave(storage = null) {
       data.finale = 'complete'
       changed()
     },
-    // For testing: the last visit is 'ready', or '' and still to be earned.
+    // For testing: the last visit is 'ready', 'complete', or '' and still to be earned.
     rewind(finale = '') {
       data.finale = finale
       changed()
     },
     tell(how) {
-      if (data.story === 'told') return // he has the flower: nothing takes that back
+      if (data.story === 'told') return // nothing takes that back
       data.story = how
       changed()
     },

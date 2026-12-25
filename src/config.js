@@ -231,14 +231,19 @@ export const throwing = {
   tops: { desk: 1.15, chair: 1.3, basket: 0.32, dresser: furniture.dresser.h + 0.23, hardCase: 0.4, lockbox: 0.15 },
 }
 
-// Her flower, once Cipe has it: how tall it is, how much of the room's light it
-// takes, and where it sits in his fist. At home it lies across the books on the
-// dresser: how far its head is propped up, how it is rolled about its stem, and
-// how wide it is to pick up. Its picture in the hotbar is seen from here.
+// Pip's flower, the only one there is. Cipe has it on him, tucked under his
+// collar, until he plants it. height is how tall it is, daylight how much of
+// the light around it it takes, and hold where it sits in his fist. worn is
+// where it is on his left shoulder, seen from both sides, and view where he sees it himself.
 export const keepsake = {
   height: 0.21, daylight: 0.34, hold: [-0.022, -0.1, -0.02],
-  spot: { x: -0.2, z: 0.02, yaw: 0.5, under: 0.5 },
-  lean: 0.2, roll: Math.PI / 2, grab: 0.075, picture: [0.3, 0.66, 0.69],
+  worn: { at: [0.115, 0.03, 0.03], turn: [0.1, 0, -0.3], size: 1.1 },
+  view: { at: [-0.4, -0.38, -0.55], turn: [0.3, 0.2, 0.16] },
+  // How bright it is: before she dies, after, and once the clown has been
+  // stopped from taking it, or not.
+  glow: { given: 1, dim: 0.22, saved: 1.7, missed: 0.06 },
+  // With the clown this far and this near, how low and how high it flickers.
+  flicker: { far: 26, near: 9, low: 0.02, high: 0.9 },
 }
 
 // The printed body pillow, at 75% of its exported size, lying flat along the
@@ -400,6 +405,7 @@ export const bay = {
   cottage: { x: 57, z: -35.4, radius: 2.3, lamps: 5, flowers: 74, spread: 5.4 },
   // Where Pip and Cipe stop on the way there.
   tour: { loss: { x: 47.6, z: -20 } },
+  dirt: 0.5, // how far the bare patch reaches where he loses her
   // No trees within r of these lines: [x, z, x, z, r].
   clearings: [
     [-12, 0, -21, -29, 5], [-21, -26, 24, -20, 3], [24, -20, 36, -27, 4], [36, -26.4, 6, -27, 2.6],

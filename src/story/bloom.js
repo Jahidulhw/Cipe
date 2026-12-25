@@ -1,14 +1,15 @@
-import { AdditiveBlending, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three'
+import { AdditiveBlending, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three'
+import { keepsake as carried } from '../config.js'
 import { guide } from '../guide/settings.js'
 import { createVoice } from '../guide/voice.js'
 import { createFlower, glowTexture } from '../models/flower.js'
 import { createLight } from './light.js'
 
-const { sin } = Math
+const { lerp, smootherstep } = MathUtils
+const { min, sin } = Math
 
-// What is left of her: a flower grows where she died, and hums her tune. It
-// is all there is of her on later trips. music is the map's, which gives way
-// to it close by.
+// Her flower, planted where she died. It hums her tune, and it is all there is
+// of her on later trips. music is the map's, which gives way to it close by.
 export function createBloom({ scene, place, sounds, music = null, settings = guide }) {
   const { after: spec, voice: usual, tune } = settings, { loss: at } = place
   const { volume, near, fade, beat, mood } = spec.hum
@@ -20,7 +21,6 @@ export function createBloom({ scene, place, sounds, music = null, settings = gui
   const flower = createFlower({ toneMapped: false, height: spec.height, daylight: spec.daylight })
   const { object, height } = flower, light = createLight({ scene })
   object.position.set(at.x, floor - 0.02, at.z)
-  flower.head.scale.setScalar(spec.head)
   // Its light on the grass, lying along the slope.
   const pool = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: glowTexture(), color: '#8ff5ff', transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false, opacity: 0 }))
   const rise = (x, z) => place.elevation(at.x + x, at.z + z) - place.elevation(at.x - x, at.z - z)
@@ -29,27 +29,34 @@ export function createBloom({ scene, place, sounds, music = null, settings = gui
   pool.scale.setScalar(spec.glow)
   scene.add(object, pool)
   const heart = { x: at.x, y: floor + height * spec.size, z: at.z }
-  let time = 0, grown = false, frames = 0
+  let time = 0, grown = false, frames = 0, size = 1
 
   return {
     at: heart, voice,
     hush: false, // it doesn't hum while her tune is played
     prepare: pause => voice.prepare(pause, ['hum']),
     get grown() { return grown },
-    begin() { grown = true },
+    // small is as he held it. It grows from there.
+    begin({ small = false } = {}) {
+      grown = true
+      size = small ? 0 : 1
+    },
     // cipe is his head, and yaw the way he faces.
     update(dt, cipe, yaw) {
       // Drawn a few times before it is needed, too small to see.
       const waits = !grown && frames++ < 4
       object.visible = pool.visible = grown || waits
-      object.scale.setScalar(waits ? 0.0001 : spec.size)
+      if (grown) size = min(1, size + dt / spec.grows)
+      const u = smootherstep(size, 0, 1), full = lerp(carried.height / spec.height, spec.size, u)
+      object.scale.setScalar(waits ? 0.0001 : full)
+      flower.head.scale.setScalar(lerp(1, spec.head, u))
       if (!grown || dt <= 0) return
       time += dt
       const [far, speed] = spec.sway, breath = 0.86 + 0.14 * sin(time * 1.9)
       object.rotation.set(far * sin(time * speed), 0.6, far * 0.7 * sin(time * speed * 0.71 + 1))
       flower.shine(breath * 1.15)
-      pool.material.opacity = spec.light * breath
-      light.update(dt, spec.light, heart)
+      pool.material.opacity = spec.light * breath * u
+      light.update(dt, spec.light * u, heart)
       voice.hum(!this.hush)
       voice.update(dt, heart, cipe, yaw)
     },

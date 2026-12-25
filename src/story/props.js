@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { keepsake as carried } from '../config.js'
 import { guide } from '../guide/settings.js'
 import { createFlower } from '../models/flower.js'
 import { createLight } from './light.js'
@@ -70,6 +71,7 @@ export function createProps({ scene, sounds, place, palms, music = null, speaker
         marks.add('splat', spot.x, spot.z, { wide, keep: true, from: 0.5, grow: 9, strength: 0.95 })
       }
       gift.stain(1)
+      gift.shine(carried.glow.dim)
       keepsake?.stain(1)
       stain(1)
     },
@@ -113,6 +115,7 @@ export function createProps({ scene, sounds, place, palms, music = null, speaker
       return stones.throw({ x: from.x + toward.x * 0.4 + side.x * 0.24, y, z: from.z + toward.z * 0.4 + side.z * 0.24 }, toward)
     },
     flower: {
+      get lies() { return gift.object.visible },
       show(on) {
         gift.object.visible = on
         if (on) palms().add(gift.object)

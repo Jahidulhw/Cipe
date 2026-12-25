@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three'
 import { createBalloon } from '../clown/balloon.js'
+import { nearness } from '../keepsake.js'
 import { segmentClear } from '../world/space.js'
 import { createSpeaker } from '../world/speaker.js'
 import { createBits } from './bits.js'
@@ -391,6 +392,8 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     },
     get phase() { return phase },
     get speed() { return speed },
+    // How close the clown is, from 0 to 1. He is nowhere between laps.
+    get near() { return ['between', 'gone'].includes(phase) ? 0 : nearness(far) },
     start() { script ??= deliveriesRun() },
     // cipe is where Cipe's eyes are, and yaw the way he faces.
     update(dt, { cipe: eyes, yaw }) {

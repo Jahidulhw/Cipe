@@ -12,12 +12,13 @@ export function createMemories(place, voice) {
     [place.wall(tour.ledge.x), 'The sea wall', 'ledge-ask'],
     [place.pebbles, 'Mirror Beach', 'skip-some'],
     [place.bench, 'The nap bench', 'doze'],
-    [place.loss, 'Her flower', null],
+    [place.loss, 'Where I lost her', null],
   ].map(([p, name, line]) => ({ x: p.x, y: place.elevation(p.x, p.z) + guide.size, z: p.z, name, line }))
   const pending = []
   let next = 0, source = null
   return {
     get next() { return stops[next] },
+    get last() { return stops.at(-1) },
     get ready() { return !stops[next].line && !pending.length && !voice.speaking },
     prepare: pause => voice.prepare(pause, [...stops.slice(0, -1).map(p => p.line), 'giggle-1']),
     update(dt, cipe, yaw) {

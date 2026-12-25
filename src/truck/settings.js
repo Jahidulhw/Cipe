@@ -76,7 +76,7 @@ export const truck = {
     {
       crew: ['jack', 'balloon', 'rabbit', 'puppet', 'jack', 'rabbit', 'puppet', 'balloon', 'jack'],
       drive: 1.45, gaps: [2.6, .32, .32, .5, 2.6, .32, .32, .5],
-      memory: 'One last lap. Then I’m going back to her flower.',
+      memory: 'One last lap. Then I’m taking her flower back.',
     },
   ],
   // How they get out: steps up to the edge, crouches, and jumps this far up

@@ -30,6 +30,7 @@ import { blood as bloodSettings } from '../blood/settings.js'
 import { cipeParts, createStainable, fistParts, gloveParts } from '../blood/soak.js'
 import { createStory } from '../story/index.js'
 import { createDue } from '../ending/due.js'
+import { createKeepsake } from '../keepsake.js'
 import { createPosture } from '../story/posture.js'
 import { guide as guideSettings } from '../guide/settings.js'
 import { deliveries } from '../truck/settings.js'
@@ -86,6 +87,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     carried.quaternion.copy(restTurn)
     viewModel.keepsakes[name] = { object, offset, carried }
   }
+  const flower = createKeepsake({ flower: story.keepsake, chest: cipe.pocket, rig: viewModel.rig })
   const hands = createPose()
   // Blood on his hands and sleeves, bare or gloved, seen by others and by
   // himself. It never comes home with him.
@@ -362,6 +364,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (space === 'world') return // straight there, while it was black
     hud.update(dt)
     hud.bare((bare = Math.max(0, bare - dt)) > 0)
+    flower.update(dt, { on: save.carries })
     if (doorway.angle > 0) w?.built.animate(dt)
     shakeHandle(dt)
     const aimed = controls.active() && !controls.resting() && doorway.inView(camera) && !busy()
@@ -379,7 +382,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         }
       }
     } else holding = false
-    const prompt = w?.story?.finale ? 'Hold to return to Pip’s flower' : 'Hold to open the door'
+    const prompt = w?.story?.finale ? 'Hold to take Pip’s flower back' : 'Hold to open the door'
     hud.prompt(aimed ? (doorway.open ? (w?.entered ? '' : 'Shut the door') : holding ? 'Opening…' : prompt) : '',
       holding ? hold : null)
     setDoorway(Boolean(w) && doorway.angle > roomDoor.open * 0.85)
@@ -425,7 +428,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function cleared() {
     openWay()
     if (w.guest) events.dispatchEvent(new Event('chaseFinished'))
-    hud.say(w.guest && save.chapter !== 'free' ? 'The truck is gone. Go home to reach Pip’s flower.' : 'The way home is open.', 4)
+    hud.say(w.guest && save.chapter !== 'free' ? 'The truck is gone. Go home.' : 'The way home is open.', 4)
   }
   // For testing: the truck and its toys are gone, as after the last lap.
   function finishChase() {
@@ -521,6 +524,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (w.third) views.seed(w.boom.clone().applyMatrix4(w.toRoom))
     if (views.thirdPerson !== w.third) views.toggle()
     roomScene.add(cipe.model)
+    keep(null) // nothing from the story stays in his fist
     detachWeapon()
     wash()
     setAim(false)
@@ -545,11 +549,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     }
     hud.carrying(false)
     hud.coins(save.coins, null)
-    if (lastLap) notes.push('Open the door again. Pip’s flower is still there.')
+    if (lastLap) notes.push('Open the door again. Take Pip’s flower back to her.')
     hud.say(alone ? '' : notes.length ? notes.join(' · ') : 'Home safe.', lastLap ? 7 : 3.5)
     if (alone) bare = guideSettings.home
     lastEye.copy(camera.position)
-    onHome(alone || (lastLap && save.story === 'told') ? 'flower' : currentId())
+    onHome(alone ? null : currentId())
   }
 
   // Out of the world without the door. Returns the coins he had on him.
@@ -558,6 +562,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     finale.lost()
     controls.resumeRoom(0, 0)
     roomScene.add(cipe.model)
+    keep(null) // nothing from the story stays in his fist
     detachWeapon()
     wash()
     setAim(false)
@@ -597,10 +602,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       controls.lieDown()
       const gone = [carrying && 'the figure', lost && `${lost} coins`].filter(Boolean).join(' and ')
       hud.say(alone ? '' : 'You woke up in bed.' + (gone ? ` You lost ${gone}.` : ''), 4.5)
-      if (alone) {
-        bare = guideSettings.home
-        onHome('flower')
-      }
+      if (alone) bare = guideSettings.home
       renderer.shadowMap.needsUpdate = true
       fadeTo(0, null)
     })
@@ -612,12 +614,14 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (busy()) return
     holding = false
     fadeTo(1, () => {
-      const map = worlds.find(({ id }) => id === guideSettings.tour.map), home = part === 'home', last = part === 'finale'
-      story.next(home || last ? null : part)
-      if (last) save.rewind('ready')
+      const map = worlds.find(({ id }) => id === guideSettings.tour.map), home = part === 'home', last = ['finale', 'grab', 'plant'].includes(part)
+      story.next(home || part === 'finale' ? null : part)
+      // The rest of the story follows from there.
+      save.rewind(last ? 'ready' : ['later', 'boss', 'finish'].includes(part) ? 'complete' : '')
       if (home) {
         save.tell('told')
         rotation.entered(map)
+        chooseChapter()
       } else rotation.choose(map)
       orders++
       if (space === 'world') {
@@ -641,7 +645,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
           hud.say('')
           sounds.shut()
           bare = guideSettings.home
-          onHome('flower')
+          onHome(null)
         } else {
           standAt({ x: roomEnd.x, z: roomEnd.z, yaw: inside.yaw + Math.PI })
           enterWorld()
@@ -1373,6 +1377,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     // The rig solves its gait on a local floor at zero, independent of altitude.
     const inHands = armed() ? null : w.story.body.hands ?? 'none'
     keep(inHands)
+    flower.update(dt, { on: (w.story?.carries ?? save.carries) && inHands !== 'flower', glow: w.story?.glow, near: w.guest?.near })
     const id = inHands === 'fists' ? 'fist' : inHands ? null : currentId()
     const jab = w.punch ? Math.sin(clamp(w.punch.time / combat.punch.time, 0, 1) * Math.PI) : 0
     const grab = w.story?.body.grab ?? 0
@@ -1431,7 +1436,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         controls.stand()
         standAt(journey.wake)
         controls.lieDown()
-        onHome(save.story === 'told' ? 'flower' : null)
+        onHome(null)
         renderer.shadowMap.needsUpdate = true
         fadeTo(0, null)
       })
@@ -1459,7 +1464,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     camera.position.x -= ahead * Math.sin(yaw)
     camera.position.z -= ahead * Math.cos(yaw)
     const frame = drawFromWorld(view)
-    if (!w.third && (id || viewModel.keepsakes[inHands])) drawHands(id, punching, viewModel.keepsakes[inHands], grab)
+    if (!w.third && (id || flower.shown || viewModel.keepsakes[inHands])) drawHands(id, punching, viewModel.keepsakes[inHands], grab)
     camera.position.x += ahead * Math.sin(yaw)
     camera.position.z += ahead * Math.cos(yaw)
     if (frame !== 'room') built.finishFrame?.(frame === 'portal')
@@ -1500,6 +1505,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       w.guest?.pause(paused)
     },
     useDoor, updateHome, update, drawDoorway, replay,
+    // At home, over whatever is in his hands.
+    drawKeepsake() { if (flower.shown) drawHands(null, [0, 0], null, 0) },
     say: (text, time = 2) => hud.say(text, time),
     // Called on getting home with a gun ID, 'fist', or null for empty hands.
     onHome(callback) { onHome = callback },

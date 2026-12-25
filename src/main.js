@@ -7,7 +7,6 @@ import { createDoorControl } from './door.js'
 import { createCeilingLight } from './lights.js'
 import { createHeightMap, createItems, obstacles } from './items.js'
 import { addPillow } from './pillow.js'
-import { addKeepsake } from './keepsake.js'
 import { addDecoy } from './models/decoy.js'
 import { createComputerView } from './computer.js'
 import { createDesktop } from './desktop.js'
@@ -66,7 +65,6 @@ const doorway = createDoorControl(scene, { solid: doorSolid, obstacle: obstacles
 const items = createItems({ scene, camera, renderer, grip: cipe.grip, heightMap: createHeightMap(renderer, scene) })
 addPillow(items, scene)
 addDecoy(items)
-addKeepsake(items, { kept: save.story === 'told' })
 scene.add(cipe.model)
 let journey, shared, intro
 const controls = createPlayer(camera, canvas, { surfaceAt, computer, waking: () => intro?.waking, onPause(paused) {
@@ -95,12 +93,10 @@ export function startGame({ session, alarm, third }) {
   } else {
     intro = startMorning({ camera, controls, scene, ceilingLight, alarm })
     journey = createJourney({ renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
-    // Home through the door with a gun in hand: it stays in hand. So does her
-    // flower, the first time.
+    // Home through the door with a gun in hand: it stays in hand.
     journey.onHome(id => {
       syncGuns()
-      if (id === 'flower') items.take(id)
-      else if (id && id !== 'fist' && items.item(id)) items.equip(id)
+      if (id && id !== 'fist' && items.item(id)) items.equip(id)
     })
     if (import.meta.env.DEV) createReplay({ active: controls.active, play: journey.replay })
   }
@@ -205,6 +201,9 @@ function frameLoop(time) {
   shared?.update(dt, frame.view)
   renderer.render(scene, frame.view)
   journey?.drawDoorway(frame.view)
-  if (!computer.active && view === camera && !frame.scoped) items.render()
+  if (!computer.active && view === camera && !frame.scoped) {
+    items.render()
+    journey?.drawKeepsake()
+  }
   needsRender = false
 }

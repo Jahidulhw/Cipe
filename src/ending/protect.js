@@ -2,11 +2,13 @@ import { MathUtils } from 'three'
 import { combat } from '../config.js'
 import { distance } from './memories.js'
 
-// He winds the key, crosses to her flower and raises both hands. Standing
-// guard works even with empty hands. Two punches can also turn him away.
-export function protectFlower({ actor, flower, speaker, body }) {
-  let result = 'waiting', time = 0, winding = 0, guard = 0, startHealth = 0
-  const goal = { ...flower, name: 'Her flower' }
+const reach = 1.5, takes = 2.6 // how near he has to be, and for how long
+
+// At half health he winds the key and comes for her flower, on Cipe's shoulder,
+// with both hands. Two punches stop him. Then it glows and weakens him.
+export function protectFlower({ actor, speaker, body }) {
+  let result = 'waiting', time = 0, winding = 0, startHealth = 0
+  const goal = { x: 0, y: 0, z: 0 }
   function end(m, saved) {
     result = saved ? 'saved' : 'missed'
     time = 0
@@ -24,10 +26,10 @@ export function protectFlower({ actor, flower, speaker, body }) {
       m.pushX = -Math.sin(m.facing) * 8
       m.pushZ = -Math.cos(m.facing) * 8
       actor.rig.startle()
-      speaker.play('chip', { at: flower })
+      speaker.play('chip', { at: actor.chest })
     } else {
       actor.state.strike = 1
-      speaker.play('thud', { at: flower })
+      speaker.play('thud', { at: goal })
     }
   }
   return {
@@ -37,28 +39,27 @@ export function protectFlower({ actor, flower, speaker, body }) {
     begin(m) { m.healthFloor = m.maxHealth * 0.5 },
     update(dt, m, cipe) {
       time += dt
+      Object.assign(goal, { x: cipe.x, y: cipe.y - 0.3, z: cipe.z })
       if (result === 'waiting' && m.health <= m.healthFloor) {
         result = 'protect'
         startHealth = m.health
         time = 0
         Object.assign(m, { healthFloor: null, goal, winding: 0, impact: 0, fixed: false, held: 0.8 })
-        actor.watch(() => flower)
+        actor.watch(() => goal)
         speaker.play('ratchet', { at: actor.chest })
       }
       if (result === 'waiting') return
       if (result === 'protect') {
-        guard = distance(cipe, goal) < 1.9 ? guard + dt : 0
-        if (distance(m, goal) < 1.1) {
-          m.held = 0.25
-          winding += dt
-          actor.state.raise = MathUtils.smoothstep(winding, 0, 1.2)
-        }
-        if (guard > 0.5 || startHealth - m.health >= combat.punch.damage * 2 || m.down) end(m, true)
-        else if (winding >= 2.6) end(m, false)
+        const near = distance(m, goal) < reach
+        if (near) m.held = 0.25
+        winding = Math.max(0, winding + (near ? dt : -dt))
+        actor.state.raise = MathUtils.smoothstep(winding, 0, 1.2)
+        if (startHealth - m.health >= combat.punch.damage * 2 || m.down) end(m, true)
+        else if (winding >= takes) end(m, false)
       }
       if (result === 'protect') {
-        body.ask = 'Protect her flower · Stand beside it or hit him twice'
-        body.share = Math.max(0, 1 - winding / 2.6)
+        body.ask = 'He wants her flower · Hit him twice to stop him'
+        body.share = Math.max(0, 1 - winding / takes)
         body.key = ''
       } else if (body.key === '') {
         body.share = null

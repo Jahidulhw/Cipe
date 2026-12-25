@@ -113,11 +113,17 @@ export function createCipe(model) {
 
   // Give the palm a frame aligned with the model at rest. Props inherit the
   // animated wrist transform in both the direct and reflected render passes.
-  const wrist = model.getObjectByName('wristR')
-  const palm = new Group()
-  palm.name = 'rightPalm'
-  palm.quaternion.copy(wrist.getWorldQuaternion(new Quaternion())).invert()
-  wrist.add(palm)
+  const upright = (name, bone) => {
+    const frame = new Group(), parent = model.getObjectByName(bone)
+    frame.name = name
+    frame.quaternion.copy(parent.getWorldQuaternion(new Quaternion())).invert()
+    parent.add(frame)
+    return frame
+  }
+  const palm = upright('rightPalm', 'wristR')
+  // The same on his chest, in metres.
+  const pocket = upright('chest', 'spine01')
+  pocket.scale.setScalar(1 / scale)
   const grip = new Group()
   grip.poseGun = createGunGrip(model)
   palm.add(grip)
@@ -210,7 +216,7 @@ export function createCipe(model) {
   // His own view leaves his body out, except for his arms when they're needed.
   const arms = ['Hands', 'Cuffs', 'Sleeves'].map(name => model.getObjectByName(name)).filter(Boolean)
   function showArms(on) { for (const mesh of arms) on ? mesh.layers.enable(0) : mesh.layers.disable(0) }
-  return { model, update, grip, showArms }
+  return { model, update, grip, pocket, showArms }
 }
 
 export async function loadCipe() {

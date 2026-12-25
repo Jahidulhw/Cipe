@@ -1,17 +1,10 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { Box3, PerspectiveCamera, Scene, Vector3 } from 'three'
-import { furniture, player } from '../src/config.js'
+import { Box3, Group, Scene, Vector3 } from 'three'
 import { guide } from '../src/guide/settings.js'
 import { createPlace } from '../src/guide/place.js'
-import { createItems } from '../src/items.js'
-import { addKeepsake } from '../src/keepsake.js'
-import { addDecoy } from '../src/models/decoy.js'
-import { woodFinishes } from '../src/models/finishes.js'
-import { batch } from '../src/models/kit.js'
-import { addStorage } from '../src/models/storage.js'
-import { createRoom } from '../src/room.js'
+import { createKeepsake, nearness } from '../src/keepsake.js'
+import { createFlower } from '../src/models/flower.js'
 import { starts } from '../src/story/chapters.js'
 import { createStory } from '../src/story/index.js'
 import { parts } from '../src/story/replay.js'
@@ -21,26 +14,9 @@ import { worlds } from '../src/worlds/index.js'
 import { aeroBay } from './bot.js'
 
 // What is left when her story has been told.
-const { dresser } = furniture
-const file = await readFile(new URL('../public/light/dresser.bin', import.meta.url))
-const dresserLight = file.buffer.slice(file.byteOffset, file.byteOffset + file.length)
-
 function memory() {
   const store = new Map()
   return { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
-}
-
-function atHome(kept) {
-  const scene = new Scene()
-  createRoom(scene)
-  const { cabinet } = addStorage(scene, { ...woodFinishes(null), dresserLight })
-  batch(cabinet)
-  scene.updateMatrixWorld(true)
-  const camera = new PerspectiveCamera(player.fov, 16 / 9, 0.02, 15)
-  const items = createItems({ scene, camera, renderer: { shadowMap: {} }, ui: { hotbar() {}, prompt() {} }, icon: item => item.id })
-  const decoy = addDecoy(items), flower = addKeepsake(items, { kept })
-  scene.updateMatrixWorld(true) // as the first frame does
-  return { items, flower, decoy, camera }
 }
 
 test('her story is told once in a save, and having her flower is never taken back', () => {
@@ -68,56 +44,51 @@ test('her story is told once in a save, and having her flower is never taken bac
     asked.next(id)
     assert.equal(asked.waiting(guide.tour.map), !['later', 'boss', 'finish'].includes(id), id)
   }
-  assert.ok(parts.every(({ id }) => id in starts || ['start', 'home', 'finish'].includes(id)))
+  assert.ok(parts.every(({ id }) => id in starts || ['start', 'home', 'finish', 'grab', 'plant'].includes(id)))
   assert.equal(new Set(parts.map(({ key }) => key)).size, parts.length)
 })
 
-test('he comes home with her flower in his hand, and it lives on the books from then on', () => {
-  const { items, flower } = atHome(false)
-  assert.equal(flower.state, 'stored', 'not there before')
-  assert.ok(items.slots().every(slot => slot === null))
-  assert.ok(items.take('flower'))
-  assert.equal(items.holding, 'flower')
-  // Put away and brought back, it lies on the books, not on the floor.
-  items.reset()
-  assert.equal(items.holding, null)
-  assert.equal(flower.state, 'placed')
-  const box = new Box3().setFromObject(flower.object, true)
-  assert.ok(box.min.y > dresser.h && box.min.y < dresser.h + 0.4, `lies at ${box.min.y.toFixed(2)} m`)
-  assert.ok(Math.abs(flower.object.position.x - dresser.x) < dresser.w / 2 && Math.abs(flower.object.position.z - dresser.z) < dresser.d / 2)
+test('her flower is on him from her story until he plants it, never in the hotbar, and flickers when the clown is near', () => {
+  const save = createSave(memory())
+  assert.equal(save.carries, false)
+  save.tell('told')
+  assert.equal(save.carries, true)
+  save.returnFromTruck()
+  assert.equal(save.carries, true)
+  save.finishStory()
+  assert.ok(!save.carries && save.planted)
 
-  // On later days it is there from the start, and can be picked up.
-  const later = atHome(true)
-  assert.equal(later.flower.state, 'placed')
-  later.camera.position.set(later.flower.object.position.x, player.eyeHeight, -0.45)
-  later.camera.lookAt(later.flower.object.position)
-  assert.ok(later.items.interact())
-  assert.equal(later.items.holding, 'flower')
+  const flower = createFlower(), chest = new Group(), rig = new Group(), levels = []
+  const shine = flower.shine
+  flower.shine = level => { levels.push(level); shine(level) }
+  const worn = createKeepsake({ flower, chest, rig })
+  const run = (state, seconds = 4) => {
+    levels.length = 0
+    for (let t = 0; t < seconds; t += 1 / 60) worn.update(1 / 60, { on: true, ...state })
+    return Math.max(...levels.slice(60)) - Math.min(...levels.slice(60))
+  }
+  assert.ok(run({}) < 0.02, 'dim and steady')
+  assert.ok(levels.at(-1) < 0.3)
+  assert.ok(worn.shown && chest.children[0].visible && rig.children[0].visible)
+  assert.ok(run({ near: nearness(5) }) > 0.5, 'he is close')
+  assert.ok(run({ near: nearness(40) }) < 0.02, 'he is far away')
+  worn.update(0, { on: false })
+  assert.ok(!chest.children[0].visible && !rig.children[0].visible)
 })
 
-test('with a full hotbar, something else goes back to its place to make room for her flower', () => {
-  const { items, flower, decoy } = atHome(false)
-  items.take('decoy')
-  const guns = Array.from({ length: items.slots().length - 1 }, (_, i) => {
-    const { object } = addDecoy({ add: spec => spec })
-    return items.add({ id: `gun-${i}`, name: 'Gun', object })
-  })
-  for (const { id } of guns) assert.ok(items.give(id))
-  assert.ok(items.slots().every(Boolean))
-  assert.ok(items.take('flower'))
-  assert.equal(items.holding, 'flower')
-  assert.equal(decoy.state, 'placed')
-  assert.equal(flower.state, 'held')
-  assert.ok(guns.every(gun => items.slots().includes(gun.id)))
-})
-
-test('on later trips there is only a flower where she died, it hums, and the clown waits for his fight', async () => {
+test('where she died there is nothing before the ending, and after it her flower hums and the clown waits for his fight', async () => {
   const save = createSave(memory())
   save.tell('told')
   const story = createStory({ sounds: { ready: () => null }, save })
   const layout = createLayout(3, 0, aeroBay), scene = new Scene(), levels = []
   const bodies = {}, world = { built: { scene }, layout, sounds: { duck: level => levels.push(level) }, pause: async () => {}, bodies, trip: { list: [], door: layout.door } }
   assert.equal(await story.join({ ...world, map: worlds.find(map => map.id !== aeroBay.id) }), null)
+  const before = await story.join({ ...world, map: aeroBay })
+  assert.equal(before.bloom, null)
+  assert.ok(scene.children.every(child => !child.getObjectByName('flower')))
+  before.leave()
+  save.returnFromTruck()
+  save.finishStory()
   const visit = await story.join({ ...world, map: aeroBay })
   assert.equal(visit.start(), false, 'nobody waits for him')
   assert.equal(visit.touring, false)

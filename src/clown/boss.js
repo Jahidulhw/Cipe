@@ -12,8 +12,9 @@ const upwards = new Vector3(0, 1, 0)
 // Revenge. On any later trip the clown is the last one to come: how he turns
 // up, his two blows, how he breaks, and his end by Cipe's own hands. trip is
 // what the game can do for it, body what Cipe does and holds, and stain() puts
-// blood on his hands. nearly leaves almost nothing of him from the start.
-export function createBoss({ scene, actor, eyes, layout, blood, speaker, sounds = null, music = null, trip, body, stain = () => {}, random = Math.random, nearly = false, spec = clown.boss }) {
+// blood on his hands. nearly leaves almost nothing of him from the start, and
+// quiet leaves out her tune at the end.
+export function createBoss({ scene, actor, eyes, layout, blood, speaker, sounds = null, music = null, trip, body, stain = () => {}, random = Math.random, nearly = false, quiet = false, spec = clown.boss }) {
   const { state, rig, chest } = actor, { bones, shape, paint } = rig, { elevation } = layout.terrain
   const warning = createWarning({ scene, ground: elevation })
   const spot = new Vector3(), way = new Vector3(), knock = [0, 0, 0]
@@ -355,7 +356,7 @@ export function createBoss({ scene, actor, eyes, layout, blood, speaker, sounds 
       if (phase === 'fights') fight(view)
       else if (phase === 'down') beaten()
       // Her tune, once it is over.
-      else if (!piano && time > spec.finish.tune) piano = speaker?.play('piano', { loop: true, rise: 3.5 }) ?? null
+      else if (!quiet && !piano && time > spec.finish.tune) piano = speaker?.play('piano', { loop: true, rise: 3.5 }) ?? null
       if (script?.next().done) script = null
       body.pressed = false
       knock.forEach((turn, i) => { knock[i] = turn * exp(-5.5 * dt) })

@@ -12,6 +12,7 @@ import eco from '../worlds/aero-bay/index.js'
 import { breakBay } from './bay.js'
 import { createFarewell } from './farewell.js'
 import { createMemories } from './memories.js'
+import { createPlanting } from './plant.js'
 
 const place = createPlace(createLayout(16, 0, eco))
 
@@ -114,6 +115,28 @@ test('rushing from the ledge to the stones queues the second line and backtracki
   assert.equal(memories.ready, true)
   assert.deepEqual(lines, ['ledge-ask', 'skip-some', 'doze'])
   assert.equal(memories.next.x, place.loss.x)
+})
+
+test('he holds E to kneel and plant it, and letting go early gets him up with it', () => {
+  const body = createBody(), spot = { ...place.loss, y: 0 }
+  const planting = createPlanting({ site: siteOf(place), body, spot })
+  const hold = (down, seconds, at = spot) => {
+    body.down = down
+    let done = false
+    for (let t = 0; t < seconds && !done; t += 0.05) done = planting.update(0.05, at)
+    return done
+  }
+  assert.equal(hold(true, 4, { x: spot.x + 5, z: spot.z }), false)
+  assert.equal(body.ask, '')
+  assert.equal(hold(false, 1), false)
+  assert.equal(body.ask, 'Plant her flower')
+  assert.equal(body.kneel, null)
+  assert.equal(hold(true, 1), false)
+  assert.ok(body.kneel && body.hands === 'flower')
+  hold(false, 0.05)
+  assert.ok(!body.kneel && !body.hands && !body.still)
+  assert.equal(hold(true, 4), true)
+  assert.ok(body.kneel && !body.hands && !body.ask)
 })
 
 test('sitting has no timeout, then the door leads to credits, one giggle and black', () => {
