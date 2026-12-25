@@ -198,6 +198,15 @@ export const computer = {
   loadTimeout: 15000,
 }
 
+// The glitch that interrupts his YouTube video in the opening. All in seconds.
+export const opening = {
+  playing: 6, // starts after this much of the video has actually played
+  clicked: 10, // or this long after he clicks it, even if it never plays
+  flickers: [2, 0.8], // tiny warning flickers, this long before it starts
+  flicker: 0.12, // how long each one shows
+  glitch: 3, // how long it lasts. Pip's hum starts as it ends
+}
+
 // Carrying props: reach, the hotbar and the pose of an item in the player's hands.
 export const hands = {
   reach: 2, // metres from the eye to pick up or set down

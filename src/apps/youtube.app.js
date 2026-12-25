@@ -1,4 +1,4 @@
-import { computer } from '../config.js'
+import { computer, opening } from '../config.js'
 import { channel, tabs, videos } from './youtube-videos.js'
 import { playback, youtubeAPI } from './youtube-player.js'
 import './youtube.css'
@@ -112,7 +112,12 @@ function mount(root, tools, services = {}) {
     destroy()
     const request = current = {}
     services.opening?.watch({
-      running: () => current === request && !session.minimized && !session.paused && (request.failed || request.state === 1 || request.state === 0),
+      running: () => current === request && !session.minimized && !session.paused,
+      playing: () => request.state === 1,
+      flicker() {
+        video.classList.add('flicker')
+        setTimeout(() => video.classList.remove('flicker'), opening.flicker * 1000)
+      },
       interrupt() {
         if (current !== request) return
         clearTimeout(request.timer)
@@ -120,9 +125,9 @@ function mount(root, tools, services = {}) {
         if (document.fullscreenElement === request.player?.getIframe?.()) document.exitFullscreen().catch(() => {})
         request.player?.pauseVideo?.()
         video.classList.add('interrupted')
-        request.timer = setTimeout(() => {
-          if (current === request) tools.querySelector('.yt-back').click()
-        }, 1350)
+      },
+      restore() {
+        if (current === request) tools.querySelector('.yt-back').click()
       },
     })
     const unavailable = () => fail(request, 'Couldn’t load YouTube. Check your connection and try again.', id)

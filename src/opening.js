@@ -1,5 +1,5 @@
 import { Box3, Ray, Vector3 } from 'three'
-import { furniture } from './config.js'
+import { furniture, opening as timing } from './config.js'
 import { lines } from './opening-lines.js'
 
 export function roomTask(save, doorOpen) {
@@ -19,7 +19,7 @@ export function createOpening(save, multiplayer = false) {
     seen.add(id)
   }
   let phase = multiplayer || save.opened ? 'done' : seen.size === checks.length ? 'pc' : 'look'
-  let elapsed = 0, humming = 0, clip
+  let waited = 0, played = 0, flickers = 0, glitched = 0, humming = 0, clip
   function finish() {
     phase = 'door'
     clip = null
@@ -41,7 +41,7 @@ export function createOpening(save, multiplayer = false) {
     },
     watch(video) {
       if (phase !== 'pc') return
-      elapsed = 0
+      waited = played = flickers = 0
       clip = video
     },
     update(dt, { focused, standing, away, audible }) {
@@ -52,10 +52,21 @@ export function createOpening(save, multiplayer = false) {
         return
       }
       if (phase === 'pc' && focused && clip?.running()) {
-        elapsed += dt
-        if (elapsed >= 20) {
-          phase = 'noise'
+        waited += dt
+        if (clip.playing()) played += dt
+        const left = Math.min(timing.playing - played, timing.clicked - waited)
+        if (left <= 0) {
+          phase = 'glitch'
           clip.interrupt()
+        } else if (left <= timing.flickers[flickers]) {
+          flickers++
+          clip.flicker()
+        }
+      } else if (phase === 'glitch') {
+        glitched += dt
+        if (glitched >= timing.glitch) {
+          phase = 'noise'
+          clip.restore()
           clip = null
         }
       } else if (phase === 'noise' && standing) finish()

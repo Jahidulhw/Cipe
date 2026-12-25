@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera } from 'three'
 import { createOpening, lookingInMirror, roomTask } from '../src/opening.js'
+import { opening as timing } from '../src/config.js'
 import { createSave } from '../src/world/save.js'
 import { lines } from '../src/opening-lines.js'
 
@@ -51,33 +52,40 @@ test('holding X cannot bypass inspections or finish the opening at the PC', () =
   assert.equal(load().opened, false)
 })
 
-for (const playable of [true, false]) test('interrupt once after 20 seconds with ' + (playable ? 'a playable video' : 'an unavailable embed'), () => {
+for (const playable of [true, false]) test('the glitch hits once, ' + (playable ? 'soon after the video starts playing' : 'even if the video never plays'), () => {
   const load = archive(), opening = createOpening(load())
-  let running = true, started = false, glitches = 0
-  const clip = { running: () => running && (!playable || started), interrupt() { glitches++ } }
-  const watch = seconds => opening.update(seconds, { focused: true, standing: false })
+  let running = true, playing = false, flickers = 0, glitches = 0, restored = 0
+  const clip = { running: () => running, playing: () => playing,
+    flicker() { flickers++ }, interrupt() { glitches++ }, restore() { restored++ } }
+  const watch = (seconds, focused = true) => {
+    for (let n = Math.round(seconds * 20); n > 0; n--) opening.update(.05, { focused, standing: false })
+  }
   opening.watch(clip)
   watch(30)
   assert.equal(glitches, 0)
   inspectAll(opening)
   opening.watch(clip)
-  if (playable) {
-    watch(4)
-    started = true
-  }
-  watch(8)
+  watch(1)
+  playing = playable
+  // Nothing counts while the window is minimized or he is away from the PC.
   running = false
   watch(30)
   running = true
-  opening.update(40, { focused: false })
-  watch(11.9)
-  assert.equal(glitches, 0)
+  watch(30, false)
+  const left = playable ? timing.playing : timing.clicked - 1
+  watch(left - timing.flickers[0] - .1)
+  assert.equal(flickers, 0)
+  watch(timing.flickers[0])
+  assert.deepEqual([flickers, glitches], [timing.flickers.length, 0])
   watch(.2)
-  assert.equal(glitches, 1)
+  assert.deepEqual([opening.phase, glitches], ['glitch', 1])
   assert.ok(opening.locked)
+  // It ends on time even if he walks away or picks another video.
   opening.watch(clip)
-  watch(25)
-  assert.equal(glitches, 1)
+  watch(timing.glitch - .3, false)
+  assert.deepEqual([opening.phase, restored], ['glitch', 0])
+  watch(.4, false)
+  assert.deepEqual([opening.phase, restored, glitches], ['noise', 1, 1])
   opening.update(.02, { standing: true })
   assert.equal(opening.phase, 'door')
   assert.equal(opening.locked, false)
@@ -85,6 +93,15 @@ for (const playable of [true, false]) test('interrupt once after 20 seconds with
   assert.equal(load().armory, false)
   opening.update(.02, { away: true })
   assert.equal(opening.phase, 'done')
+})
+
+test('a video that starts late or stalls still glitches by the click limit', () => {
+  const opening = createOpening(archive()())
+  inspectAll(opening)
+  let time = 0
+  opening.watch({ running: () => true, playing: () => time > 3 && time < 5, flicker() {}, interrupt() {}, restore() {} })
+  while (opening.phase === 'pc' && time < 60) { time += .05; opening.update(.05, { focused: true }) }
+  assert.ok(Math.abs(time - timing.clicked) < .11)
 })
 
 test('the mirror must be nearby and in the reticle', () => {
@@ -106,8 +123,10 @@ test('sitting at the PC without a video cannot unlock Eco, and Cipe reacts once 
   opening.update(60, { standing: true })
   assert.ok(opening.locked)
   assert.equal(load().opened, false)
-  opening.watch({ running: () => true, interrupt() {} })
-  opening.update(20, { focused: true })
+  opening.watch({ running: () => true, playing: () => true, flicker() {}, interrupt() {}, restore() {} })
+  opening.update(timing.playing, { focused: true })
+  assert.equal(opening.phase, 'glitch')
+  opening.update(timing.glitch, { focused: true })
   assert.equal(opening.phase, 'noise')
   opening.update(2, { audible: false })
   assert.equal(opening.reacting, false)

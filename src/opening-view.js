@@ -53,6 +53,7 @@ export function openingView({ opening, scene, camera, controls, computer, journe
         notice.hidden = false
         count = n
         if (phase === 'pc') voice.prepare(undefined, ['hum'])
+        if (phase === 'glitch') notice.hidden = true
         if (phase === 'noise') voice.hum(true)
         if (phase === 'door') glow = underDoor(scene)
         if (phase === 'done') {
