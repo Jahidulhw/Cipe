@@ -80,7 +80,7 @@ To rebuild `public/light/dresser.bin` after moving static props or changing thei
 
 ### Wind-Up Ices passengers
 
-The Schoolyard’s Lost Balloon, Cold Nose puppet, Loose Tooth rabbit and Last Scoop jack-in-the-box are original models made for Cipe’s Room. Their geometry, vertex colors and joint pivots are generated in Blender with no downloaded models or textures. The names come from the ice cream truck’s menu.
+Lost Balloon, the Cold Nose puppet, the Loose Tooth rabbit and the Last Scoop jack-in-the-box are original models made for Cipe’s Room. Blender generates their geometry, vertex colors, joint pivots and material tags. They use the wind-up clown’s procedural paint, with no downloaded models or textures. The names come from the ice cream truck’s menu.
 
 To rebuild the four GLBs in `public/models/truck/`, run this command from the project root.
 

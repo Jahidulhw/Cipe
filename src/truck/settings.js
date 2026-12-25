@@ -98,9 +98,9 @@ export const truck = {
 
   // Match the sizes of the GLBs. No passengers in the random spawn pool.
   monsters: {
-    balloon: { ...clown.monsters.runner, name: 'Lost Balloon', share: 0, height: 1.57, eyes: [1, .57, .06] },
-    puppet: { ...clown.monsters.runner, name: 'Cold Nose', share: 0, height: 1.47, eyes: [.3, .96, 1] },
-    rabbit: { ...clown.monsters.runner, name: 'Loose Tooth', share: 0, height: 1.42, eyes: [.7, 1, .18] },
-    jack: { ...clown.monsters.brute, name: 'Last Scoop', share: 0, height: 2.14, eyes: [1, .24, .5] },
+    balloon: { ...clown.monsters.runner, name: 'Lost Balloon', share: 0, height: 1.57, eyes: [1, .95, .82] },
+    puppet: { ...clown.monsters.runner, name: 'Cold Nose', share: 0, height: 1.47, eyes: [.87, .93, 1] },
+    rabbit: { ...clown.monsters.runner, name: 'Loose Tooth', share: 0, height: 1.42, eyes: [.95, .96, .76] },
+    jack: { ...clown.monsters.brute, name: 'Last Scoop', share: 0, height: 2.14, eyes: [1, .95, .82] },
   },
 }

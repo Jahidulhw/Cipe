@@ -1,8 +1,9 @@
 import {
-  CircleGeometry, Float32BufferAttribute, MathUtils, Mesh, MeshBasicMaterial, Raycaster,
+  CircleGeometry, Float32BufferAttribute, MathUtils, Mesh, MeshBasicMaterial, Raycaster, Vector3,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { combat } from '../config.js'
+import { createPaint } from '../clown/paint.js'
 import { clown } from '../clown/settings.js'
 import { truck } from './settings.js'
 
@@ -25,7 +26,7 @@ function pose(toy, m) {
   p.head.rotation.x = -.16 * back + .24 * snap - .35 * recoil
   p.head.rotation.y = .13 * sin(t * 2)
   p.head.rotation.z = .12 * sin(t * 3.2) + .33 * back
-  if (p.key) p.key.rotation.z = -.65 * Math.floor(m.stride * 2) - .36 * t
+  if (p.key) p.key.rotation.z = -clown.key.turn * Math.floor(t * clown.key.clicks + m.stride * 2)
 
   if (type === 'puppet') {
     // Loose strings pull the wrists up before the lower jaw clacks shut.
@@ -84,13 +85,20 @@ function pose(toy, m) {
 
 // One load per design and one independent set of moving parts per passenger.
 // The truck owns them through the jump, the fight and any fall in mid-air.
-export async function createToys({ scene, speaker, blood, pause, loadToy = loadModel }) {
+export async function createToys({ scene, speaker, blood, pause = async () => {}, loadToy = loadModel, crew = truck.crew }) {
   const models = new Map(), all = [], resources = new Set()
-  for (const type of new Set(truck.crew)) {
+  for (const type of new Set(crew)) {
     const model = await loadToy(type)
     models.set(type, model)
+    model.updateMatrixWorld()
     model.traverse(node => {
-      if (node.isMesh) resources.add(node.geometry).add(node.material)
+      if (!node.isMesh) return
+      const geometry = node.geometry
+      resources.add(geometry).add(node.material)
+      // The driver's paint is sampled in the unposed model, so cracks and
+      // cloth stay on their own moving parts. glTF prefixes custom attributes.
+      geometry.setAttribute('tag', geometry.attributes._tag)
+      geometry.setAttribute('rest', geometry.attributes.position.clone().applyMatrix4(node.matrixWorld))
     })
     await pause()
   }
@@ -100,19 +108,19 @@ export async function createToys({ scene, speaker, blood, pause, loadToy = loadM
   for (let i = 0; i < disk.attributes.position.count; i++) rgba.push(1, 1, 1, i ? 0 : 1)
   disk.setAttribute('color', new Float32BufferAttribute(rgba, 4))
   const shade = new MeshBasicMaterial({ color: 0x1a0a28, transparent: true, vertexColors: true, opacity: .72, depthWrite: false })
-  const eyes = new MeshBasicMaterial({ vertexColors: true, toneMapped: false })
-  resources.add(disk).add(shade).add(eyes)
-  for (const [i, type] of truck.crew.entries()) {
+  resources.add(disk).add(shade)
+  for (const [i, type] of crew.entries()) {
     const root = models.get(type).clone(), parts = {}, targets = []
-    const paint = root.getObjectByName('body').material.clone()
-    paint.roughness = type === 'balloon' ? .2 : type === 'rabbit' ? .87 : .46
-    paint.emissive.set(0xffcaa0)
-    paint.emissiveIntensity = 0
+    // The eye pivot marks the right socket on the mask.
+    const eye = root.getObjectByName('eyes').getWorldPosition(new Vector3())
+    const { height } = truck.monsters[type]
+    const paint = createPaint({ height, eyes: eye.y, scale: eye.x / .057, sleeve: [0, height] })
+    paint.uniforms.seed.value = i * .17
     resources.add(paint)
     root.traverse(node => {
       if (!node.isMesh) return
       parts[node.name] = node
-      node.material = node.name === 'eyes' ? eyes : paint
+      node.material = node.name === 'eyes' ? paint.glow : paint.hide
       targets.push(node)
     })
     const shadow = new Mesh(disk, shade)
@@ -141,13 +149,19 @@ export async function createToys({ scene, speaker, blood, pause, loadToy = loadM
     return {
       bleeds: true,
       sync(m) {
+        if (toy.fall) {
+          toy.fall = null
+          root.rotation.z = 0
+          root.scale.setScalar(1)
+        }
+        root.visible = true
         root.position.set(m.x, m.y, m.z)
         root.rotation.y = m.facing
         shadow.visible = !m.up
         shadow.position.set(m.x, m.y + .012, m.z)
         shadow.scale.setScalar(m.spec.radius * 1.6)
-        paint.color.setScalar(m.shade ?? 1)
-        paint.emissiveIntensity = .95 * m.flash / combat.flash
+        paint.hide.color.setScalar(m.shade ?? 1)
+        paint.flash(m.flash / combat.flash)
         pose(toy, m)
       },
       rayDistance: (origin, direction, limit) => first(origin, direction, limit)?.distance ?? Infinity,
@@ -160,8 +174,8 @@ export async function createToys({ scene, speaker, blood, pause, loadToy = loadM
         if (!m.dead) { root.visible = false; return }
         const up = m.up ?? 0
         toy.fall = { time: 0, up, ground: m.y - up }
-        paint.emissiveIntensity = 0
-        speaker.play(type === 'balloon' ? 'pop' : 'squeal', {
+        paint.flash(0)
+        speaker?.play(type === 'balloon' ? 'pop' : 'squeal', {
           at: { x: m.x, y: m.y + .8, z: m.z }, speed: type === 'jack' ? .72 : 1.15, plain: true,
         })
       },

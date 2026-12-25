@@ -634,7 +634,10 @@ test('the four exported toys have painted, articulated geometry and match their 
       const { attributes, index } = node.geometry
       assert.ok(node.material.vertexColors)
       assert.equal(attributes.position.count, attributes.color.count)
-      for (const key of ['position', 'normal', 'color']) assert.ok(attributes[key].array.every(Number.isFinite))
+      for (const key of ['position', 'normal', 'color', '_tag', 'uv']) {
+        assert.equal(attributes[key].count, attributes.position.count)
+        assert.ok(attributes[key].array.every(Number.isFinite))
+      }
       for (let i = 0; i < attributes.color.count; i++) {
         const c = attributes.color
         colors.add([c.getX(i), c.getY(i), c.getZ(i)].map(v => Math.round(v*16)).join())
@@ -655,6 +658,8 @@ test('passengers share geometry but move and flash independently, can be shot, a
   assert.equal(actors[1].getObjectByName('jaw').geometry, actors[3].getObjectByName('jaw').geometry)
   for (const [i, m] of horde.list.entries()) {
     const root = actors[i], head = root.getObjectByName('head')
+    assert.equal(head.material.customProgramCacheKey(), 'clown')
+    assert.ok(head.geometry.attributes.rest.array.every(Number.isFinite))
     const rest = head.quaternion.clone()
     assert.equal(root.position.x, m.x)
     m.winding = m.spec.windup / 2

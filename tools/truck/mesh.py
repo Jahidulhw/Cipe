@@ -20,11 +20,15 @@ class Part:
     def __init__(self, toy, name, pivot, parent=None):
         self.name, self.pivot, self.parent = name, Vector(pivot), parent
         self.points, self.colors, self.faces, self.smooth = [], [], [], []
+        self.tags, self.around = [], []
         toy.parts.append(self)
 
-    def vertex(self, point, paint, shade=1):
+    def vertex(self, point, paint, shade=1, around=0):
+        color, finish = paint
+        self.tags.append((finish, 0))
+        self.around.append(around)
         self.points.append(blender(Vector(point) - self.pivot))
-        self.colors.append((*[min(1, c * shade) for c in srgb(paint)], 1))
+        self.colors.append((*[min(1, c * shade) for c in srgb(color)], 1))
         return len(self.points) - 1
 
     def face(self, points, smooth=True):
@@ -46,7 +50,7 @@ class Part:
                 dx, dz = w * sin(a), d * cos(a)
                 color = paint[i % len(paint)] if isinstance(paint, list) else paint
                 ring.append(self.vertex((x + dx*cos(tilt), y + dx*sin(tilt), z + dz),
-                                        color, .78 + .22 * j / (len(rows)-1)))
+                                        color, .78 + .22 * j / (len(rows)-1), i / sides))
             if last:
                 self.bridge(last, ring)
             elif w:
@@ -74,7 +78,7 @@ class Part:
             across = axis.cross(normal)
             r = radius[i] if isinstance(radius, list) else radius
             color = paint[i % len(paint)] if isinstance(paint, list) else paint
-            ring = [self.vertex(point + r * (normal*cos(tau*j/sides) + across*sin(tau*j/sides)), color)
+            ring = [self.vertex(point + r * (normal*cos(tau*j/sides) + across*sin(tau*j/sides)), color, around=j/sides)
                     for j in range(sides)]
             if last:
                 self.bridge(last, ring)
@@ -112,6 +116,17 @@ class Part:
         for vertex, rgba in zip(colors.data, self.colors):
             vertex.color_srgb = rgba
         mesh.color_attributes.active_color = colors
+        # Use the driver's shader, with one draw per joint. The tag selects
+        # the finish and the distance around each ring determines the weave.
+        tags = mesh.attributes.new('_TAG', 'FLOAT2', 'POINT')
+        for tag, values in zip(tags.data, self.tags):
+            tag.vector = values
+        uv = mesh.uv_layers.new()
+        for face in mesh.polygons:
+            us = [self.around[i] for i in face.vertices]
+            seam = max(us) - min(us) > .5
+            for i, u in zip(face.loop_indices, us):
+                uv.data[i].uv = (1 if seam and u == 0 else u, 0)
         mesh.materials.append(material)
         self.obj = bpy.data.objects.new(self.name, mesh)
         bpy.context.scene.collection.objects.link(self.obj)
@@ -143,7 +158,7 @@ class Toy:
         output = Path(__file__).resolve().parents[2] / 'public/models/truck' / (self.name + '.glb')
         output.parent.mkdir(exist_ok=True)
         result = bpy.ops.export_scene.gltf(filepath=str(output), export_format='GLB',
-                                          export_animations=False, export_yup=True, export_texcoords=False,
+                                          export_animations=False, export_yup=True, export_attributes=True,
                                           export_vertex_color='ACTIVE', export_materials='EXPORT')
         if 'FINISHED' not in result:
             raise RuntimeError(f'Could not export {self.name}')
