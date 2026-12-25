@@ -166,4 +166,11 @@ export function createSave(storage = null) {
 }
 
 // The one save the game and the PC's shop share.
-export const save = createSave(typeof window === 'undefined' ? null : window.localStorage)
+// For testing: ?opening plays a new game kept only in this tab, so it survives
+// a reload and leaves the real save alone.
+function storage() {
+  if (typeof window === 'undefined') return null
+  const trial = import.meta.env?.DEV && new URLSearchParams(window.location?.search).has('opening')
+  return trial ? window.sessionStorage : window.localStorage
+}
+export const save = createSave(storage())
