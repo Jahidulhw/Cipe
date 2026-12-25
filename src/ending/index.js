@@ -1,3 +1,4 @@
+import { memoryScore } from './score.js'
 import { Group, ReplaceStencilOp } from 'three'
 import { createActor } from '../clown/actor.js'
 import { keepsake as carried } from '../config.js'
@@ -35,6 +36,7 @@ export async function createFinalVisit(world, { sounds, speaker, keepsake, from 
   bloom.hush = true
   const bay = breakBay(built, renderer, garden)
   music.hush()
+  const score = memoryScore()
   built.takeFigure()
 
   const voice = createVoice({
@@ -145,6 +147,7 @@ export async function createFinalVisit(world, { sounds, speaker, keepsake, from 
     get encounter() { return { phase: 'boss', final: true, locked: phase === 'fight' } },
     start() {
       started()
+      if (!from) score.start()
       garden.visible = true
       mark(true)
       // The entrance disappears behind him. No invisible posts left there.
@@ -157,6 +160,7 @@ export async function createFinalVisit(world, { sounds, speaker, keepsake, from 
     update(dt, { cipe, yaw, view }) {
       if (dt <= 0) return
       time += dt
+      score.update(dt, phase === 'walk', voice.speaking)
       if (phase === 'black' && time >= 2) return 'finished'
       if (phase === 'walk') walk(dt, cipe, yaw, view)
       else if (phase === 'fight') {
@@ -180,11 +184,13 @@ export async function createFinalVisit(world, { sounds, speaker, keepsake, from 
       return true
     },
     pause(on) {
+      score.pause(on)
       voice.pause(on)
       speaker.pause(on)
       bloom.pause(on)
     },
     leave() {
+      score.leave()
       delete document.body.dataset.ending
       mark(false)
       hud?.dispose()
