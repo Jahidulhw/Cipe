@@ -158,7 +158,8 @@ export async function createToys({ scene, speaker, blood, pause, loadToy = loadM
       remove(m) {
         shadow.visible = false
         if (!m.dead) { root.visible = false; return }
-        toy.fall = { time: 0, up: m.up ?? 0 }
+        const up = m.up ?? 0
+        toy.fall = { time: 0, up, ground: m.y - up }
         paint.emissiveIntensity = 0
         speaker.play(type === 'balloon' ? 'pop' : 'squeal', {
           at: { x: m.x, y: m.y + .8, z: m.z }, speed: type === 'jack' ? .72 : 1.15, plain: true,
@@ -175,7 +176,7 @@ export async function createToys({ scene, speaker, blood, pause, loadToy = loadM
       if (!fall || !root.visible) continue
       const t = fall.time += dt
       const height = max(0, fall.up - 4.9 * t * t)
-      root.position.y = height - .35 * max(0, t - lies)
+      root.position.y = fall.ground + height - .35 * max(0, t - lies)
       root.rotation.z = 1.48 * smoothstep(t, 0, topple)
       if (type === 'balloon') root.scale.setScalar(1 - .86 * smoothstep(t, 0, .2))
       if (!fall.landed && height === 0 && t >= topple) {

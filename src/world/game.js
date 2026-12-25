@@ -31,6 +31,7 @@ import { cipeParts, createStainable, fistParts, gloveParts } from '../blood/soak
 import { createStory } from '../story/index.js'
 import { createPosture } from '../story/posture.js'
 import { guide as guideSettings } from '../guide/settings.js'
+import { deliveries } from '../truck/settings.js'
 
 const { clamp, damp, lerp, smoothstep } = MathUtils
 const tourKey = guideSettings.tour.skip.key
@@ -284,7 +285,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     }
     const tale = await story.join({ map, built, layout, sounds: soundtrack, pause, blood, trip, bodies: makeBody, stain(level) { stained.level = level && Math.max(stained.level, level) } })
     // Someone else may come by in this map.
-    const guest = await (await map.loadGuest?.())?.createGuest({ scene: built.scene, look: built.look, layout, sounds, blood, trip, pause, say: hud.say })
+    const visitor = await (map.loadGuest?.() ?? (deliveries[map.id] && import('../truck/index.js')))
+    const guest = await visitor?.createGuest({ scene: built.scene, look: built.look, layout, sounds, blood, trip, pause, say: hud.say })
     // Compile the world's shaders, plain and cut at the doorway, before it shows.
     await pause()
     await Promise.all([compileViews(built.scene, cut), built.look.compile?.(), blood && compileHands(), bothSides])

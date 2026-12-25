@@ -1,6 +1,5 @@
-import { AdditiveBlending, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, Vector4 } from 'three'
+import { AdditiveBlending, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, Vector3, Vector4 } from 'three'
 import { grimeTexture } from '../clown/paint.js'
-import { daylight } from '../worlds/schoolyard/render.js'
 import { stuff } from './model.js'
 import { truck } from './settings.js'
 import { signs } from './signs.js'
@@ -44,6 +43,45 @@ const vertexShader = `
     gl_Position = projectionMatrix*mvPosition;
     #include <clipping_planes_vertex>
   }`
+
+// Keep the original sky in the glass, even on a map without a sky texture
+// or a baked shadow. Only sample a shadow if the host supplies one.
+const daylight = `
+  uniform vec3 sun;
+  uniform float dusk, texel;
+  uniform sampler2D noise;
+  #ifdef STREET_SHADOW
+  uniform highp sampler2DShadow shadow;
+  uniform mat4 lightView;
+
+  float lightAt(vec3 p) {
+    vec3 q = (lightView * vec4(p, 1.)).xyz * .5 + .5;
+    if (max(abs(q.x-.5),abs(q.y-.5)) > .499) return 1.;
+    q.z -= .00009;
+    vec2 s = texel * vec2(.78,.36);
+    return .25 * (texture(shadow,q+vec3(s,0.)) + texture(shadow,q-vec3(s,0.))
+                + texture(shadow,q+vec3(-s.y,s.x,0.)) + texture(shadow,q+vec3(s.y,-s.x,0.)));
+  }
+  #else
+  float lightAt(vec3 p) { return 1.; }
+  #endif
+  vec3 skyColor(vec3 v) {
+    float h = max(v.y, .001);
+    vec3 clear = mix(vec3(.96,.955,.94), vec3(.31,.565,.88), pow(smoothstep(-.08,.79,h),.46));
+    vec2 q = v.xz / (h+.08) * vec2(.075,.14);
+    float air = texture2D(noise,q).g + texture2D(noise, q*2.21).g*.42 + texture2D(noise, q*6.3).g*.17;
+    clear = mix(clear,vec3(1.,.993,.971), smoothstep(.78,1.21,air)*.69);
+    float a = length(v-sun);
+    clear += vec3(1.,.78,.48)*(.5*exp(-4.*a)+1.1*exp(-27.*a)+1.-smoothstep(.012,.016,a));
+    return mix(clear, mix(vec3(.77,.43,.36),vec3(.088,.147,.295),smoothstep(-.1,.38,h))
+      + .15*(air-.6), dusk);
+  }
+  vec3 hazed(vec3 color, vec3 v, float dist) {
+    vec3 haze = mix(vec3(.78,.835,.91),vec3(.24,.25,.41),dusk);
+    color = mix(color,haze,1.-exp(-dist*dist*(.000035+.000045*dusk)));
+    return color + vec3(.96,.74,.51) * (.22*pow(max(0.,dot(-v,sun)),7.)) * (1.-dusk);
+  }
+`
 
 // Q is the point and M the way it faces, on the truck itself, so the paint and
 // the dents move with it. P is the same point in the world.
@@ -293,16 +331,21 @@ const fragmentShader = `
     #endif
   }`
 
-// Everything the truck is painted with. light is the uniforms of the yard it
-// drives around.
-export function createPaint(light) {
+export function createPaint(light = {}) {
+  const shadow = light.shadow?.value?.compareFunction && light.lightView && light.texel
   const uniforms = {
-    ...Object.fromEntries(['sun', 'dusk', 'texel', 'noise', 'shadow', 'lightView'].map(name => [name, light[name]])),
+    sun: light.sun ?? { value: new Vector3(-.6, .7, .3).normalize() },
+    dusk: light.dusk ?? { value: 0 }, noise: light.noise ?? { value: grimeTexture() },
+    texel: light.texel ?? { value: 0 },
+    ...(shadow && { shadow: light.shadow, lightView: light.lightView }),
     grime: { value: grimeTexture() }, signs: { value: signs() },
     dents: { value: Array.from({ length: most }, () => new Vector4()) }, kicks: { value: Array.from({ length: most }, () => new Vector4()) }, dentCount: { value: 0 },
     lamp: { value: new Float32Array(4).fill(1) }, bulbs: { value: new Float32Array(24).fill(1) }, cabin: { value: 1 },
   }
-  const make = (defines, more = {}) => new ShaderMaterial({ defines, uniforms, vertexShader, fragmentShader, side: DoubleSide, toneMapped: false, clipping: true, vertexColors: true, ...more })
+  const make = (defines, more = {}) => new ShaderMaterial({
+    defines: shadow ? { ...defines, STREET_SHADOW: 1 } : defines, uniforms, vertexShader, fragmentShader,
+    side: DoubleSide, toneMapped: false, clipping: true, vertexColors: true, ...more,
+  })
   const body = make({}), wheels = make({ WHEELS: 1 }), glass = make({ GLASS: 1 }, { transparent: true, depthWrite: false })
   return {
     uniforms, body, wheels, glass,

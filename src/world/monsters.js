@@ -86,7 +86,8 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
   // One of them, right here, facing that way. body is how it is drawn, and how
   // is anything else about it. While it is led, that moves it: led(dt).
   function place(type, { x, z }, from, body = null, how = {}) {
-    const spec = types[type]
+    // A scripted guest can bring its own cast without changing the map's pool.
+    const spec = how.spec ?? types[type]
     const monster = {
       type, spec, x, z, y: terrain?.elevation(x, z) ?? 0, facing: Math.atan2(from.x - x, from.z - z),
       health: spec.health * health, maxHealth: spec.health * health,

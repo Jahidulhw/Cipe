@@ -112,8 +112,8 @@ const sparkPaint = () => new ShaderMaterial({
 })
 
 // What flies off the truck: smoke, sparks, and bits of glass, rubber and
-// icing. The same few are used again and again. dusk is the yard's.
-export function createBits({ scene, dusk, random = Math.random }) {
+// icing. The same few are used again and again.
+export function createBits({ scene, dusk, ground = () => 0, random = Math.random }) {
   const { smoke, bits } = truck, between = ([least, most]) => lerp(least, most, random())
   const clouds = sheets(scene, ['place', 'form', 'tone'], smoke.most, smokePaint(dusk), 4)
   const streaks = sheets(scene, ['place', 'form'], bits.most, sparkPaint(), 5)
@@ -199,7 +199,7 @@ export function createBits({ scene, dusk, random = Math.random }) {
         at.addScaledVector(go, dt)
         const big = one.size * lerp(1, one.grows, 1 - (1 - k) ** 2)
         // Cold air stays on the ground.
-        at.y = max(at.y, big * 0.25)
+        at.y = max(at.y, ground(at.x, at.z) + big * 0.25)
         place.setXYZW(n, at.x, at.y, at.z, big)
         form.setXYZW(n, one.turn + one.spin * one.age, (1 - k) * min(1, one.age * 9 + 0.2), one.seed, 0)
         tone.setXYZW(n++, one.tone.r, one.tone.g, one.tone.b, one.thick)
@@ -214,8 +214,9 @@ export function createBits({ scene, dusk, random = Math.random }) {
         go.y -= bits.gravity * dt
         go.multiplyScalar(exp(-1.5 * dt))
         at.addScaledVector(go, dt)
-        if (at.y < 0.01) {
-          at.y = 0.01
+        const floor = ground(at.x, at.z) + 0.01
+        if (at.y < floor) {
+          at.y = floor
           go.y = Math.abs(go.y) * 0.4
         }
         spot.setXYZW(n, at.x, at.y, at.z, 0.006)
@@ -238,8 +239,9 @@ export function createBits({ scene, dusk, random = Math.random }) {
           go.y -= bits.gravity * dt
           at.addScaledVector(go, dt)
           one.turn.premultiply(spin.setFromAxisAngle(one.axis, one.rate * dt))
-          if (at.y < 0.012) {
-            at.y = 0.012
+          const floor = ground(at.x, at.z) + 0.012
+          if (at.y < floor) {
+            at.y = floor
             one.bounced++
             go.set(go.x * 0.5, Math.abs(go.y) * 0.3, go.z * 0.5)
           }

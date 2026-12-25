@@ -10,7 +10,7 @@ import { createGuest } from '../src/truck/index.js'
 import { strikeTruck } from '../src/truck/hull.js'
 import { build } from '../src/truck/model.js'
 import { createLoop } from '../src/truck/route.js'
-import { truck } from '../src/truck/settings.js'
+import { deliveries, truck } from '../src/truck/settings.js'
 import { rate, recipes } from '../src/truck/synth.js'
 import { truckModel } from '../src/truck/vehicle.js'
 import { createLayout } from '../src/world/layout.js'
@@ -77,16 +77,16 @@ function fakeSound() {
 }
 
 // The yard with the truck in it, as the game runs it, but without a picture.
-async function visit({ seed = 4, at = [-1.5, 29], sound = fakeSound(), dt = 1 / 60 } = {}) {
-  const layout = createLayout(seed, 1, yard), scene = new Scene(), random = createRandom(seed), value = of => ({ value: of })
-  const look = { uniforms: {
+async function visit({ seed = 4, at = [-1.5, 29], sound = fakeSound(), dt = 1 / 60, layout = createLayout(seed, 1, yard), route, lighting } = {}) {
+  const scene = new Scene(), random = createRandom(seed), value = of => ({ value: of })
+  const look = lighting ?? { uniforms: {
     sun: value(new Vector3(-0.6, 0.7, 0.3)), dusk: value(0), texel: value(1 / 4096), noise: value(null), shadow: value(null), lightView: value(new Matrix4()),
     guest: value(new Matrix4()), guestLow: value(new Vector3()), guestHigh: value(new Vector3()), eyes: value([new Vector4(), new Vector4()]), warm: value(new Vector4()), tail: value(new Vector4()),
   } }
   const cipe = new Vector3(at[0], player.eyeHeight, at[1]), said = [], heard = [], bursts = [], horde = createHorde({ layout, rng: random })
   const trip = { layout, targets: [], place: (type, spot, body, how) => horde.place(type, spot, cipe, body, how), get list() { return horde.list } }
   const blood = { marks: { pool() {}, splash() {} }, spray: { burst() {} }, burst: spot => bursts.push({ ...spot }) }
-  const guest = await createGuest({ scene, look, layout, sounds: sound.sounds, blood, trip, say: text => said.push(text), random, loadToy })
+  const guest = await createGuest({ scene, look, layout, route, sounds: sound.sounds, blood, trip, say: text => said.push(text), random, loadToy })
   const it = {
     guest, layout, scene, look, cipe, said, heard, bursts, horde, trip, sound, time: 0, hurts: 0,
     get spot() { return guest.state },
@@ -135,7 +135,9 @@ function meets(corners, { x, z, w, d }) {
 }
 
 test('the street is one round loop with the park on the right', () => {
-  const { street } = createLayout(3, 1, yard), loop = createLoop(street)
+  const { street } = deliveries[yard.id], loop = createLoop(street)
+  const road = createLayout(3, 1, yard).street
+  for (const key of Object.keys(street)) assert.equal(street[key], road[key])
   let last = loop.at(0)
   for (let s = 0.25; s <= loop.length + 1; s += 0.25) {
     const next = loop.at(s)
@@ -148,6 +150,49 @@ test('the street is one round loop with the park on the right', () => {
   }
   const gate = loop.at(loop.south(1.5)), school = loop.at(loop.east(5))
   assert.ok(Math.abs(gate.x - 1.5) < 1e-6 && Math.abs(gate.z - street.south) < 1e-6 && Math.abs(school.z - 5) < 1e-6 && Math.abs(school.x - street.east) < 1e-6)
+})
+
+test('a delivery needs no map street, special lighting or native toy roster', async () => {
+  const layout = {
+    map: { id: 'fixture' }, boxes: [], half: 30, grid: { cell: .5 },
+    terrain: { elevation: () => 3, edge: () => 30, limit() {} },
+  }
+  const route = {
+    street: { west: -20, east: 20, north: -16, south: 16, corner: 4 },
+    start: { z: -6, after: .1 },
+    park: {
+      from: 5, rests: .2,
+      past: { to: [-5, 16, -1.4], speed: 6 },
+      back: { to: [-2, 14, -.4], speed: 2, pull: [1, 1] },
+      off: { to: -12, speed: 5 },
+    },
+    spots: [[0, 10], [-3, 11], [2, 11]],
+  }
+  const it = await visit({ layout, route, lighting: {}, at: [0, 0] })
+  const { guest, horde, scene } = it
+  assert.deepEqual(guest.vehicle.root.position.toArray(), [20, 3, -6])
+  assert.ok(!horde.types.puppet)
+  guest.start()
+  assert.ok(it.until('stands'))
+  assert.ok(gap(it.spot, { x: -2, z: 14 }) < .01)
+  const landed = new Set()
+  assert.ok(it.run(40, () => {
+    for (const m of [...horde.list]) {
+      if (m.led) continue
+      assert.ok(route.spots.some(([x, z]) => m.x === x && m.z === z))
+      assert.equal(m.y, 3)
+      assert.equal(m.spec, truck.monsters[m.type])
+      landed.add(m.type)
+      horde.remove(m)
+    }
+    return !guest.holds
+  }))
+  assert.deepEqual(landed, new Set(truck.crew))
+  it.run(1)
+  assert.ok(scene.children.filter(node => node.name === 'toy').every(node => node.position.y === 3))
+  assert.ok(it.until('gone'))
+  guest.leave()
+  assert.equal(scene.children.length, 0)
 })
 
 test('lap 1: it circles the park once with its tune, stops at the gate, lets them out and drives off', async () => {

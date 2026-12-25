@@ -1,26 +1,33 @@
 import { clown } from '../clown/settings.js'
 
-// Everything about the ice cream truck in the yard and who is in it.
-// Distances are metres, times are seconds and angles are radians.
-export const truck = {
-  // It waits out of sight behind the school, at this z on the east side, for
-  // this long after Cipe comes out.
-  start: { z: 5, after: 2.2 },
-  // How fast it goes: on a straight, around a corner, and behind the school,
-  // where nobody sees it. Then how fast it speeds up and slows down, and how
-  // much of its speed each flat tire takes.
-  drive: { speed: 7.5, corner: 4.6, hidden: 9.5, faster: 2.3, slower: 4.4, flat: 0.1 },
-  // Where it stops: past the gate first, then backwards with its back to the
-  // yard. [x, z, which way it points]. pull is how far it keeps going
-  // straight at each end, and speed how fast it goes. off is where it is on
-  // the street again.
-  park: {
-    from: 1.5,
-    past: { to: [-9.4, 41.9, -1.18], pull: [5, 3], speed: 7.5 },
-    back: { to: [-5.35, 39.2, -0.52], pull: [1.7, 1.7], speed: 1.65 },
-    off: { to: -19, pull: [4, 7], speed: 5.5 },
-    rests: 0.55, // between the two
+// Add a delivery under a map's id to send the truck there. Metres, seconds,
+// radians. The loop starts on the east side and parks along the south side.
+export const deliveries = {
+  schoolyard: {
+    street: { west: -36, east: 39.5, north: -47, south: 40.7, corner: 6 },
+    start: { z: 5, after: 2.2 },
+    // Leave the loop at x = from, pull past the stop, reverse to unload,
+    // then rejoin at off.to. Stops are [x, z, yaw], pull sets the curve.
+    park: {
+      from: 1.5,
+      past: { to: [-9.4, 41.9, -1.18], pull: [5, 3], speed: 7.5 },
+      back: { to: [-5.35, 39.2, -0.52], pull: [1.7, 1.7], speed: 1.65 },
+      off: { to: -19, pull: [4, 7], speed: 5.5 },
+      rests: 0.55,
+    },
+    // Safe landing points [x, z], in order of preference.
+    spots: [[-4.5, 34.6], [-3, 33.7], [-5.9, 35.4], [-3.1, 35.9], [-5.6, 33.8], [-4.4, 35.9], [-2.6, 34.7], [-6.3, 34.5]],
+    cues: {
+      start: 'Pip’s tune… Watch the gate', lap: 'He’s circling the yard',
+      return: 'He’s coming back to the gate', parked: 'The truck has stopped at the gate.',
+    },
   },
+}
+
+export const truck = {
+  // Speeds on straights, corners and the hidden east side, acceleration,
+  // braking and the fraction of speed lost per flat tire.
+  drive: { speed: 7.5, corner: 4.6, hidden: 9.5, faster: 2.3, slower: 4.4, flat: 0.1 },
   // The springs it stands on: how stiff, how much they are damped, how far it
   // leans in a corner and dips when it brakes, and how far a corner of it
   // sinks onto a flat tire. most is how hard it can be thrown about: over to a
@@ -53,8 +60,9 @@ export const truck = {
   // How they get out: steps up to the edge, crouches, and jumps this far up
   // over this long. Then it finds its feet.
   hop: { steps: 0.3, crouch: 0.16, high: 0.55, flies: 0.52, lands: 0.3, apart: 1.05, clear: 1.5, floor: 0.66 },
-  // Where they land, on the pavement in front of the gate, from best to worst.
-  spots: [[-4.5, 34.6], [-3, 33.7], [-5.9, 35.4], [-3.1, 35.9], [-5.6, 33.8], [-4.4, 35.9], [-2.6, 34.7], [-6.3, 34.5]],
+  // Eye positions in the van and where the passengers step out, in van space.
+  dens: [[0.36, 1.62, -0.45], [-0.42, 1.3, -0.2], [0.05, 1.86, 0.15], [-0.62, 1.74, 0.3], [0.62, 1.2, 0.1], [-0.06, 2.12, 0.75]],
+  exit: { inside: -0.15, edge: -1.02, stuck: -0.8 },
 
   // How much a hit counts, on top of what a gun does. blunt is for fists and
   // cans.

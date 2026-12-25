@@ -17,12 +17,13 @@ function releaseTruck() {
 const warm = [1, 0.72, 0.36], red = [1, 0.12, 0.07]
 
 // The truck itself: where it stands, how it sways on its springs, its lights,
-// its doors and its dents. look is how the yard is drawn, and eyes how many
+// its doors and its dents. look supplies optional lighting, and eyes how many
 // pairs of them can glow in the dark inside it.
-export async function createVehicle({ scene, look, eyes = 0, pause = async () => {}, random = Math.random }) {
+export async function createVehicle({ scene, look, ground = () => 0, eyes = 0, pause = async () => {}, random = Math.random }) {
   model ??= await modelTruck(pause)
   const { ride, doors: hung } = truck, { parts, pivots, lamps, bulbs } = model
-  const paint = createPaint(look.uniforms), { uniforms } = paint
+  const light = look?.uniforms ?? {}
+  const paint = createPaint(light), { uniforms } = paint
   const root = new Group(), body = new Group(), meshes = {}
   root.name = 'truck'
   root.add(body)
@@ -53,7 +54,8 @@ export async function createVehicle({ scene, look, eyes = 0, pause = async () =>
   const door = { goal: 0, open: [0, 0], speed: [0, 0] }
   let next = 0, time = 0, bump = 0
   const matrix = new Matrix4(), spin = new Quaternion(), up = new Vector3(0, 1, 0), place = new Vector3(), whole = new Vector3(1, 1, 1)
-  const { guest, guestLow, guestHigh, eyes: beams, warm: glow, tail, dusk } = look.uniforms
+  const { guest, guestLow, guestHigh, eyes: beams, warm: glow, tail } = light
+  const projects = guest && guestLow && guestHigh && beams && glow && tail
 
   function springs(dt, { speed, push, bend }) {
     // Where it would come to rest: over to the outside of a corner, nose down
@@ -85,7 +87,7 @@ export async function createVehicle({ scene, look, eyes = 0, pause = async () =>
     meshes.doorR.rotation.y = door.open[1]
   }
   function shine(dt) {
-    const { power } = lights, dark = dusk.value
+    const { power } = lights, dark = uniforms.dusk.value
     lamps.forEach((_, i) => {
       const flicker = 0.93 + 0.07 * sin(time * 31 + i) * sin(time * 13.7)
       const on = lights.broken[i] ? -1 : i < 2 ? power * flicker : max(0.4 * power, lights.brake)
@@ -99,12 +101,13 @@ export async function createVehicle({ scene, look, eyes = 0, pause = async () =>
       dots[i].on = max(0, bright) * lerp(0.12, 0.85, dark)
     })
     glows.update()
+    if (dt > 0) for (const kick of uniforms.kicks.value) kick.y *= exp(-3 * dt / truck.dents.cools)
     // What the ground gets of it.
+    if (!projects) return
     for (const i of [0, 1]) beams.value[i].set(lamps[i].at.x, lamps[i].at.y, lamps[i].at.z, max(0, uniforms.lamp.value[i]) * 3.6)
     glow.value.set(-1.7, 2.5, 1.1, 1.25 * uniforms.bulbs.value.reduce((sum, on) => sum + max(0, on), 0) / bulbs.length)
     tail.value.set(0, 0.95, -1.5, 0.55 * (max(0, uniforms.lamp.value[2]) + max(0, uniforms.lamp.value[3])))
     guest.value.copy(root.matrixWorld).invert()
-    if (dt > 0) for (const kick of uniforms.kicks.value) kick.y *= exp(-3 * dt / truck.dents.cools)
   }
 
   return {
@@ -113,6 +116,7 @@ export async function createVehicle({ scene, look, eyes = 0, pause = async () =>
     show(on) {
       if (on) scene.add(root)
       else root.removeFromParent()
+      if (!projects) return
       guestLow.value.fromArray(build.solid[0]).multiplyScalar(on ? 1 : 0)
       guestHigh.value.fromArray(build.solid[1]).multiplyScalar(on ? 1 : 0)
     },
@@ -144,7 +148,7 @@ export async function createVehicle({ scene, look, eyes = 0, pause = async () =>
           speeds.roll += (random() - 0.5) * 0.12 * min(1, abs(speed) / 6)
         }
       }
-      root.position.set(x, 0, z)
+      root.position.set(x, ground(x, z), z)
       root.rotation.y = yaw
       body.position.y = sway.lift + shakes * 0.0022 * sin(time * 61)
       body.rotation.set(sway.pitch, 0, sway.roll + shakes * 0.0016 * sin(time * 47))
@@ -173,8 +177,10 @@ export async function createVehicle({ scene, look, eyes = 0, pause = async () =>
     world: (p, to = new Vector3()) => body.localToWorld(to.copy(p)),
     dispose() {
       root.removeFromParent()
-      guestLow.value.set(0, 0, 0)
-      guestHigh.value.set(0, 0, 0)
+      if (projects) {
+        guestLow.value.set(0, 0, 0)
+        guestHigh.value.set(0, 0, 0)
+      }
       wheels.dispose()
       glows.dispose()
       paint.dispose()

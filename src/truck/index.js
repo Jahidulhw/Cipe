@@ -9,7 +9,7 @@ import { createDriver } from './driver.js'
 import { rayBall } from './hull.js'
 import { build } from './model.js'
 import { createCurve, createLoop } from './route.js'
-import { truck } from './settings.js'
+import { deliveries, truck } from './settings.js'
 import { rate, recipes } from './synth.js'
 import { createToys } from './toys.js'
 import { createVehicle } from './vehicle.js'
@@ -18,19 +18,19 @@ const { clamp, damp, lerp, smoothstep } = MathUtils
 const { cos, hypot, max, min, PI, sin, sqrt } = Math
 const speakers = new WeakMap() // its sounds are made once, for every visit
 
-// The clown's ice cream truck. It drives around the yard once, playing the
-// guide's tune, stops at the gate and lets the small ones out. Then it goes
-// on behind the school, and that is the end of its first lap.
+// One lap, a reverse stop and a delivery. Only the route knows the location.
 // trip is what it can do to the fight, and say puts a line on the screen.
-export async function createGuest({ scene, look, layout, sounds, blood = null, trip, say = () => {}, pause = async () => {}, random = Math.random, loadToy }) {
-  const { drive: pace, park, stop, waves } = truck
+export async function createGuest({ scene, look, layout, route = deliveries[layout.map?.id], sounds, blood = null, trip, say = () => {}, pause = async () => {}, random = Math.random, loadToy }) {
+  const { drive: pace, stop, waves } = truck
+  const { street, start, park, spots, cues = {} } = route
+  const ground = layout.terrain?.elevation ?? (() => 0)
   if (!speakers.has(sounds)) speakers.set(sounds, createSpeaker(sounds, recipes, truck.sounds, { rate }))
   const speaker = speakers.get(sounds)
   await speaker.prepare(pause)
-  const vehicle = await createVehicle({ scene, look, eyes: truck.crew.length, pause, random })
+  const vehicle = await createVehicle({ scene, look, ground, eyes: truck.crew.length, pause, random })
   vehicle.show(true)
   await pause()
-  const driver = createDriver({ vehicle, random }), bits = createBits({ scene, dusk: look.uniforms.dusk, random })
+  const driver = createDriver({ vehicle, random }), bits = createBits({ scene, dusk: vehicle.uniforms.dusk, ground, random })
   const bodies = await createToys({ scene, speaker, blood, pause, loadToy })
   const balloon = createBalloon()
   scene.add(balloon.object)
@@ -44,14 +44,14 @@ export async function createGuest({ scene, look, layout, sounds, blood = null, t
     node.frustumCulled = false
   })
 
-  const loop = createLoop(layout.street), begins = loop.east(truck.start.z)
-  const place = ([x, z, yaw]) => ({ x, z, yaw }), west = -PI / 2, lane = layout.street.south
+  const loop = createLoop(street), begins = loop.east(start.z)
+  const place = ([x, z, yaw]) => ({ x, z, yaw }), west = -PI / 2, lane = street.south
   const past = createCurve({ x: park.from, z: lane, yaw: west }, place(park.past.to), { pull: park.past.pull })
   const back = createCurve(place(park.past.to), place(park.back.to), { pull: park.back.pull, back: true })
   const off = createCurve(place(park.back.to), { x: park.off.to, z: lane, yaw: west }, { pull: park.off.pull })
 
-  const spot = { ...loop.at(begins) }, cipe = new Vector3(0, 1.6, 30), horn = new Vector3(), rear = new Vector3(), tie = new Vector3(), way = new Vector3()
-  const walls = layout.boxes.filter(box => box.h > 4.5 && max(box.w, box.d) > 3 && layout.opaque(box)) // what a tune doesn't come through
+  const spot = { ...loop.at(begins) }, cipe = new Vector3(layout.spawn?.x, 1.6, layout.spawn?.z), horn = new Vector3(), rear = new Vector3(), tie = new Vector3(), way = new Vector3()
+  const walls = layout.boxes.filter(box => box.h > 4.5 && max(box.w, box.d) > 3 && (layout.opaque?.(box) ?? true)) // what a tune doesn't come through
   let script = null, phase = 'waits', holds = true
   let along = begins
   let speed = 0, push = 0, backwards = false, running = false, winding = 0
@@ -62,7 +62,7 @@ export async function createGuest({ scene, look, layout, sounds, blood = null, t
   const from = (at, name, options) => speaker.play(name, { at: { x: at.x, y: at.y, z: at.z }, ...options })
 
   const damage = createDamage({ vehicle, driver, bits, speaker, say, random, mocks() { answer = truck.hits.head + 0.25 } })
-  const crew = createCrew({ vehicle, trip, bodies, speaker, bits, horn, random })
+  const crew = createCrew({ vehicle, trip, bodies, speaker, bits, horn, random, spots, ground })
   trip.targets.push(damage.target)
   // His balloon is tied on at the back.
   trip.targets.push({
@@ -168,7 +168,7 @@ export async function createGuest({ scene, look, layout, sounds, blood = null, t
   }
 
   function* lap() {
-    yield* rest(truck.start.after)
+    yield* rest(start.after)
     phase = 'drives'
     starts()
     yield* follow(loop, { start: begins, end: 2 * loop.length + loop.south(park.from), top: allowed })
@@ -178,7 +178,7 @@ export async function createGuest({ scene, look, layout, sounds, blood = null, t
     yield* rest(park.rests)
     yield* follow(back, { top: () => park.back.speed, halt: true, tail: true })
     phase = 'stands'
-    say('The truck has stopped at the gate.', 3)
+    say(cues.parked ?? 'The truck has stopped.', 3)
     // The spring runs down, and the tune and the lights with it.
     yield* rest(stop.runs, share => {
       motor = lerp(1, 0.4, share ** 1.5)
@@ -327,9 +327,9 @@ export async function createGuest({ scene, look, layout, sounds, blood = null, t
     get objective() {
       const title = 'Wind-Up Ices'
       if (phase === 'drives') {
-        if (along >= loop.length + begins) return { title, status: 'He’s coming back to the gate' }
-        if (along >= loop.length + loop.south(park.from)) return { title, status: 'He’s circling the yard' }
-        return { title, status: 'Pip’s tune… Watch the gate' }
+        if (along >= loop.length + begins) return { title, status: cues.return ?? 'He’s coming back' }
+        if (along >= loop.length + loop.south(park.from)) return { title, status: cues.lap ?? 'He’s circling around' }
+        return { title, status: cues.start ?? 'Pip’s tune… Watch for the truck' }
       }
       if (phase === 'parks') return { title, status: 'Stand clear of the truck' }
       if (phase === 'stands') return { title, status: running ? 'The tune is slowing…' : 'Something’s inside' }
