@@ -2,10 +2,10 @@ import { arrowTo } from '../guide/hud.js'
 import { guide } from '../guide/settings.js'
 
 const cards = [
-  ['Cipe’s Room', 'A game by Jahidulhw'],
+  ['Cipe’s Room', 'A game by Rockward'],
   ['Cipe  ·  Pip  ·  The Wind-Up Clown', 'Aero Bay'],
   ['Character base', 'MakeHuman Community'],
-  ['Bay music', 'OpenAI Sound'],
+  ['Bay music', 'Rockward'],
   ['Built with', 'Three.js'],
   ['The End', 'For Pip'],
 ]
