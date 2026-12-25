@@ -56,6 +56,11 @@ export function createSave(storage = null) {
       data.finale = 'complete'
       changed()
     },
+    // For testing: the last visit is 'ready', or '' and still to be earned.
+    rewind(finale = '') {
+      data.finale = finale
+      changed()
+    },
     tell(how) {
       if (data.story === 'told') return // he has the flower: nothing takes that back
       data.story = how

@@ -29,6 +29,7 @@ import { createBlood } from '../blood/index.js'
 import { blood as bloodSettings } from '../blood/settings.js'
 import { cipeParts, createStainable, fistParts, gloveParts } from '../blood/soak.js'
 import { createStory } from '../story/index.js'
+import { createDue } from '../ending/due.js'
 import { createPosture } from '../story/posture.js'
 import { guide as guideSettings } from '../guide/settings.js'
 import { deliveries } from '../truck/settings.js'
@@ -71,6 +72,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     rotation.choose(visit ?? (save.chapter === 'truck' && worlds.find(map => map.finished && deliveries[map.id])))
   }
   chooseChapter()
+  // Sends 'chaseFinished', once, when the truck chase ends.
+  const events = new EventTarget(), finale = createDue({ events, save })
   const shelf = createShelfRecord()
   const trophyShelf = createTrophies(roomScene, shelf.count)
   const stamina = createStamina()
@@ -418,6 +421,26 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     setDoorway(true)
     sounds.door()
   }
+  // Nobody is left, so the door opens.
+  function cleared() {
+    openWay()
+    if (w.guest) events.dispatchEvent(new Event('chaseFinished'))
+    hud.say(w.guest && save.chapter !== 'free' ? 'The truck is gone. Go home to reach Pip’s flower.' : 'The way home is open.', 4)
+  }
+  // For testing: the truck and its toys are gone, as after the last lap.
+  function finishChase() {
+    if (busy()) return
+    if (space !== 'world' || !w.guest || !w.run.locked) return hud.say('The truck isn’t here. Press M at home to pick its door.')
+    save.rewind()
+    for (const m of [...w.horde.list]) w.horde.remove(m)
+    w.run.phase = 'clear'
+    cleared()
+    // Lamps off first, or their light stays on the road.
+    Object.assign(w.guest.vehicle.lights, { power: 0, brake: 0 })
+    w.guest.update(0, { cipe: camera.position, yaw: camera.rotation.y })
+    w.guest.leave()
+    w.guest = null
+  }
   function enterWorld() {
     if (!w.entered) {
       w.entered = true
@@ -487,7 +510,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function comeHome() {
     const alone = Boolean(w.story?.over)
     space = 'room'
-    const lastLap = w.guest && w.guest.lap === w.guest.lapCount && !w.run.locked && save.returnFromTruck()
+    const lastLap = finale.home()
     chooseChapter()
     w.sounds.pause?.(true)
     w.story?.pause(true)
@@ -532,6 +555,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // Out of the world without the door. Returns the coins he had on him.
   function leave() {
     space = 'room'
+    finale.lost()
     controls.resumeRoom(0, 0)
     roomScene.add(cipe.model)
     detachWeapon()
@@ -588,8 +612,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (busy()) return
     holding = false
     fadeTo(1, () => {
-      const map = worlds.find(({ id }) => id === guideSettings.tour.map), home = part === 'home'
-      story.next(home ? null : part)
+      const map = worlds.find(({ id }) => id === guideSettings.tour.map), home = part === 'home', last = part === 'finale'
+      story.next(home || last ? null : part)
+      if (last) save.rewind('ready')
       if (home) {
         save.tell('told')
         rotation.entered(map)
@@ -704,6 +729,10 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // Input while beyond the door. The room's own handlers ignore these keys out here.
   document.addEventListener('keydown', event => {
     keys.add(event.code)
+    if (import.meta.env.DEV && controls.active() && !event.repeat) {
+      if (event.code === 'KeyT') return finishChase()
+      if (event.code === 'KeyK') return replay('finale')
+    }
     if (import.meta.env.DEV && event.code === 'KeyM' && space === 'room' && controls.active() && !event.repeat && !busy()) {
       if (doorway.open || doorway.angle || w?.entered || holding) return hud.say('Close the door first.')
       const next = rotation.cycle()
@@ -1276,10 +1305,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       for (const event of w.story?.touring ? [] : run.update(dt, horde.list.length, spawn)) {
         if ((event === 'wave' || event === 'boss') && !w.broken) breakDay()
         if (event === 'boss') sounds.warn()
-        if (event === 'clear') {
-          openWay()
-          hud.say(w.guest && save.chapter !== 'free' ? 'The truck is gone. Go home to reach Pip’s flower.' : 'The way home is open.', 4)
-        }
+        if (event === 'clear') cleared()
       }
       horde.update(dt, { player: camera.position, speed: run.speed, hurt })
 
@@ -1404,6 +1430,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         leave()
         controls.stand()
         standAt(journey.wake)
+        controls.lieDown()
         onHome(save.story === 'told' ? 'flower' : null)
         renderer.shadowMap.needsUpdate = true
         fadeTo(0, null)
