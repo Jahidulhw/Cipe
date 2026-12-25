@@ -1,3 +1,9 @@
+# Title screen and wake-up
+
+The three menu stickers in `public/menu/` were made with built-in ImageGen from photos provided for this project. Only the menu uses these images. The wake-up alarm in `public/alarm.mp3` was generated with Sound.
+
+The menu uses Lilita One and Nunito under the SIL Open Font License and Permanent Marker under the Apache License 2.0, distributed through Fontsource. License texts are in `public/licenses/`.
+
 # Standing character
 
 Cipe uses [MakeHuman Community](https://www.makehumancommunity.org/) assets released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).

@@ -235,7 +235,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
           renderer.setScissor(rect)
           renderer.setScissorTest(scissor)
           renderer.clippingPlanes = previous
-          renderer.render(roomScene, camera)
+          renderer.render(roomScene, lastRoomView ?? camera)
         }
         await pause()
       }
