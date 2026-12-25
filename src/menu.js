@@ -1,4 +1,5 @@
 import { morning, multiplayer, player } from './config.js'
+import { createFullscreen } from './fullscreen.js'
 import { connectRoom } from './session.js'
 
 const byId = id => document.getElementById(id)
@@ -20,12 +21,14 @@ function show(id) {
 }
 
 const key = 'cipe.preferences'
-const defaults = { sense: 100, volume: Math.round(morning.alarmVolume * 100), fov: player.fov, third: false }
+const defaults = { sense: 100, volume: Math.round(morning.alarmVolume * 100), fov: player.fov, third: false, full: true }
+// Kept here, since the menu leaves the page once the game starts.
+const fields = Object.fromEntries(Object.keys(defaults).map(id => [id, byId(id)]))
 let saved
 try { saved = JSON.parse(localStorage.getItem(key)) } catch { /* Storage can be disabled. */ }
 function displaySettings(values) {
   for (const [id, fallback] of Object.entries(defaults)) {
-    const field = byId(id)
+    const field = fields[id]
     const value = typeof values?.[id] === typeof fallback ? values[id] : fallback
     if (field.type === 'checkbox') field.checked = value
     else {
@@ -35,8 +38,8 @@ function displaySettings(values) {
   }
 }
 function readSettings() {
-  return Object.fromEntries(Object.keys(defaults).map(id =>
-    [id, id === 'third' ? byId(id).checked : byId(id).valueAsNumber]))
+  return Object.fromEntries(Object.entries(fields).map(([id, field]) =>
+    [id, field.type === 'checkbox' ? field.checked : field.valueAsNumber]))
 }
 function saveSettings(values) {
   displaySettings(values)
@@ -44,9 +47,9 @@ function saveSettings(values) {
 }
 displaySettings(saved)
 byId('options').oninput = () => saveSettings(readSettings())
-byId('reset').onclick = () => saveSettings(defaults)
+byId('reset').onclick = () => { saveSettings(defaults); syncFullscreen() }
 byId('settings').onclick = () => show('options')
-byId('multi').onclick = () => show('online')
+byId('multi').onclick = () => { enterFullscreen(); show('online') }
 
 const connection = byId('connection')
 const nickname = byId('nickname')
@@ -105,27 +108,39 @@ byId('copy').onclick = async () => {
     setTimeout(() => { label.textContent = 'Copy' }, 1500)
   } catch { connection.textContent = 'Select the code and copy it manually.' }
 }
-const fullscreen = byId('fullscreen'), gameFullscreen = byId('game-fullscreen')
-fullscreen.hidden = gameFullscreen.hidden = !document.fullscreenEnabled
+const screen = createFullscreen()
+const fullscreen = byId('fullscreen'), gameFullscreen = byId('game-fullscreen'), { full } = fields
+fullscreen.hidden = gameFullscreen.hidden = full.closest('label').hidden = !screen.supported
 function syncFullscreen() {
-  const label = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'
-  fullscreen.title = gameFullscreen.textContent = label
+  fullscreen.title = screen.on ? 'Exit full screen' : 'Full screen'
+  gameFullscreen.textContent = 'Full screen: ' + (full.checked ? 'On' : 'Off')
+  gameFullscreen.setAttribute('aria-checked', full.checked)
 }
-async function toggleFullscreen() {
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen()
-    else await document.documentElement.requestFullscreen()
-  } catch {
-    gameFullscreen.textContent = 'Fullscreen blocked'
-  }
+// Switch it now and remember the choice.
+function setFullscreen(on) {
+  if (on) screen.enter()
+  else screen.leave()
+  saveSettings({ ...readSettings(), full: on })
+  syncFullscreen()
 }
-fullscreen.onclick = gameFullscreen.onclick = toggleFullscreen
+const enterFullscreen = () => { if (full.checked) screen.enter() }
+syncFullscreen()
+full.onchange = () => setFullscreen(full.checked)
+fullscreen.onclick = () => setFullscreen(!screen.on)
+gameFullscreen.onclick = () => setFullscreen(!full.checked)
 document.addEventListener('fullscreenchange', syncFullscreen)
 document.addEventListener('keydown', event => {
-  if (!document.fullscreenEnabled || event.repeat || event.code !== 'KeyF' || !event.shiftKey ||
-      event.ctrlKey || event.metaKey || event.altKey || event.target.matches?.('input,textarea')) return
+  const shortcut = event.code === 'F11' || (event.code === 'KeyF' && event.shiftKey && !event.target.matches?.('input,textarea'))
+  if (!shortcut || !screen.supported || event.ctrlKey || event.metaKey || event.altKey) return
   event.preventDefault()
-  toggleFullscreen()
+  if (!event.repeat) setFullscreen(!screen.on)
+})
+// Some browsers leave full screen on Esc. Going back to the game returns to it,
+// once the game has asked for the mouse.
+let resuming = false
+document.addEventListener('click', () => { resuming = !document.body.classList.contains('playing') }, true)
+document.addEventListener('click', event => {
+  if (resuming && event.target.closest?.('#enter, body > canvas')) enterFullscreen()
 })
 document.addEventListener('keydown', event => {
   if (starting || event.repeat) return
@@ -183,6 +198,7 @@ async function start() {
   document.activeElement?.blur()
   const sound = session ? null : loadAlarm(prefs.volume / 100)
   try { document.querySelector('canvas').requestPointerLock?.()?.catch(() => {}) } catch { /* Drag look. */ }
+  enterFullscreen()
   try {
     const [game, alarm] = await Promise.all([import('./main.js'), sound])
     game.startGame({ session, alarm, third: prefs.third })

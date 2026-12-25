@@ -73,6 +73,7 @@
           <label for="volume">Alarm volume <output for="volume"></output><input id="volume" type="range" min="0" max="100" step="1"></label>
           <label for="fov">Field of view <output for="fov"></output><input id="fov" type="range" min="55" max="95"></label>
           <label class="check"><input id="third" type="checkbox"> Start in third person</label>
+          <label class="check"><input id="full" type="checkbox"> Full screen</label>
           <div class="pair"><button id="reset">Reset</button><button class="primary back">Done</button></div>
         </section>
         <section id="online" class="sheet column" hidden>
@@ -104,7 +105,7 @@
         </div>
         <div id="loading" class="column" role="status" hidden><h2>Waking Cipe up…</h2><i></i></div>
       </div>
-      <button id="fullscreen" aria-label="Toggle fullscreen" title="Fullscreen">
+      <button id="fullscreen" aria-label="Toggle full screen" title="Full screen">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/></svg>
       </button>
       <div class="navigation"><kbd>↑</kbd><kbd>↓</kbd> Navigate <kbd>Enter</kbd> Select</div>
@@ -121,7 +122,7 @@
         </svg>
         <span>Loading room…</span>
       </button>
-      <button id="game-fullscreen" type="button" title="Shift + F">Fullscreen</button>
+      <button id="game-fullscreen" type="button" role="switch" title="F11 or Shift + F">Full screen</button>
       <button id="return-menu" type="button">Main menu</button>
       </div>
       <span class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
