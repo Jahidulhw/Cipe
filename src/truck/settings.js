@@ -90,8 +90,7 @@ export const truck = {
   ],
   exit: { inside: -0.15, edge: -1.02, stuck: -0.8 },
 
-  // How much a hit counts, on top of what a gun does. blunt is for fists and
-  // cans.
+  // How much a hit counts, on top of what a gun does. blunt is for fists.
   hits: {
     blunt: 9,
     // Lamps and tires are a little bigger than they look, more so from far.
@@ -100,7 +99,7 @@ export const truck = {
     head: 0.9,
   },
   // Dents: at most this many. Then how big one is and how much of it is a
-  // hole, for a shot, and for a fist or a can. cools is how long a hole glows.
+  // hole, for a shot, and for a fist. cools is how long a hole glows.
   dents: { most: 40, shot: [0.13, 0.2], hole: [0.13, 0.2], blunt: [0.2, 0.3], cools: 1.1 },
   // Smoke: how hurt it is when there is some, when it is grey and when it is
   // black, and how many puffs a second then.

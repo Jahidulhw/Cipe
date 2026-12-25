@@ -1,9 +1,10 @@
 import { CanvasTexture, SRGBColorSpace } from 'three'
+import { createShortcuts, installEffect } from './apps/shortcuts.js'
 import './desktop.css'
 
 // Drop a *.app.js file in apps/ exporting { title, icon, mount(content, tools) }.
 // mount may return update({ focused, paused, minimized }) and destroy() hooks.
-const apps = Object.values(import.meta.glob('./apps/*.app.js', { eager: true, import: 'default' }))
+const catalog = Object.values(import.meta.glob('./apps/*.app.js', { eager: true, import: 'default' }))
 
 function loadImage(url) {
   const image = new Image()
@@ -11,9 +12,9 @@ function loadImage(url) {
   return image.decode().then(() => image)
 }
 
-async function createDisplay(refresh) {
+async function createDisplay(refresh, apps) {
   const [wallpaper, ...icons] = await Promise.all([
-    loadImage('/cipe-wallpaper.png'), ...apps.map(app => loadImage(app.icon)),
+    loadImage('/cipe-wallpaper.png'), ...catalog.map(app => loadImage(app.icon)),
   ])
   const canvas = document.createElement('canvas')
   const w = canvas.width = 1920, h = canvas.height = 882
@@ -25,15 +26,22 @@ async function createDisplay(refresh) {
   const scale = Math.max(w / wallpaper.width, h / wallpaper.height)
   const width = wallpaper.width * scale, height = wallpaper.height * scale
   const clock = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' })
+  let installed = null, started = 0, timer
   function draw() {
+    clearTimeout(timer)
+    const age = installed ? (performance.now() - started) / 1000 : Infinity
+    const effect = installEffect(age)
     ctx.drawImage(wallpaper, (w - width) / 2, (h - height) / 2, width, height)
     ctx.textAlign = 'center'
     ctx.font = '600 23px "Segoe UI", sans-serif'
-    icons.forEach((icon, i) => {
+    apps.forEach((app, i) => {
+      const icon = icons[catalog.indexOf(app)]
+      ctx.globalAlpha = app === installed ? effect.opacity : 1
       const y = 38 + i * 132
       ctx.drawImage(icon, 45, y, 76, 76)
       ctx.fillStyle = '#171723'
-      ctx.fillText(apps[i].title, 83, y + 95)
+      ctx.fillText(app.title, 83, y + 95)
+      ctx.globalAlpha = 1
     })
     ctx.fillStyle = '#171721'
     ctx.fillRect(0, h - 60, w, 60)
@@ -41,12 +49,26 @@ async function createDisplay(refresh) {
     ctx.font = '500 23px "Segoe UI", sans-serif'
     ctx.textAlign = 'right'
     ctx.fillText(clock.format(new Date()), w - 28, h - 22)
+    if (effect.notice) {
+      ctx.fillStyle = '#171721'
+      ctx.fillRect(w - 445, h - 198, 420, 110)
+      ctx.fillStyle = 'white'
+      ctx.font = '600 30px "Segoe UI", sans-serif'
+      ctx.fillText('1 new app installed', w - 56, h - 151)
+      ctx.fillStyle = '#ffe9a8'
+      ctx.font = '500 25px "Segoe UI", sans-serif'
+      ctx.fillText('Funds received', w - 56, h - 111)
+      // Briefly brighten the physical display, even when viewed from the room.
+      ctx.fillStyle = `rgba(210,225,255,${effect.flash})`
+      ctx.fillRect(0, 0, w, h)
+    }
     texture.needsUpdate = true
     refresh()
-    setTimeout(draw, 60000 - Date.now() % 60000)
+    const delay = effect.opacity < 1 ? 33 : effect.notice ? (5 - age) * 1000 : 60000 - Date.now() % 60000
+    timer = setTimeout(draw, delay)
   }
   draw()
-  return texture
+  return { texture, reveal(app) { installed = app; started = performance.now(); draw() } }
 }
 
 function draggable(bar, frame, area) {
@@ -67,8 +89,9 @@ function draggable(bar, frame, area) {
   bar.onlostpointercapture = () => { drag = null }
 }
 
-export async function createDesktop(refresh, leave, services) {
-  const texture = await createDisplay(refresh)
+export async function createDesktop(refresh, leave, services, save) {
+  const { apps, watch } = createShortcuts(catalog, save)
+  const { texture, reveal } = await createDisplay(refresh, apps)
   const root = document.createElement('div')
   root.id = 'pc'
   root.innerHTML = `
@@ -141,7 +164,7 @@ export async function createDesktop(refresh, leave, services) {
     win.restore()
   }
 
-  apps.forEach((app, i) => {
+  function addShortcut(app, i) {
     // The shortcut itself lives on the glass, even when the cursor is locked.
     const shortcut = document.createElement('button')
     shortcut.className = 'pc-shortcut'
@@ -149,7 +172,8 @@ export async function createDesktop(refresh, leave, services) {
     shortcut.setAttribute('aria-label', app.title)
     shortcut.onclick = () => open(app)
     area.append(shortcut)
-  })
+  }
+  watch(addShortcut, reveal)
 
   function sync(show, pause) {
     if (show === focused && pause === paused) return

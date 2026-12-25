@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Scene, Vector3 } from 'three'
-import { combat, monsters, player, world } from '../src/config.js'
+import { monsters, player, world } from '../src/config.js'
 import { createLayout } from '../src/world/layout.js'
 import { createHorde } from '../src/world/monsters.js'
 import { createMonsterBody } from '../src/world/scene.js'
 import { createRandom } from '../src/world/random.js'
 import { collide, rayBoxes } from '../src/world/space.js'
-import { punchTargets, rayMonsters, stepCan } from '../src/world/combat.js'
+import { punchTargets, rayMonsters } from '../src/world/combat.js'
 import { worlds } from '../src/worlds/index.js'
 
 for (const map of worlds) {
@@ -121,11 +121,9 @@ test('the boss winds up, misses outside its ring, recovers and hits only once pe
   assert.ok(spec.health > 4 * monsters.types.brute.health)
 })
 
-test('the boss is vulnerable to fists, cans and gunfire at the correct terrain height', () => {
+test('the boss is vulnerable to fists and gunfire at the correct terrain height', () => {
   const boss = { spec: monsters.types.boss, x: 0, y: 4, z: -2.5 }
   const eye = { x: 0, y: 4+player.eyeHeight, z: 0 }
   assert.deepEqual(punchTargets(eye,0,[boss],[]), [boss])
   assert.equal(rayMonsters([boss], eye, { x: 0, y: 0, z: -1 }, 10).monster, boss)
-  const can = { ...eye, age: 0, vx: 0, vy: 0, vz: -combat.can.speed }
-  assert.equal(stepCan(can, 0.1, [boss], []).monster, boss)
 })

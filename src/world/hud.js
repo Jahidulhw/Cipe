@@ -8,7 +8,7 @@ export function createHud(root = document.body) {
   const hud = document.createElement('div')
   hud.id = 'run'
   hud.innerHTML = `
-    <div class="run-info"><span class="run-door-number"></span><span class="run-shelf"></span><span class="run-bank"></span><span class="run-purse"></span><span class="run-carry">Carrying a figure</span></div>
+    <div class="run-info"><span class="run-door-number"></span><span class="run-shelf"></span><span class="run-bank"></span><span class="run-carry">Carrying a figure</span></div>
     <div class="run-weapons"></div>
     <div class="run-reward" role="status"></div>
     <div class="run-ammo"><b></b><span></span><i></i></div>
@@ -55,7 +55,7 @@ export function createHud(root = document.body) {
     hp: $('.health b'), energy: $('.stamina b'),
     prompt: $('.run-prompt'), key: $('.run-prompt kbd'), promptText: $('.run-prompt span'), hold: $('.run-hold i'),
     message: $('.run-message'), hurt: $('.run-hurt'), fade: $('.run-fade'),
-    bank: $('.run-bank'), purse: $('.run-purse'), weapons: $('.run-weapons'),
+    bank: $('.run-bank'), weapons: $('.run-weapons'),
     ammo: $('.run-ammo'), ammoCount: $('.run-ammo b'), ammoName: $('.run-ammo span'), ammoReload: $('.run-ammo i'),
     marker: $('.run-marker'), reward: $('.run-reward'),
   }
@@ -157,13 +157,8 @@ export function createHud(root = document.body) {
       messageTime = seconds
     },
     hurt() { hurt = 1 },
-    // Coins in the bank, and carried on this trip (null at home).
-    coins(bank, carried) {
-      set('bank', bank, v => { parts.bank.textContent = `${v} banked` })
-      set('purse', carried, v => {
-        parts.purse.textContent = `+${v ?? 0} carried`
-        parts.purse.classList.toggle('shown', v !== null)
-      })
+    coins(balance) {
+      set('bank', balance, v => { parts.bank.textContent = `${v} coins` })
     },
     reward(amount, source) {
       rewardTotal = rewardTime > 0 && source === rewardSource ? rewardTotal + amount : amount

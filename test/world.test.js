@@ -4,7 +4,7 @@ import { combat, journey, monsters, stamina as staminaSpec, trophies, world } fr
 import { createLayout, difficulty, navPad, sightHeight } from '../src/world/layout.js'
 import { createRun } from '../src/world/run.js'
 import { createHorde, hiddenFrom } from '../src/world/monsters.js'
-import { createStamina, punchTargets, stepCan } from '../src/world/combat.js'
+import { createStamina, punchTargets, combatAction } from '../src/world/combat.js'
 import { createRandom } from '../src/world/random.js'
 import { collide, createGrid, flowField, segmentClear } from '../src/world/space.js'
 import { createShelfRecord } from '../src/world/shelf.js'
@@ -170,12 +170,14 @@ test('a punch hits in front, not behind, out of reach or through walls', () => {
   assert.deepEqual(hits, [ahead])
 })
 
-test('a thrown can hits a monster in its path', () => {
-  const m = { x: 0, z: -8, spec: monsters.types.brute }
-  const can = { x: 0, y: 1.3, z: 0, vx: 0, vy: 0, vz: -combat.can.speed, age: 0 }
-  let result = null
-  for (let i = 0; i < 120 && !result; i++) result = stepCan(can, 1 / 60, [m], [])
-  assert.equal(result.monster, m)
+test('empty hands and fists only punch, while guns shoot and aim', () => {
+  for (const id of [null, 'fist']) {
+    assert.equal(combatAction(id, 0), 'punch')
+    assert.equal(combatAction(id, 2), null)
+  }
+  assert.equal(combatAction('vale', 0), 'shoot')
+  assert.equal(combatAction('vale', 2), 'aim')
+  assert.equal(combat.can, undefined)
 })
 
 test('sprint and dodge use stamina, which comes back after a rest', () => {

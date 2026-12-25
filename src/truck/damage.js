@@ -7,7 +7,7 @@ import { truckModel } from './vehicle.js'
 const { clamp, lerp, smoothstep } = MathUtils
 const { abs, max, min, sin, cos } = Math
 
-// What shots, fists and cans do to the truck. The clown in it only gets his
+// What shots and fists do to the truck. The clown in it only gets his
 // head knocked about. say puts a line on the screen, and mocks(side) is called
 // when he has been hit.
 export function createDamage({ vehicle, driver, bits, speaker, say = () => {}, mocks = () => {}, random = Math.random }) {

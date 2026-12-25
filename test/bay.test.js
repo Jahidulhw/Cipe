@@ -4,7 +4,7 @@ import { bay, player, world } from '../src/config.js'
 import { createLayout } from '../src/world/layout.js'
 import { coast, edge, elevation, groundRay, limit, path, speedAt } from '../src/worlds/aero-bay/terrain.js'
 import { rayBoxes, segmentClear } from '../src/world/space.js'
-import { rayMonsters, stepCan } from '../src/world/combat.js'
+import { rayMonsters } from '../src/world/combat.js'
 
 test('the portal is level on both sides and looks down a clear lane to the bay', () => {
   const { door, boxes } = createLayout(100)
@@ -55,25 +55,19 @@ test('shallow water slows movement and neither players nor spawn cells can reach
   }
 })
 
-test('the figure and coins stay reachable on dry land', () => {
+test('the figure stays reachable on dry land', () => {
   for (const seed of [12,42,117,365]) {
-    const { loot, figure, grid, reach } = createLayout(seed)
-    for (const {x,z} of [...loot,figure]) {
-      assert.ok(elevation(x,z)>bay.sea)
-      assert.ok(Number.isFinite(reach[grid.index(x,z)]))
-    }
+    const { figure: {x,z}, grid, reach } = createLayout(seed)
+    assert.ok(elevation(x,z)>bay.sea)
+    assert.ok(Number.isFinite(reach[grid.index(x,z)]))
   }
 })
 
-test('rays and cans follow terrain below the old test floor', () => {
+test('rays follow terrain below the old test floor', () => {
   const {x,y,z} = bay.hall
   const eye = {x,y:y+1,z}
   const m = {x,y,z:z-2,spec:{height:1.2,radius:.35}}
   assert.equal(rayMonsters([m],eye,{x:0,y:0,z:-1},5).monster,m)
   assert.equal(rayMonsters([m],{...eye,y:1},{x:0,y:0,z:-1},5),null)
   assert.ok(Math.abs(groundRay(eye,{x:0,y:-1,z:0},4)-1)<.01)
-  const can = {...eye,vx:0,vy:0,vz:-12,age:0}
-  let hit
-  for (let i=0;i<25 && !hit;i++) hit = stepCan(can,1/60,[m],[],elevation)
-  assert.equal(hit.monster,m)
 })

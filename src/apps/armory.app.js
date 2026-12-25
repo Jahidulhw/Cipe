@@ -13,13 +13,12 @@ const icon =
   <g stroke="#ffab52" stroke-width="5" fill="none"><circle cx="40" cy="40" r="22"/>
   <path d="M40 8v20m0 24v20M8 40h20m24 0h20"/></g><circle cx="40" cy="40" r="5" fill="#fff"/></svg>`)
 
-// The gun shop. Coins banked from the worlds buy guns for good and their
-// ammo. Equipped guns go on the hotbar beyond the door, after fists.
+// Equipped guns go on the hotbar beyond the door, after fists.
 export function mountArmory(root, save = gameSave) {
   const specs = catalog.filter(spec => gunIds.includes(spec.id)).map(spec => gunSpec(spec.id))
   root.classList.add('armory')
   root.innerHTML = `
-    <aside><div class="locker-cap">Banked coins <b class="armory-balance"></b></div><nav aria-label="Firearms"></nav></aside>
+    <aside><div class="locker-cap">Coins <b class="armory-balance"></b></div><nav aria-label="Firearms"></nav></aside>
     <div class="armory-main">
       <div class="studio">
         <div class="stamp"><small></small><h2></h2></div>
@@ -84,11 +83,12 @@ export function mountArmory(root, save = gameSave) {
     toggle.textContent = equipped ? 'Unequip' : 'Equip'
     toggle.disabled = !equipped && save.loadout.length >= carryLimit
     supply.hidden = !owned
-    supply.innerHTML = `Ammo +${ammo.rounds} <b class="coin-price">${ammo.price}</b>`
-    supply.disabled = save.coins < ammo.price
+    const packPrice = save.ammoPrice(id)
+    supply.innerHTML = `Ammo +${ammo.rounds} <b class="coin-price">${packPrice || 'Free'}</b>`
+    supply.disabled = save.coins < packPrice
     status.textContent = note || (owned
       ? (equipped ? 'On the hotbar' : toggle.disabled ? `Hotbar full · ${carryLimit} guns at most` : 'In the locker')
-      : save.coins < price ? `Need ${price - save.coins} more coins. Bring coins home to bank them.` : 'For sale')
+      : save.coins < price ? `Need ${price - save.coins} more coins. Earn coins from kills.` : 'For sale')
   }
   function show() {
     find('.stamp small').textContent = String(specs.indexOf(selected) + 1).padStart(2, '0') + '  /  ' + selected.type

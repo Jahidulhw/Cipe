@@ -1,4 +1,4 @@
-import { combat, stamina as spec } from '../config.js'
+import { coins, combat, stamina as spec } from '../config.js'
 import { segmentClear } from './space.js'
 
 // Sprinting drains stamina continuously, a dodge takes a lump. It comes back
@@ -45,29 +45,18 @@ export function punchTargets(origin, yaw, list, boxes) {
   })
 }
 
-// One thrown can: { x, y, z, vx, vy, vz, age }. Moves it, and returns
-// { monster } or { box: true } or { ground: true } when it hits something,
-// else null. Gone when age passes its life.
-export function stepCan(can, dt, list, boxes, ground = () => 0) {
-  const { gravity, radius, life } = combat.can
-  can.age += dt
-  can.vy -= gravity * dt
-  const steps = Math.max(1, Math.ceil(Math.hypot(can.vx, can.vy, can.vz) * dt / radius))
-  for (let i = 0; i < steps; i++) {
-    can.x += can.vx * dt / steps
-    can.y += can.vy * dt / steps
-    can.z += can.vz * dt / steps
-    for (const m of list) {
-      if (can.y < (m.y ?? 0) || can.y > (m.y ?? 0) + m.spec.height + radius) continue
-      if (Math.hypot(can.x - m.x, can.z - m.z) < m.spec.radius + radius) return { monster: m }
-    }
-    for (const box of boxes) {
-      if (can.y < (box.y ?? 0) + box.h + radius && Math.abs(can.x - box.x) < box.w / 2 + radius &&
-        Math.abs(can.z - box.z) < box.d / 2 + radius) return { box: true }
-    }
-    if (can.y <= ground(can.x, can.z) + radius) return { ground: true }
-  }
-  return can.age > life ? { ground: true } : null
+// Award the kill before the outcome of the trip is known.
+export function rewardKill(save, type) {
+  const amount = coins.kill[type]
+  save.deposit(amount)
+  return amount
+}
+
+// An empty slot and raised fists both fight bare-handed.
+export function combatAction(id, button) {
+  const gun = id && id !== 'fist'
+  if (button === 0) return gun ? 'shoot' : 'punch'
+  return button === 2 && gun ? 'aim' : null
 }
 
 // The first monster a ray hits. Keep the forgiving torso cylinder, and

@@ -9,10 +9,9 @@ import { constrain, createPlayer, doorSolid, furnishings, setDoorway } from '../
 import { createLayout } from '../src/world/layout.js'
 import { createHorde } from '../src/world/monsters.js'
 import { createRandom } from '../src/world/random.js'
-import { carryLimit, createPurse, createSave } from '../src/world/save.js'
+import { carryLimit, createSave } from '../src/world/save.js'
 import { createGunState, gunIds, gunSpec } from '../src/world/guns.js'
 import { rayMonsters } from '../src/world/combat.js'
-import { collectCoins } from '../src/world/coins.js'
 import { worlds } from '../src/worlds/index.js'
 
 const close = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-9, `${message ?? ''} ${a} should be ${b}`)
@@ -163,43 +162,15 @@ test('monsters never reach the doorway home', () => {
   }
 })
 
-test('each map starts with a trail of coins and has a full spread of reachable pickups', () => {
+test('every map keeps its reachable figure without loose pickups', () => {
   for (const map of worlds) for (const seed of [1, 2, 3, 4]) {
     const layout = createLayout(seed, 0, map)
-    assert.equal(layout.loot.length, coins.piles)
-    const trail = layout.loot.slice(0, coins.trail)
-    let ahead = 0
-    for (const coin of trail) {
-      const point = local(layout.door, coin)
-      assert.ok(point.ahead > ahead)
-      assert.ok(Math.abs(point.across - (map.loot.trailOffset?.(point.ahead) ?? 0)) <= layout.cell)
-      ahead = point.ahead
-    }
-    for (const [i, pile] of layout.loot.entries()) {
-      assert.ok(Number.isFinite(layout.reach[layout.grid.index(pile.x, pile.z)]))
-      assert.ok(layout.loot.slice(0, i).every(p => Math.hypot(p.x - pile.x, p.z - pile.z) >= coins.spacing))
-      assert.ok(Math.hypot(pile.x - layout.door.x, pile.z - layout.door.z) >= coins.lootDistance)
-      assert.ok(pile.value >= coins.pile[0] && pile.value <= coins.pile[1])
-    }
+    assert.equal(layout.loot, undefined)
+    const { x, z } = layout.figure
+    assert.ok(Number.isFinite(layout.reach[layout.grid.index(x, z)]))
   }
   for (const type of Object.keys(monsters.types)) assert.ok(coins.kill[type] > 0)
   assert.ok(coins.kill.brute > coins.kill.runner)
-})
-
-test('coins follow the ground, collect together once, and leave distant loot alone', () => {
-  const player = { x: 0, z: 0 }
-  const close = { x: coins.magnet / 2, z: 0, value: 7 }
-  const far = { x: 0, z: coins.magnet + 1, value: 10 }
-  const loot = [close, far, { ...player, value: 6 }, { ...player, value: 11 }]
-  const tick = () => collectCoins(loot, player, 1 / 60, x => x / 2)
-  assert.equal(tick(), 17)
-  assert.ok(close.x < coins.magnet / 2)
-  assert.equal(close.y, close.x / 2)
-  let total = 0
-  for (let i = 0; i < 60; i++) total += tick()
-  assert.equal(total, 7)
-  assert.deepEqual(loot, [far])
-  assert.equal(far.z, coins.magnet + 1)
 })
 
 function memory() {
@@ -222,29 +193,19 @@ test('every armory gun has a price, damage and ammo, and the pistol is the cheap
   }
 })
 
-test('coins carried are banked at home and lost on death', () => {
-  const save = createSave(memory())
-  const purse = createPurse(save)
-  purse.add(30)
-  purse.add(12)
-  assert.equal(purse.bank(), 42)
-  assert.equal(save.coins, 42)
-  purse.add(50)
-  assert.equal(purse.lose(), 50)
-  assert.equal(save.coins, 42)
-  assert.equal(purse.carried, 0)
-})
+// Isolate shop prices from the one-time installation grant.
+function shop(storage = memory(), balance = 0) {
+  storage.setItem(coins.storageKey, JSON.stringify({ story: 'told', armory: true, coins: balance, finale: 'complete' }))
+  return createSave(storage)
+}
 
 test('every gun requires the full banked price and charges exactly once', () => {
   for (const id of gunIds) {
-    const save = createSave(memory())
-    const purse = createPurse(save)
-    save.deposit(gunSpec(id).price - 1)
-    purse.add(1)
+    const save = shop(memory(), gunSpec(id).price - 1)
     assert.equal(save.buy(id), 'coins')
     assert.equal(save.toggleEquip(id), false)
     assert.equal(save.ammo(id), 0)
-    purse.bank()
+    save.deposit(1)
     assert.equal(save.buy(id), 'ok')
     assert.equal(save.coins, 0)
     assert.deepEqual(save.loadout, [id])
@@ -255,7 +216,7 @@ test('every gun requires the full banked price and charges exactly once', () => 
 
 test('buying guns and ammo costs coins, and bought guns are kept for good', () => {
   const storage = memory()
-  const save = createSave(storage)
+  const save = shop(storage)
   const vale = gunSpec('vale'), moraine = gunSpec('moraine')
   assert.equal(save.buy('vale'), 'coins')
   save.deposit(vale.price + moraine.price + 50)
@@ -283,6 +244,9 @@ test('the hotbar holds four guns, and old Gun Shop guns are refunded once', () =
   assert.equal(save.coins, 10 + retiredGuns.pistol + retiredGuns.smg)
   assert.deepEqual(save.loadout, [])
   assert.equal(createSave(storage).coins, save.coins, 'refunded only once')
+  save.tell('told')
+  save.updateArmory(0)
+  save.updateArmory(10000)
   save.deposit(5000)
   for (const id of gunIds) save.buy(id)
   assert.equal(save.loadout.length, carryLimit)
@@ -293,7 +257,7 @@ test('the hotbar holds four guns, and old Gun Shop guns are refunded once', () =
 })
 
 test('a gun fires at its rate, empties its magazine and reloads from the rounds owned', () => {
-  const save = createSave(memory())
+  const save = shop()
   save.deposit(1000)
   save.buy('vale')
   const gun = createGunState('vale', save, createRandom(4))
@@ -314,7 +278,7 @@ test('a gun fires at its rate, empties its magazine and reloads from the rounds 
 })
 
 test('putting away the burst rifle cancels the remaining shots', () => {
-  const save = createSave(memory())
+  const save = shop()
   save.deposit(gunSpec('osprey').price)
   save.buy('osprey')
   const gun = createGunState('osprey', save)
@@ -327,7 +291,7 @@ test('putting away the burst rifle cancels the remaining shots', () => {
 })
 
 test('the burst rifle fires three rounds a pull, and tube guns load a round at a time', () => {
-  const save = createSave(memory())
+  const save = shop()
   save.deposit(5000)
   save.buy('osprey')
   save.buy('mesa')
@@ -352,7 +316,7 @@ test('the burst rifle fires three rounds a pull, and tube guns load a round at a
 })
 
 test('a shotgun throws its pellets inside its spread; aiming tightens it', () => {
-  const save = createSave(memory())
+  const save = shop()
   save.deposit(1000)
   save.buy('moraine')
   const spec = gunSpec('moraine')
@@ -368,7 +332,7 @@ test('a shotgun throws its pellets inside its spread; aiming tightens it', () =>
 })
 
 test('an empty gun only clicks, and fists need no ammo', () => {
-  const save = createSave(memory())
+  const save = shop()
   save.deposit(100)
   save.buy('vale')
   save.useAmmo('vale', 1000)

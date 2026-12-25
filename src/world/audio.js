@@ -54,7 +54,7 @@ export function createSounds() {
   return {
     ready, tone, hiss,
     swing: () => hiss({ from: 500, to: 2400, length: 0.18, peak: 0.25, q: 2 }),
-    throw: () => hiss({ from: 1200, to: 400, length: 0.14, peak: 0.18, q: 3 }),
+    tossStone: () => hiss({ from: 1200, to: 400, length: 0.14, peak: 0.18, q: 3 }),
     hit() {
       tone({ type: 'triangle', from: 180, to: 60, length: 0.16, peak: 0.6 })
       hiss({ from: 2500, to: 900, length: 0.06, peak: 0.35, q: 1 })

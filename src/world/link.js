@@ -7,6 +7,18 @@ import { door, portal } from '../config.js'
 export const roomEnd = { x: portal.plane, z: door.z, yaw: -Math.PI / 2 } // faces +X, into the room
 export const opening = { width: door.width, height: door.height }
 
+// After the hold, either open the door or return the duration of the shake.
+export function tryDoor(save, ready, doorway, sounds, hud) {
+  if (save.needsGun || !ready) {
+    sounds.rattle()
+    hud.say(save.needsGun ? 'I need a gun first.' : 'The handle rattles. Not yet…', 1.5)
+    return portal.rattle
+  }
+  doorway.toggle()
+  sounds.door()
+  return 0
+}
+
 // Frames use the camera convention: yaw 0 faces -Z.
 const front = ({ yaw }) => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) })
 

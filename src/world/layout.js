@@ -1,4 +1,4 @@
-import { coins, journey, portal, world } from '../config.js'
+import { journey, portal, world } from '../config.js'
 import { worlds } from '../worlds/index.js'
 import { createRandom } from './random.js'
 import { createGrid, flowField, segmentClear } from './space.js'
@@ -14,8 +14,8 @@ function rectDistance(box, x, z) {
   return Math.hypot(dx, dz)
 }
 
-// The map provides its collision footprint and surface rules. All pickups
-// use the same reachability field as the horde.
+// The map provides its collision footprint and surface rules. The figure
+// uses the same reachability field as the horde.
 export function createLayout(seed, level = 0, map = worlds[0]) {
   const rng = createRandom(seed)
   const site = map.layout(seed)
@@ -35,14 +35,12 @@ export function createLayout(seed, level = 0, map = worlds[0]) {
   // Hide the figure far away, right behind tall cover, out of sight of the door.
   const tall = boxes.filter(box => box.h >= sightHeight && opaque(box))
   const candidates = []
-  const coinSites = []
   let farthest = -1
   for (let i = 0; i < fromDoor.length; i++) {
     if (!Number.isFinite(fromDoor[i])) continue
     const { x, z } = grid.centre(i)
     if (!map.loot.allowed(x, z)) continue
     const distance = Math.hypot(x - door.x, z - door.z)
-    if (distance >= coins.lootDistance) coinSites.push(i)
     if (farthest < 0 || fromDoor[i] > fromDoor[farthest]) farthest = i
     if (distance < world.figureDistance) continue
     if (!tall.some(box => rectDistance(box, x, z) < 1.3)) continue
@@ -51,29 +49,7 @@ export function createLayout(seed, level = 0, map = worlds[0]) {
   }
   if (farthest < 0) throw new Error(`No reachable loot sites in ${map.id}`)
   const figure = grid.centre(candidates.length ? rng.pick(candidates) : farthest)
-  // Lead away from the entrance, then scatter the rest across reachable ground.
-  const loot = []
-  function placeCoin(i) {
-    const { x, z } = grid.centre(i)
-    if (Math.hypot(x - figure.x, z - figure.z) < coins.spacing) return
-    if (loot.some(pile => Math.hypot(pile.x - x, pile.z - z) < coins.spacing)) return
-    loot.push({ x, z, value: Math.round(rng.range(...coins.pile)) })
-  }
-  const stride = Math.ceil(coins.spacing / cell) * cell
   const across = { x: -facing.z, z: facing.x }
-  for (let n = 0; n < Math.min(coins.trail, coins.piles); n++) {
-    const d = coins.lootDistance + cell + stride * n
-    const offset = map.loot.trailOffset?.(d) ?? 0
-    const i = grid.index(door.x + facing.x * d + across.x * offset, door.z + facing.z * d + across.z * offset)
-    if (coinSites.includes(i)) placeCoin(i)
-  }
-  while (coinSites.length && loot.length < coins.piles) {
-    const index = Math.floor(rng() * coinSites.length)
-    const site = coinSites[index]
-    coinSites[index] = coinSites[coinSites.length - 1]
-    coinSites.pop()
-    placeCoin(site)
-  }
   // The door's posts are solid. Monsters keep clear of the opening.
   const flat = Math.abs(across.x) > 0.5
   const { width, height, frame } = world.door
@@ -86,7 +62,7 @@ export function createLayout(seed, level = 0, map = worlds[0]) {
   const reachOut = 2 * portal.keepOut
   const keepOut = { x: door.x, z: door.z,
     w: flat ? width + 2 * frame : reachOut, d: flat ? reachOut : width + 2 * frame, h: height }
-  // One removable solid for movement, the camera, shots and thrown cans.
+  // One removable solid for movement, the camera, and shots.
   const panel = { kind: 'seal', x: door.x, z: door.z, h: height,
     w: flat ? width : world.door.depth, d: flat ? world.door.depth : width }
   function seal(locked) {
@@ -94,7 +70,7 @@ export function createLayout(seed, level = 0, map = worlds[0]) {
     if (locked && i < 0) boxes.push(panel)
     if (!locked && i >= 0) boxes.splice(i, 1)
   }
-  return { ...site, map, seed, level, half, spawn, figure, loot, keepOut, grid, reach: fromDoor, seal }
+  return { ...site, map, seed, level, half, spawn, figure, keepOut, grid, reach: fromDoor, seal }
 }
 
 // The settings for the nth door, counting from 0: each is a little harder.

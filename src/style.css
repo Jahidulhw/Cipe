@@ -292,8 +292,6 @@ kbd:last-child {
   border-radius: 20px; padding: 5px 12px 5px 7px; background: #201b28db;
   border: 1px solid #ffd86c80; font-variant-numeric: tabular-nums;
 }
-.run-purse { display: none; color: #ffe9a8; }
-.run-purse.shown { display: inline; }
 /* Just under full, so the slots and their shadows are painted as one picture.
    Otherwise the game stops for a moment the first time they are shown. */
 .run-weapons {

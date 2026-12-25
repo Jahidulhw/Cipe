@@ -1,5 +1,5 @@
-import { Box3, CylinderGeometry, DirectionalLight, Frustum, Group, HemisphereLight, MathUtils, Matrix4, Mesh, MeshLambertMaterial, PerspectiveCamera, Plane, Quaternion, Scene, Vector3, Vector4 } from 'three'
-import { aiming, avatar, coins as coinSpec, combat, door as roomDoor, journey, player, portal, room, stamina as staminaSpec, trophies, world } from '../config.js'
+import { Box3, DirectionalLight, Frustum, Group, HemisphereLight, MathUtils, Matrix4, PerspectiveCamera, Plane, Quaternion, Scene, Vector3, Vector4 } from 'three'
+import { aiming, avatar, combat, door as roomDoor, journey, player, portal, room, stamina as staminaSpec, trophies, world } from '../config.js'
 import { setGround } from '../gait.js'
 import { setDoorway } from '../player.js'
 import { lowGraphics, worlds } from '../worlds/index.js'
@@ -7,7 +7,7 @@ import { createRotation } from './rotation.js'
 import { createLayout, sightHeight } from './layout.js'
 import { createRun } from './run.js'
 import { createHorde, hiddenFrom } from './monsters.js'
-import { createStamina, punchTargets, rayMonsters, stepCan } from './combat.js'
+import { combatAction, createStamina, punchTargets, rayMonsters, rewardKill } from './combat.js'
 import { collide, rayBoxes } from './space.js'
 import { buildWorld, createMonsterBody } from './scene.js'
 import { createHud } from './hud.js'
@@ -16,10 +16,9 @@ import { createSounds } from './audio.js'
 import { createShelfRecord } from './shelf.js'
 import { createTrophies } from './trophies.js'
 import { createRandom } from './random.js'
-import { createLink, crossedIn, front, local, opening, roomEnd } from './link.js'
+import { createLink, crossedIn, front, local, opening, roomEnd, tryDoor } from './link.js'
 import { createPortalRenderer } from './portal.js'
-import { createPurse, save } from './save.js'
-import { collectCoins } from './coins.js'
+import { save } from './save.js'
 import { createGunState, gunSpec } from './guns.js'
 import { createShotEffects } from './weapons.js'
 import { createPose } from '../firearms/pose.js'
@@ -39,8 +38,6 @@ const { clamp, damp, lerp, smoothstep } = MathUtils
 const tourKey = guideSettings.tour.skip.key
 const angleDelta = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 
-const canGeometry = new CylinderGeometry(0.033, 0.033, 0.12, 12)
-const canMaterial = new MeshLambertMaterial({ color: '#d8322b', emissive: '#40100c' })
 const restTurn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2)
 
 // First person: bare fists or the Armory's gloved hands and gun.
@@ -97,7 +94,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     story.wash()
   }
   let onHome = () => {}
-  const purse = createPurse(save)
   const portals = createPortalRenderer(renderer)
   const follow = new PerspectiveCamera(camera.fov, camera.aspect, 0.1, world.far)
   follow.layers.enable(1) // Cipe's body is drawn on layer 1, like the room's shoulder view.
@@ -129,8 +125,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
   hud.shelf(shelf.count)
   hud.door('')
-  hud.coins(save.coins, null)
-  save.subscribe(() => hud.coins(save.coins, space === 'world' ? purse.carried : null))
+  hud.coins(save.coins)
+  save.subscribe(() => hud.coins(save.coins))
 
   function fadeTo(value, then) {
     fadeTarget = value
@@ -289,7 +285,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       fell(m) {
         w.horde.remove(m)
         sounds.kill()
-        reward(coinSpec.kill[m.type], 'Boss defeated')
+        reward(m.type, 'Boss defeated')
       },
     }
     const tale = await story.join({ map, renderer, built, layout, sounds: soundtrack, pause, blood, trip, bodies: makeBody, stain(level) { stained.level = level && Math.max(stained.level, level) } })
@@ -323,7 +319,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       entered: false, broken: false, run: null, horde: null,
       health: combat.health, hurtSafe: 0, carrying: false,
       push: { x: 0, z: 0 }, dodge: null, dodgeWait: 0,
-      punch: null, punchWait: 0, side: 1, canWait: 0, cans: [], third: views.thirdPerson, air: 0, rise: 0, shots: 0,
+      punch: null, punchWait: 0, side: 1, third: views.thirdPerson, air: 0, rise: 0, shots: 0,
       boom: new Vector3(), boomReady: false,
       slot: 0, guns: new Map(), trigger: false, pulled: false, aiming: false, aim: 0, kick: 0, flash: 0, aside: 0, round: 0, turned: 0,
       cameraBoxes: layout.boxes,
@@ -372,19 +368,14 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       hold = Math.min(1, hold + dt / journey.hold)
       if (hold >= 1) {
         holding = false
-        if (w) {
-          doorway.toggle()
-          sounds.door()
-        } else {
-          rattle = portal.rattle
-          sounds.rattle()
-          hud.say('The handle rattles. Not yet…', 1.5)
-        }
+        rattle = tryDoor(save, Boolean(w), doorway, sounds, hud)
       }
     } else holding = false
     const prompt = w?.story?.finale ? 'Hold to take Pip’s flower back' : 'Hold to open the door'
     hud.prompt(aimed ? (doorway.open ? (w?.entered ? '' : 'Shut the door') : holding ? 'Opening…' : prompt) : '',
       holding ? hold : null)
+    // Recheck if he unequipped at the PC after opening the door.
+    if (w && !w.entered && doorway.open && save.needsGun) doorway.set(false)
     setDoorway(Boolean(w) && doorway.angle > roomDoor.open * 0.85)
 
     // Through the doorway into the world.
@@ -505,10 +496,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     hud.world(true)
     hud.door(w.level + 1)
     hud.carrying(w.carrying)
-    hud.coins(save.coins, purse.carried)
   }
 
-  // Back through the opening into the room: bank the coins and any figure.
+  // Back through the opening into the room: save any figure.
   // The first time without her nothing is said, and he still has her flower.
   function comeHome() {
     const alone = Boolean(w.story?.over)
@@ -535,9 +525,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     camera.updateProjectionMatrix()
     hud.world(false)
     hud.door('')
-    const banked = purse.bank()
     const notes = []
-    if (banked) notes.push(`+${banked} coins banked`)
     if (w.carrying) {
       w.carrying = false
       if (shelf.add() >= 0) {
@@ -548,7 +536,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       }
     }
     hud.carrying(false)
-    hud.coins(save.coins, null)
     if (lastLap) notes.push('Open the door again. Take Pip’s flower back to her.')
     hud.say(alone ? '' : notes.length ? notes.join(' · ') : 'Home safe.', lastLap ? 7 : 3.5)
     if (alone) bare = guideSettings.home
@@ -556,7 +543,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     onHome(alone ? null : currentId())
   }
 
-  // Out of the world without the door. Returns the coins he had on him.
+  // Out of the world without the door.
   function leave() {
     space = 'room'
     finale.lost()
@@ -574,12 +561,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     doorway.set(false)
     setDoorway(false)
     unload()
-    const lost = purse.lose()
     hud.world(false)
     hud.door('')
     hud.carrying(false)
-    hud.coins(save.coins, null)
-    return lost
   }
   // On his feet, somewhere in the room.
   function standAt({ x, z, yaw }) {
@@ -597,11 +581,10 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         rotation.choose(w.layout.map)
         doorsOpened = w.level
       } else chooseChapter()
-      const lost = leave()
+      leave()
       standAt(journey.wake)
       controls.lieDown()
-      const gone = [carrying && 'the figure', lost && `${lost} coins`].filter(Boolean).join(' and ')
-      hud.say(alone ? '' : 'You woke up in bed.' + (gone ? ` You lost ${gone}.` : ''), 4.5)
+      hud.say(alone ? '' : 'You woke up in bed.' + (carrying ? ' You lost the figure.' : ''), 4.5)
       if (alone) bare = guideSettings.home
       renderer.shadowMap.needsUpdate = true
       fadeTo(0, null)
@@ -780,16 +763,14 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       if (event.button === 0) w.story.body.clicked = true
       return
     }
-    const id = currentId()
-    if (!id) return
-    if (event.button === 0) {
-      if (id === 'fist') punch()
-      else { w.trigger = true; w.pulled = false }
-    }
-    if (event.button === 2) {
-      if (id === 'fist') throwCan()
-      else setAim(true)
-    }
+    const action = combatAction(currentId(), event.button)
+    if (action === 'punch') {
+      select(0)
+      punch()
+    } else if (action === 'shoot') {
+      w.trigger = true
+      w.pulled = false
+    } else if (action === 'aim') setAim(true)
   })
   document.addEventListener('mouseup', event => {
     if (!w) return
@@ -869,34 +850,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   }
 
   const viewNow = () => (w.third ? follow : camera)
-  const aimPoint = new Vector3(), from = new Vector3(), toward = new Vector3()
-  function throwCan() {
-    if (w.canWait > 0) return
-    w.canWait = combat.can.cooldown
-    // Aim where the middle of the screen points, from Cipe's hand.
-    const view = viewNow()
-    view.getWorldDirection(toward)
-    let distance = rayBoxes(w.layout.boxes, view.position, toward, 60)
-    distance = w.layout.terrain.groundRay(view.position, toward, distance)
-    aimPoint.copy(view.position).addScaledVector(toward, distance)
-    cipe.grip.getWorldPosition(from)
-    from.y = Math.max(from.y, w.layout.terrain.elevation(from.x, from.z) + 1.1)
-    // A straight line at the can's speed, lifted to cancel the drop.
-    const { speed, gravity } = combat.can
-    const time = Math.max(0.05, aimPoint.distanceTo(from) / speed)
-    const can = {
-      x: from.x, y: from.y, z: from.z,
-      vx: (aimPoint.x - from.x) / time,
-      vz: (aimPoint.z - from.z) / time,
-      vy: (aimPoint.y - from.y) / time + gravity * time / 2,
-      age: 0, mesh: new Mesh(canGeometry, canMaterial),
-    }
-    can.mesh.position.set(can.x, can.y, can.z)
-    w.built.scene.add(can.mesh)
-    w.cans.push(can)
-    sounds.throw()
-  }
-
+  const from = new Vector3(), toward = new Vector3()
   // A shot: rays from the middle of the screen, spread by the gun, from
   // Cipe's depth so nothing behind him is hit. Tracers start at the muzzle.
   const shotDirection = new Vector3(), right = new Vector3(), up = new Vector3(), start = new Vector3()
@@ -967,7 +921,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     sounds.shot(gun.spec.kick, gun.spec.mode === 'Bolt' || gun.spec.mode === 'Lever')
   }
 
-  // A fist or a can against something hard that is no monster, from here and
+  // A fist against something hard that is no monster, from here and
   // this far that way. Returns whether it met anything.
   function bump(at, direction, far) {
     for (const target of w.targets) {
@@ -1006,16 +960,14 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     }
   }
 
-  function reward(amount, source) {
-    if (w.story?.rewards === false) return
-    purse.add(amount)
-    hud.coins(save.coins, purse.carried)
+  function reward(type, source) {
+    const amount = rewardKill(save, type)
     hud.reward(amount, source)
     sounds.coin()
   }
 
   // All attacks share this kill confirmation, including ranged hits. at is
-  // where it lands and way the direction, if it was a shot or a can.
+  // where it lands and way the direction, if it was a shot.
   const blow = new Vector3(), landed = new Vector3()
   function strike(monster, damage, dx, dz, push, { at = null, way = null, head = false, heavy = false, shot = false } = {}) {
     const { spec, body } = monster
@@ -1026,7 +978,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (body?.bleeds) w.blood?.hit(at, way, { damage, dead, heavy: heavy || (head && shot), scale: spec.height > 2.5 ? 1.25 : 1 })
     if (dead) {
       sounds.kill()
-      reward(coinSpec.kill[monster.type], monster.spec.slam ? 'Boss defeated' : 'Monster kill')
+      reward(monster.type, monster.spec.slam ? 'Boss defeated' : 'Monster kill')
       return true
     }
     sounds.hit()
@@ -1212,7 +1164,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (!busy() && dt > 0) {
       w.hurtSafe -= dt
       w.punchWait -= dt
-      w.canWait -= dt
       w.dodgeWait -= dt
       // Moving: walk, sprint with Shift, or dash while dodging.
       const body = w.story?.body
@@ -1332,20 +1283,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         }
         if (w.punch.time >= combat.punch.time) w.punch = null
       }
-      for (const can of [...w.cans]) {
-        from.copy(can.mesh.position)
-        const hit = stepCan(can, dt, horde.list, layout.boxes, elevation)
-        can.mesh.position.set(can.x, can.y, can.z)
-        const went = toward.subVectors(can.mesh.position, from).length()
-        const met = !hit?.monster && bump(from, toward.normalize(), went)
-        can.mesh.rotation.x += dt * 14
-        if (!hit && !met) continue
-        if (hit?.monster) hud.hit(strike(hit.monster, combat.can.damage, can.vx, can.vz, combat.can.push, { at: can.mesh.position }))
-        else if (hit?.box && !met) sounds.clank()
-        can.mesh.removeFromParent()
-        w.cans.splice(w.cans.indexOf(can), 1)
-      }
-
       // Guns: a held trigger for automatics, one shot per click otherwise.
       for (const gun of w.guns.values()) {
         const wasReloading = gun.reloading
@@ -1362,8 +1299,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         fire(gun)
       }
 
-      const pickedUp = collectCoins(built.loot, camera.position, dt, layout.map.loot.coinHeight)
-      if (pickedUp) reward(pickedUp, 'Collected')
     }
     w.effects.update(dt)
     w.aim = damp(w.aim, w.aiming ? 1 : 0, aiming.ease, dt)
@@ -1512,7 +1447,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     onHome(callback) { onHome = callback },
     // For automated checks.
     get state() {
-      const base = { space, map: w?.layout.map.id, doorsOpened, shelf: shelf.count, ready: Boolean(w), coins: save.coins, carried: purse.carried, stained: stained.level }
+      const base = { space, map: w?.layout.map.id, doorsOpened, shelf: shelf.count, ready: Boolean(w), coins: save.coins, stained: stained.level }
       if (!w?.run) return base
       return {
         ...base, phase: w.run.phase, time: w.run.time, locked: w.run.locked, wave: w.run.wave,

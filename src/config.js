@@ -452,7 +452,6 @@ export const combat = {
   playerPush: 4, // m/s knockback on the player when hit
   // Slot 1: bare fists, left and right in turn. Close range, quick, always free.
   punch: { time: 0.34, hitAt: 0.1, cooldown: 0.36, range: 1.7, arc: 90, damage: 18, push: 5 },
-  can: { speed: 24, gravity: 6, cooldown: 0.55, radius: 0.12, damage: 18, push: 4, life: 2.5 },
   flash: 0.12, // seconds a hit monster glows
   pushDecay: 7, // how fast knockback fades
 }
@@ -506,11 +505,8 @@ export const portal = {
 
 export const coins = {
   kill: { runner: 8, brute: 20, boss: 100, balloon: 8, puppet: 8, rabbit: 8, jack: 20 },
-  piles: 72, pile: [5, 11],
-  lootDistance: 8, // no closer to the door than this
-  trail: 5, spacing: 3.6,
-  pickup: 0.9, magnet: 3.5, magnetSpeed: 10, edgePull: 0.3,
-  radius: 0.29, depth: 0.085, hover: 0.63, bob: 0.065, frequency: 2.8, spin: 1.9,
+  installDelay: 10, // seconds at home after Eco
+  starterGuns: ['summit', 'vale'], // fund both plus a full pack each
   rewardSeconds: 1.4,
   storageKey: 'cipe.save',
 }
@@ -518,7 +514,6 @@ export const coins = {
 // The armory's guns beyond the door. Models, magazine, fire rate and reload
 // come from src/firearms/catalog.js; price, damage per pellet, range in
 // meters, knockback and ammo packs are here. Start ammo is three magazines.
-// The cheapest pistol costs about eight pickups.
 export const guns = {
   kestrel: { price: 550, damage: 16, range: 70, push: 0.8, ammo: { price: 24, rounds: 90 } },
   vale: { price: 60, damage: 20, range: 50, push: 1.2, ammo: { price: 8, rounds: 30 } },

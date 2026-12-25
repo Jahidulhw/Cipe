@@ -1,7 +1,12 @@
 import { coins, retiredGuns } from '../config.js'
 import { gunIds, gunSpec } from './guns.js'
 
-const blank = () => ({ coins: 0, owned: [], equipped: [], ammo: {}, story: '', finale: '' })
+export const starterFunds = coins.starterGuns.reduce((sum, id) => {
+  const gun = gunSpec(id)
+  return sum + gun.price + gun.ammo.price
+}, 0)
+const cheapest = Math.min(...gunIds.map(id => gunSpec(id).price))
+const blank = () => ({ armory: false, installAt: null, coins: 0, owned: [], equipped: [], ammo: {}, story: '', finale: '' })
 export { gunIds }
 // The world hotbar holds fists and up to this many guns.
 export const carryLimit = 4
@@ -12,7 +17,11 @@ export function createSave(storage = null) {
   let data = blank()
   try {
     const stored = JSON.parse(storage?.getItem(coins.storageKey) ?? 'null')
-    if (stored) data = { ...data, ...stored, ammo: { ...stored.ammo } }
+    if (stored) {
+      data = { ...data, ...stored, ammo: { ...stored.ammo } }
+      // Legacy saves that already left Eco install on the first frame at home.
+      if (stored.armory === undefined && (stored.story || stored.finale)) data.installAt = 0
+    }
   } catch { /* storage blocked or corrupt: start fresh */ }
   if (!Number.isSafeInteger(data.coins) || data.coins < 0) data.coins = 0
   // Guns from the old Gun Shop are gone: their price comes back as coins.
@@ -20,9 +29,15 @@ export function createSave(storage = null) {
   data.coins += refund
   if (!['told', 'skipped'].includes(data.story)) data.story = ''
   if (!['ready', 'complete'].includes(data.finale)) data.finale = ''
+  if (!data.story && !data.finale) {
+    data.armory = false
+    data.installAt = null
+  }
   data.owned = data.owned.filter(id => gunSpec(id))
   data.equipped = data.equipped.filter(id => data.owned.includes(id)).slice(0, carryLimit)
   for (const id of Object.keys(data.ammo)) if (!gunSpec(id)) delete data.ammo[id]
+  const stranded = data.armory && !data.finale && !data.owned.length && data.coins < cheapest
+  if (stranded) data.coins = cheapest
   const listeners = new Set()
   function changed() {
     try { storage?.setItem(coins.storageKey, JSON.stringify(data)) } catch { /* see above */ }
@@ -30,11 +45,29 @@ export function createSave(storage = null) {
   }
   const save = {
     get coins() { return data.coins },
-    owns: id => data.owned.includes(id),
-    isEquipped: id => data.equipped.includes(id),
+    get armory() { return data.armory },
+    // The story can finish while still in Eco. Only the bedroom starts the clock.
+    updateArmory(now) {
+      if (data.armory || save.chapter === 'tour') return false
+      if (data.installAt === null) {
+        data.installAt = now + coins.installDelay * 1000
+        changed()
+      }
+      if (now < data.installAt) return false
+      data.armory = true
+      data.installAt = null
+      data.coins += starterFunds
+      changed()
+      return true
+    },
+    get needsGun() {
+      return save.chapter === 'truck' && !save.loadout.some(id => save.ammo(id) > 0)
+    },
+    owns: id => data.armory && data.owned.includes(id),
+    isEquipped: id => data.armory && data.equipped.includes(id),
     // Equipped guns in the shop's order, for hotbar slots 2 to 5.
-    get loadout() { return gunIds.filter(id => data.equipped.includes(id)) },
-    ammo: id => data.ammo[id] ?? 0,
+    get loadout() { return data.armory ? gunIds.filter(id => data.equipped.includes(id)) : [] },
+    ammo: id => save.owns(id) ? data.ammo[id] ?? 0 : 0,
     get refunded() { return refund },
     // Her story is told once: '' until then, and 'told' or 'skipped' after.
     get story() { return data.story },
@@ -73,6 +106,7 @@ export function createSave(storage = null) {
     // Returns 'ok', or why not: 'owned', 'coins', 'unknown'. A bought gun
     // goes on the hotbar if there is room.
     buy(id) {
+      if (!data.armory) return 'locked'
       const gun = gunSpec(id)
       if (!gun) return 'unknown'
       if (save.owns(id)) return 'owned'
@@ -92,11 +126,17 @@ export function createSave(storage = null) {
       changed()
       return true
     },
+    // When every gun is dry and no pack is affordable, offer a rescue refill.
+    ammoPrice(id) {
+      if (save.owns(id) && data.owned.every(other => !save.ammo(other) && data.coins < gunSpec(other).ammo.price)) return 0
+      return gunSpec(id).ammo.price
+    },
     buyAmmo(id) {
       const gun = gunSpec(id)
       if (!gun || !save.owns(id)) return 'owned'
-      if (data.coins < gun.ammo.price) return 'coins'
-      data.coins -= gun.ammo.price
+      const price = save.ammoPrice(id)
+      if (data.coins < price) return 'coins'
+      data.coins -= price
       data.ammo[id] = save.ammo(id) + gun.ammo.rounds
       changed()
       return 'ok'
@@ -107,6 +147,7 @@ export function createSave(storage = null) {
       changed()
     },
     useAmmo(id, rounds = 1) {
+      if (!save.owns(id)) return
       data.ammo[id] = Math.max(0, save.ammo(id) - rounds)
       changed()
     },
@@ -115,29 +156,9 @@ export function createSave(storage = null) {
       return () => listeners.delete(listener)
     },
   }
-  if (refund) changed()
+  if (refund || stranded) changed()
   return save
 }
 
 // The one save the game and the PC's shop share.
 export const save = createSave(typeof window === 'undefined' ? null : window.localStorage)
-
-// Coins picked up on this trip: banked when he gets home, lost if he dies.
-export function createPurse(target = save) {
-  let carried = 0
-  return {
-    get carried() { return carried },
-    add(amount) { carried += amount },
-    bank() {
-      const amount = carried
-      target.deposit(amount)
-      carried = 0
-      return amount
-    },
-    lose() {
-      const amount = carried
-      carried = 0
-      return amount
-    },
-  }
-}

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { coins, player, world, yard } from '../src/config.js'
+import { player, world, yard } from '../src/config.js'
 import { createLayout, sightHeight } from '../src/world/layout.js'
 import { createRotation } from '../src/world/rotation.js'
 import { createRandom } from '../src/world/random.js'
@@ -88,18 +88,15 @@ test('the gate is open and the full track and infield are clear and reachable on
   assert.equal(terrain.groundRay({ y: 2 },{ y: 1 },10),10)
 })
 
-test('yard loot is reachable, the figure is hidden behind solid cover, and no pile blocks the field', () => {
+test('the yard figure is reachable and hidden behind solid cover', () => {
   const sites = new Set()
   for (const seed of [1,2,3,11,59,112,705,666009]) {
-    const { boxes, door, figure, grid, half, loot, opaque, reach, spawn } = createLayout(seed, 0, schoolyard)
-    assert.equal(loot.length, coins.piles)
+    const { boxes, door, figure, grid, half, opaque, reach, spawn } = createLayout(seed, 0, schoolyard)
     assert.ok(Math.hypot(door.x-figure.x,door.z-figure.z) >= world.figureDistance)
     assert.ok(!segmentClear(boxes.filter(opaque),spawn.x,spawn.z,figure.x,figure.z,0,sightHeight))
-    for (const p of [...loot,figure]) {
-      assert.ok(schoolyard.loot.allowed(p.x,p.z))
-      assert.ok(Number.isFinite(reach[grid.index(p.x,p.z)]))
-      assert.ok(!collide({ ...p },player.radius,boxes,half))
-    }
+    assert.ok(schoolyard.loot.allowed(figure.x,figure.z))
+    assert.ok(Number.isFinite(reach[grid.index(figure.x,figure.z)]))
+    assert.ok(!collide({ ...figure },player.radius,boxes,half))
     sites.add(grid.index(figure.x,figure.z))
   }
   assert.ok(sites.size > 1)

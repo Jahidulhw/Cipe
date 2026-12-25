@@ -78,7 +78,7 @@ export function createStones({ scene, sounds, place }) {
       mesh.position.set(from.x, from.y, from.z)
       scene.add(mesh)
       flying.push({ stone, mesh })
-      sounds?.throw()
+      sounds?.tossStone()
       return stone
     },
     update(dt) {

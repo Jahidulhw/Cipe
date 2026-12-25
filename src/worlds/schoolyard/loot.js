@@ -8,5 +8,4 @@ export const loot = {
     // Leave the entire track and turf open, including the bend runoffs.
     return Math.abs(x - track.x) > track.w / 2 + 0.5 || Math.abs(z - track.z) > track.d / 2 + 0.5
   },
-  coinHeight: () => 0.01,
 }

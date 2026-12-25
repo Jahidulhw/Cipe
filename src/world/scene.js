@@ -5,7 +5,6 @@ import {
 import { trophies, world } from '../config.js'
 export { createMonsterBody } from './creatures/body.js'
 import { lowGraphics } from '../worlds/index.js'
-import { createCoinField } from './coins.js'
 
 // One of Cipe's figures as plain shapes: a base, a body and a head.
 export function createFigure(color, height = trophies.height) {
@@ -52,15 +51,13 @@ export async function buildWorld(layout, renderer, pause) {
   figureShadow.position.set(layout.figure.x, baseY + 0.01, layout.figure.z)
   scene.add(figure, figureShadow)
 
-  const field = createCoinField(scene, layout)
   function animate(dt) {
     look.update(dt)
-    field.animate(dt)
   }
 
   let time = 0
   return {
-    scene, door, figure, loot: field.loot, animate, finishFrame: look.finishFrame, look,
+    scene, door, figure, animate, finishFrame: look.finishFrame, look,
     turn(sounds, how) { map.turn({ look, sounds }, how) },
     // Colour of the figure hidden here: the shelf slot it will fill.
     paintFigure(color) {

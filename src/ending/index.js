@@ -35,7 +35,6 @@ export async function createFinalVisit(world, { sounds, speaker, keepsake, from 
   bloom.hush = true
   const bay = breakBay(built, renderer, garden)
   music.hush()
-  built.loot.length = 0
   built.takeFigure()
 
   const voice = createVoice({
@@ -138,7 +137,7 @@ export async function createFinalVisit(world, { sounds, speaker, keepsake, from 
 
   const { glow } = carried, begin = starts.later
   return {
-    body, bloom, actor, boss, speaker, touring: true, finale: true, rewards: false,
+    body, bloom, actor, boss, speaker, touring: true, finale: true,
     begin: from ? { at: begin.him, her: begin.her } : null,
     get carries() { return !bloom.grown },
     get glow() { return glow[defense.result] ?? glow.dim },

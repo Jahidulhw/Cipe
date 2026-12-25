@@ -47,7 +47,7 @@ resize()
 window.addEventListener('resize', resize)
 createRoom(scene)
 const services = {}
-const desktop = await createDesktop(() => { needsRender = true }, leavePC, services)
+const desktop = await createDesktop(() => { needsRender = true }, leavePC, services, save)
 const [screen, cipe] = await Promise.all([applySurfaces(scene, renderer, desktop.texture), loadCipe()])
 const computer = createComputerView(camera, screen)
 // Sitting in the chair faces the middle of the curved monitor.
@@ -167,6 +167,10 @@ function roomPrompt() {
 function frameLoop(time) {
   const dt = Math.min((time - previousTime) / 1000, player.maxStepSeconds)
   previousTime = time
+  // The installation must also run while he sits at an idle PC.
+  if (journey && !journey.away && controls.playing() && save.updateArmory(Date.now())) {
+    if (!computer.focused) journey.say('1 new app installed · Funds received', 5)
+  }
   // At the PC the view is fixed. The browser composites the windows and
   // video, so only redraw the room for a resize, clock tick or falling item.
   if (!needsRender && (!controls.playing() || (computer.focused && !items.moving))) return
