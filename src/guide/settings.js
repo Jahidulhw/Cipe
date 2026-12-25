@@ -179,12 +179,10 @@ export const guide = {
   },
 
   // Her story. It plays on the first trip to this map, until it has been told
-  // or skipped once. While developing, add ?tour to the address to see it
+  // once. While developing, add ?tour to the address to see it
   // again.
   tour: {
     map: 'aero-bay',
-    // Hold this key to skip.
-    skip: { key: 'KeyX', label: 'X', hold: 0.7 },
     // Behind the door: which side she looks out from (1 is the right when you
     // face the door), how far back she stands, and how far past the door the
     // middle of her face comes. She waits before the first "psst", and calls

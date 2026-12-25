@@ -40,7 +40,7 @@ export function createStory({ sounds, save, search = '' }) {
   }
 
   // Her story, from the door or from a later part.
-  async function tell({ built, layout, sounds: soundtrack, pause, blood, stain, trip, bodies }) {
+  async function tell({ built, layout, sounds: soundtrack, pause, blood, stain, trip }) {
     const { scene } = built
     const body = createBody()
     const place = createPlace(layout)
@@ -56,46 +56,35 @@ export function createStory({ sounds, save, search = '' }) {
     props.her = visitor.rig
     body.hands = start?.hands ?? null
     const hints = createHints({ actor, eyes, body })
-    // Only if he skips it. Otherwise the clown waits for the next trip.
-    const boss = createBoss({ scene, actor, eyes, layout, blood, speaker, sounds, music: soundtrack, trip, body, stain })
-    let over = false, skipped = false
+    let over = false
     return {
       body, visitor,
-      get touring() { return !skipped && visitor.touring },
+      get touring() { return visitor.touring },
       // The day has broken, so she is gone: from here on it has been told.
       get over() { return over },
       // He has her flower on him once he has picked it up again.
-      get carries() { return skipped || (over && !props.flower.lies) },
-      get glow() { return skipped || over || visitor.tour.scene === 'gone' ? glow.dim : glow.given },
+      get carries() { return (over && !props.flower.lies) },
+      get glow() { return over || visitor.tour.scene === 'gone' ? glow.dim : glow.given },
       // Where Cipe begins, if not at the door, and where she is from there.
       begin: start ? { at: start.him, her: start.her } : null,
       start() {
         visitor.start()
         return true
       },
-      // Returns 'end' when her story is over, or 'skip' when he skipped it.
+      // Returns 'end' when her story is over.
       update(dt, seen) {
         const { cipe, yaw, view } = seen, { tour } = visitor
         props.camera = view
         props.update(dt, cipe)
-        const told = skipped ? null : visitor.update(dt, seen)
+        const told = visitor.update(dt, seen)
         if (!over && tour.scene === 'turn') {
           over = true
           finished('told')
         }
-        if (dt > 0 && !skipped) hints.update(dt, { cipe, view, part: tour.part, scene: tour.scene })
-        boss.update(dt, cipe, view)
+        if (dt > 0) hints.update(dt, { cipe, view, part: tour.part, scene: tour.scene })
         actor.update(dt, cipe)
         speaker.update(cipe, yaw)
         return told
-      },
-      skip() {
-        skipped = true
-        visitor.skip()
-        hints.leave()
-        props.clear()
-        bodies.boss = boss.arrive
-        finished('skipped')
       },
       pause(on) {
         visitor.pause(on)
@@ -104,13 +93,12 @@ export function createStory({ sounds, save, search = '' }) {
       leave() {
         visitor.leave()
         hints.leave()
-        boss.leave()
         speaker.silence()
         actor.dispose()
         props.dispose()
       },
-      actor, hints, speaker, boss,
-      get state() { return { ...visitor.state, ask: body.ask, hands: body.hands, hint: hints.state, skipped } },
+      actor, hints, speaker,
+      get state() { return { ...visitor.state, ask: body.ask, hands: body.hands, hint: hints.state } },
     }
   }
 
@@ -143,7 +131,6 @@ export function createStory({ sounds, save, search = '' }) {
         speaker.update(cipe, yaw)
         return null
       },
-      skip() {},
       pause(on) {
         bloom?.pause(on)
         speaker.pause(on)

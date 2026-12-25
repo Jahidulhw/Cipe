@@ -35,7 +35,6 @@ import { guide as guideSettings } from '../guide/settings.js'
 import { deliveries } from '../truck/settings.js'
 
 const { clamp, damp, lerp, smoothstep } = MathUtils
-const tourKey = guideSettings.tour.skip.key
 const angleDelta = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 
 const restTurn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2)
@@ -716,11 +715,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // Input while beyond the door. The room's own handlers ignore these keys out here.
   document.addEventListener('keydown', event => {
     keys.add(event.code)
-    if (import.meta.env.DEV && controls.active() && !event.repeat) {
+    if (import.meta.env.DEV && save.chapter !== 'tour' && controls.active() && !event.repeat) {
       if (event.code === 'KeyT') return finishChase()
       if (event.code === 'KeyK') return replay('finale')
     }
-    if (import.meta.env.DEV && event.code === 'KeyM' && space === 'room' && controls.active() && !event.repeat && !busy()) {
+    if (import.meta.env.DEV && save.chapter !== 'tour' && event.code === 'KeyM' && space === 'room' && controls.active() && !event.repeat && !busy()) {
       if (doorway.open || doorway.angle || w?.entered || holding) return hud.say('Close the door first.')
       const next = rotation.cycle()
       hud.say(`Next door · ${next.name}`)
@@ -1356,7 +1355,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (w.third) placeFollow(dt)
     const view = viewNow()
     built.update(dt, run.locked)
-    const told = busy() ? null : w.story?.update(dt, { cipe: camera.position, yaw: camera.rotation.y, view, skip: controls.active() && keys.has(tourKey) })
+    const told = busy() ? null : w.story?.update(dt, { cipe: camera.position, yaw: camera.rotation.y, view })
     if (w.story) hud.fade(Math.max(fade, w.story.body.dark))
     w.guest?.update(busy() ? 0 : dt, { cipe: camera.position, yaw: camera.rotation.y })
     w.blood?.update(dt, camera.position, w.pace, w.air)
@@ -1376,13 +1375,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         fadeTo(0, null)
       })
     }
-    if (told === 'skip') fadeTo(1, () => {
-      w.story.skip()
-      w.posture.reset()
-      explain()
-      fadeTo(0, null)
-    })
-
     // While sealed the objective is the current wave. Afterward point home.
     hud.encounter(w.story?.encounter ?? (w.story?.touring ? { locked: false } : run), horde.list, horde.types)
     hud.homeward(run.locked ? null : homeMarker(view, camera.position, layout.door, innerWidth, innerHeight))

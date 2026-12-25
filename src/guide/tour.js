@@ -612,12 +612,6 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     get progress() { return way ? s / way.length : 0 },
     get waiting() { return !done && facing === him && since > 0 && apart() > tour.near },
     get name() { return known ? settings.name : '???' },
-    // The end of it, wherever she is.
-    skip() {
-      if (done) return
-      done = true
-      voice.stop()
-      Object.assign(body, createBody(), { arms: body.arms })
-    },
+
   }
 }

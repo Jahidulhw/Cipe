@@ -15,18 +15,17 @@ export function arrowTo(view, p, width, height) {
   return { angle, x: width / 2 + Math.sin(angle) * width * 0.4, y: height / 2 - Math.cos(angle) * height * 0.27 }
 }
 
-// Her subtitles, how to skip, and the arrow.
-export function createGuideHud({ skip }, root = document.body) {
+// Her subtitles, and the arrow.
+export function createGuideHud(root = document.body) {
   const hud = document.createElement('div')
   hud.id = 'guide'
   hud.innerHTML = `
     <div class="guide-line" role="status"><b></b><span></span></div>
-    <div class="guide-skip"><kbd>${skip.label}</kbd><span>Hold to skip the tour</span><i></i></div>
     <div class="guide-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 12h-5v10H9V12H4Z" fill="currentColor"/></svg><b></b></div>`
   root.append(hud)
   const $ = selector => hud.querySelector(selector)
   const line = $('.guide-line'), name = $('.guide-line b'), words = $('.guide-line span')
-  const hint = $('.guide-skip'), hold = $('.guide-skip i'), arrow = $('.guide-arrow'), who = $('.guide-arrow b'), point = $('.guide-arrow svg')
+  const arrow = $('.guide-arrow'), who = $('.guide-arrow b'), point = $('.guide-arrow svg')
   const state = {}
   // Only touch the page when something changed.
   function set(key, value, apply) {
@@ -36,11 +35,6 @@ export function createGuideHud({ skip }, root = document.body) {
   }
   return {
     show(on) { set('on', on, v => hud.classList.toggle('on', v)) },
-    // How long he has held the key, from 0 to 1, or null once it can't be skipped.
-    skipping(share) {
-      set('hint', share !== null, v => hint.classList.toggle('shown', v))
-      if (share !== null) set('hold', Math.round(share * 50), v => { hold.style.width = `${v * 2}%` })
-    },
     say(speaker, caption) {
       set('shown', Boolean(caption), v => line.classList.toggle('shown', v))
       if (!caption) return

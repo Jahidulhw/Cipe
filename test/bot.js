@@ -100,7 +100,7 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
     else if (scene === 'bench' && !body.seat) own.to = gap(cipe, place.bench.at(0.45, 0.6)) > 0.5 ? place.bench.at(0.45, 0.6) : null
     if (body.seat && scene !== 'walk') own.to = null // he sits until she sets off
     if (scene === 'turn') Object.assign(own, { to: homeward(), look: { ...homeward(), y: cipe.y - 0.4 }, speed: world.walk * 1.3 })
-    const { look, to, speed, skip, obey } = { ...own, ...plan({ tour, her, cipe, time, near, body, place }) }
+    const { look, to, speed, obey } = { ...own, ...plan({ tour, her, cipe, time, near, body, place }) }
     if (look) {
       const dx = look.x - cipe.x, dz = look.z - cipe.z, turn = 4 * dt
       yaw += Math.max(-turn, Math.min(turn, wrap(Math.atan2(-dx, -dz) - yaw)))
@@ -137,7 +137,6 @@ export async function play(plan = () => ({}), { stop = 200, after = false, each,
     const eye = posture.update(dt, body, cipe, place.elevation)
     cipe.y = place.elevation(cipe.x, cipe.z) + eye
     Object.assign(body.arms, { x: cipe.x - 0.4 * Math.sin(yaw), y: cipe.y - 0.35, z: cipe.z - 0.4 * Math.cos(yaw), yaw })
-    if (skip) tour.skip()
     const falling = her.trip !== null
     if (parts.at(-1) !== tour.part) parts.push(tour.part)
     if (tour.part === 'turn') {

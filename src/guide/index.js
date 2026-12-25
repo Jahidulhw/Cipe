@@ -11,14 +11,13 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 0))
 // The tour guide in the game. She is loaded with the first world that needs
 // her, kept for the session, and stands in one world at a time.
 export function createGuide({ sounds, settings = guide }) {
-  const { tour: spec } = settings
   let loading = null, music = null
   function load() {
     loading ??= loadGuide(settings).then(rig => {
       const voice = createVoice({ sounds, settings, duck: (level, ease) => music?.duck?.(level, ease) })
       // Lines asked for before this is through are made on the spot.
       voice.prepare(pause)
-      return { rig, voice, hud: createGuideHud(spec) }
+      return { rig, voice, hud: createGuideHud() }
     })
     return loading
   }
@@ -39,7 +38,7 @@ export function createGuide({ sounds, settings = guide }) {
       if (at) tour.stage.put(...at)
       const lens = new Vector3(), toward = new Vector3()
       const sight = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: -1 }
-      let started = false, ended = false, held = 0, frames = 0
+      let started = false, ended = false, frames = 0
       music = soundtrack
       scene.add(rig.root)
       rig.root.visible = true
@@ -54,13 +53,9 @@ export function createGuide({ sounds, settings = guide }) {
           started = true
           hud.show(true)
         },
-        // cipe is his head, view the active camera, and skip whether the key
-        // is down. Returns 'end' in the frame the tour ends, and 'skip' once
-        // he has held the key: then the game fades out and calls skip().
-        update(dt, { cipe, yaw, view, skip }) {
+        update(dt, { cipe, yaw, view }) {
           if (dt <= 0 || !started || ended) return null
           if (++frames === 4) culled(true)
-          held = skip && !tour.done && tour.scene !== 'turn' ? held + dt : 0
           view.getWorldPosition(lens)
           view.getWorldDirection(toward)
           Object.assign(sight, { x: lens.x, y: lens.y, z: lens.z, dx: toward.x, dy: toward.y, dz: toward.z })
@@ -72,24 +67,13 @@ export function createGuide({ sounds, settings = guide }) {
           rig.root.visible = tour.scene === 'carried' || lens.distanceTo(head) > 0.42
 
           hud.say(tour.name, voice.caption)
-          // No reminder in the quiet scenes, but the key still works there.
-          const still = ['quiet', 'loss', 'gone'].includes(tour.scene) && !held
-          hud.skipping(tour.done || still || tour.scene === 'turn' ? null : held / spec.skip.hold)
           hud.point(tour.name, tour.done || ['carried', 'loss', 'gone', 'turn'].includes(tour.scene) || (tour.scene === 'peek' && !voice.caption) ? null : arrowTo(view, head, innerWidth, innerHeight))
           if (tour.done) {
             ended = true
             hud.point('', null)
             return 'end'
           }
-          return held >= spec.skip.hold ? 'skip' : null
-        },
-        skip() {
-          tour.skip()
-          ended = true
-          rig.root.visible = false
-          hud.say('', null)
-          hud.skipping(null)
-          hud.point('', null)
+          return null
         },
         pause: on => voice.pause(on),
         leave() {

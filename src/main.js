@@ -98,7 +98,7 @@ export function startGame({ session, alarm, third }) {
       syncGuns()
       if (id && id !== 'fist' && items.item(id)) items.equip(id)
     })
-    if (import.meta.env.DEV) createReplay({ active: controls.active, play: journey.replay })
+    if (import.meta.env.DEV && save.chapter !== 'tour') createReplay({ active: controls.active, play: journey.replay })
   }
   syncGuns()
   save.subscribe(syncGuns)

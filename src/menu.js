@@ -5,7 +5,7 @@ const byId = id => document.getElementById(id)
 const menu = byId('menu')
 const choices = [...byId('home').querySelectorAll('button')]
 const captions = {
-  home: '5 more\nminutes...',
+  home: 'Hi, Chat!',
   options: 'Why am I\nso loud?',
   online: 'I brought\nsnacks.',
   loading: 'Who set\nthat alarm?!',
