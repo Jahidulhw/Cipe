@@ -14,5 +14,4 @@ body:not(.playing) #opening, .waking #opening { display: none; }
   content: attr(data-label); display: block; font: 800 11px Nunito, sans-serif;
   color: #eee4ff; text-transform: uppercase; letter-spacing: .12em; margin-bottom: 3px;
 }
-#opening small { display: block; color: #ddd2ef; margin-bottom: 5px; }
 body:not(.playing) #room-task, :is(.in-world,.waking,.bare,.at-pc) #room-task { display: none; }

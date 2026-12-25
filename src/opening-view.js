@@ -1,8 +1,7 @@
-import { Box3, Mesh, MeshBasicMaterial, PlaneGeometry, CanvasTexture } from 'three'
-import { door, room } from './config.js'
+import { Mesh, MeshBasicMaterial, PlaneGeometry, CanvasTexture } from 'three'
+import { door, morning, room } from './config.js'
 import { guide } from './guide/settings.js'
 import { createVoice } from './guide/voice.js'
-import { inspectionTarget } from './opening.js'
 import { lines } from './opening-lines.js'
 import './opening.css'
 
@@ -28,37 +27,50 @@ function underDoor(scene) {
   return pool
 }
 
-export function openingView({ opening, scene, screen, desktop, camera, controls, computer, journey, doorway }) {
-  scene.updateMatrixWorld(true)
-  const pillow = new Box3().setFromObject(scene.getObjectByName('movablePillow'), true).expandByScalar(.06)
+export function openingView({ opening, scene, screen, desktop, camera, controls, computer, journey, doorway, ceilingLight, items }) {
   const notice = document.createElement('aside')
   notice.id = 'opening'
   notice.dataset.label = lines.task
   const title = document.createElement('strong'), list = document.createElement('div')
   notice.append(title, list)
   document.body.append(notice)
-  const ids = Object.keys(lines.objects)
+  const tasks = Object.values(lines.tasks)
   const ping = new Audio('/message.wav')
   const voice = createVoice({ sounds: journey.sounds, settings: { ...guide, voice: { ...guide.voice, hum: .26 } } })
   const source = { x: -room.width / 2 - .2, y: 1.1, z: door.z }
   const tint = screen.material.color.clone()
-  let last, glow, count = -1, pulse = 0
-  function target() {
-    return !controls.resting() && controls.active() ? inspectionTarget(camera, pillow, opening) : null
+  let last, glow, count = opening.count, pulse = 0, checked = 0
+  // The current task, with the finished ones ticked off under it.
+  function showTasks() {
+    const current = checked > 0 ? count - 1 : count
+    title.textContent = (checked > 0 ? '✓ ' : '') + tasks[current].title + ' ' + (current + 1) + '/' + tasks.length
+    list.replaceChildren(...tasks.slice(0, current).map(task => {
+      const row = document.createElement('div')
+      row.className = 'checked'
+      row.textContent = '✓ ' + task.title
+      return row
+    }))
   }
   return {
-    target,
     pause(on) { voice.pause(on) },
     update(dt) {
-      opening.update(dt, { focused: computer.focused, standing: !controls.resting(), away: journey.away })
+      opening.update(dt, { focused: computer.focused, standing: !controls.resting(), away: journey.away,
+        lightOn: ceilingLight.on, holding: items.holding })
       const phase = opening.phase
-      const n = ids.filter(opening.seen).length
-      if (phase !== last || count !== n) {
+      if (count !== opening.count) {
+        count = opening.count
+        checked = morning.checked
+        journey.say(tasks[count - 1].done, morning.line)
+        showTasks()
+      } else if (checked > 0 && (checked -= dt) <= 0) {
+        if (phase === 'tasks') showTasks()
+        else list.replaceChildren()
+      }
+      if (phase !== last) {
         notice.hidden = false
-        count = n
-        if (last !== phase) desktop.notifyViewer(phase === 'pc' ? lines : null)
+        desktop.notifyViewer(phase === 'pc' ? lines : null)
         if (phase === 'pc') {
-          if (last === 'look') ping.play().catch(() => {})
+          if (last === 'tasks') ping.play().catch(() => {})
           pulse = 2
           voice.prepare(undefined, ['hum'])
         }
@@ -77,19 +89,7 @@ export function openingView({ opening, scene, screen, desktop, camera, controls,
           return
         }
         last = phase
-        list.replaceChildren()
-        if (phase === 'look') {
-          title.textContent = lines.look + ' ' + n + '/' + ids.length
-          const help = document.createElement('small')
-          help.textContent = lines.inspect
-          list.append(help)
-          for (const id of ids) {
-            const row = document.createElement('div')
-            row.textContent = (opening.seen(id) ? '✓ ' : '○ ') + lines.objects[id][0]
-            row.classList.toggle('checked', opening.seen(id))
-            list.append(row)
-          }
-        }
+        if (phase === 'tasks') showTasks()
         if (phase === 'noise') title.textContent = lines.leave
         if (phase === 'door') title.textContent = lines.door
       }
@@ -97,7 +97,7 @@ export function openingView({ opening, scene, screen, desktop, camera, controls,
         pulse = Math.max(0, pulse - dt)
         screen.material.color.copy(tint).multiplyScalar(1 + pulse * .65)
       }
-      if (phase === 'pc') {
+      if (phase === 'pc' && checked <= 0) {
         const instruction = computer.focused ? (opening.watching ? '' : lines.watch) : lines.pc
         notice.hidden = !instruction
         if (title.textContent !== instruction) title.textContent = instruction

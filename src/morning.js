@@ -3,7 +3,8 @@ import { furniture, morning } from './config.js'
 
 // The opening shot watches Cipe from the side of the bed. The eye camera still
 // follows the normal bed-to-standing pose and ends up looking at the switch.
-export function startMorning({ camera, controls, scene, ceilingLight, alarm }) {
+// lit: the light was already on when he last played, so it stays on.
+export function startMorning({ camera, controls, scene, ceilingLight, alarm, lit = false }) {
   const plate = scene.getObjectByName('lightSwitch').getWorldPosition(new Vector3())
   const projected = new Vector3()
   const startLook = new Quaternion()
@@ -27,7 +28,7 @@ export function startMorning({ camera, controls, scene, ceilingLight, alarm }) {
   let blend = 0
   camera.position.copy(startPosition)
   camera.lookAt(plate)
-  ceilingLight.set(false)
+  ceilingLight.set(lit)
   controls.lieDown(true)
   document.body.classList.add('waking')
   fade.style.opacity = 1
@@ -62,7 +63,7 @@ export function startMorning({ camera, controls, scene, ceilingLight, alarm }) {
           shot.lookAt(plate)
           closeLook.copy(shot.quaternion)
           document.body.classList.remove('waking')
-          objective.hidden = false
+          objective.hidden = lit
         }
       } else time += dt
       const open = 1 - MathUtils.smoothstep(time, 0, morning.blink)

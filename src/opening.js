@@ -1,5 +1,5 @@
 import { Box3, Ray, Vector3 } from 'three'
-import { furniture } from './config.js'
+import { furniture, morning } from './config.js'
 import { lines } from './opening-lines.js'
 
 export function roomTask(save, doorOpen) {
@@ -11,42 +11,46 @@ export function roomTask(save, doorOpen) {
   return save.needsGun ? lines.equip : lines.chase
 }
 
-const checks = Object.keys(lines.objects)
+const tasks = Object.keys(lines.tasks)
 export function createOpening(save, multiplayer = false) {
-  const seen = new Set(checks.filter(id => save.inspected.includes(id)))
-  let phase = multiplayer || save.opened ? 'done' : seen.size === checks.length ? 'pc' : 'look'
+  // Tasks are done in order, so the saved ones only count up to the first gap.
+  const gap = tasks.findIndex(id => !save.inspected.includes(id))
+  let count = gap < 0 ? tasks.length : gap
+  let phase = multiplayer || save.opened ? 'done' : count === tasks.length ? 'pc' : 'tasks'
   let elapsed = 0, started = false, clip
   function finish() {
     phase = 'door'
     clip = null
     save.finishOpening()
   }
+  function complete(id) {
+    if (phase !== 'tasks' || tasks[count] !== id) return false
+    count++
+    save.inspect(tasks.slice(0, count))
+    if (count === tasks.length) phase = 'pc'
+    return true
+  }
   return {
     get phase() { return phase },
     get locked() { return phase !== 'door' && phase !== 'done' },
     get watching() { return Boolean(clip?.running()) },
-    seen: id => seen.has(id),
-    inspect(id) {
-      if (phase !== 'look' || seen.has(id) || !checks.includes(id)) return false
-      seen.add(id)
-      save.inspect([...seen])
-      if (seen.size === checks.length) phase = 'pc'
-      return true
-    },
-    leavePC() {
-      if (phase === 'pc') phase = 'noise'
-    },
-    approachDoor() {
-      if (phase === 'pc') finish()
-    },
+    // How many tasks are done, and the one to do now.
+    get count() { return count },
+    get task() { return phase === 'tasks' ? tasks[count] : null },
+    complete,
     watch(video) {
       if (phase !== 'pc') return
       elapsed = 0
       started = false
       clip = video
     },
-    update(dt, { focused, standing, away }) {
+    update(dt, { focused, standing, away, lightOn, holding }) {
       if (phase === 'done') return
+      if (phase === 'tasks') {
+        if (lightOn) complete('lights')
+        if (holding === 'pillow') complete('pillow')
+        return
+      }
       if (phase === 'door') {
         if (away) phase = 'done'
         return
@@ -68,23 +72,15 @@ export function createOpening(save, multiplayer = false) {
   }
 }
 
-// Use the actual pillow bounds and the dimensions of the two fixed fixtures.
-export function inspectionTarget(camera, pillow, opening) {
-  if (opening.phase !== 'look') return null
-  const { shelves: s, dresser: d } = furniture, m = d.mirror
-  const ray = new Ray(camera.position, camera.getWorldDirection(new Vector3()))
-  const boxes = {
-    shelf: new Box3().setFromCenterAndSize(new Vector3(s.x, (s.bottom + s.top) / 2, s.z), new Vector3(s.d, s.top - s.bottom, s.w)),
-    mirror: new Box3().setFromCenterAndSize(new Vector3(d.x, d.h + m.rise + m.h / 2, d.z + m.z), new Vector3(m.w, m.h, m.d)),
-    pillow,
-  }
-  let nearest = 2.4, target = null
-  for (const id of checks) {
-    const hit = ray.intersectBox(boxes[id], new Vector3())
-    if (hit && hit.distanceTo(ray.origin) < nearest) {
-      nearest = hit.distanceTo(ray.origin)
-      target = id
-    }
-  }
-  return opening.seen(target) ? null : target
+// Whether he is close to the mirror and looking at its glass.
+const mirrorBox = new Box3()
+const ray = new Ray()
+const point = new Vector3()
+export function mirrorInView(camera) {
+  const { dresser: d } = furniture, m = d.mirror
+  mirrorBox.min.set(d.x - m.w / 2, d.h + m.rise, d.z + m.z - m.d / 2)
+  mirrorBox.max.set(d.x + m.w / 2, d.h + m.rise + m.h, d.z + m.z + m.d / 2)
+  ray.origin.copy(camera.position)
+  camera.getWorldDirection(ray.direction)
+  return Boolean(ray.intersectBox(mirrorBox, point)) && point.distanceTo(ray.origin) < morning.mirrorReach
 }

@@ -1,4 +1,4 @@
-import { createOpening, roomTask } from './opening.js'
+import { createOpening, mirrorInView, roomTask } from './opening.js'
 import { openingView } from './opening-view.js'
 import { lines } from './opening-lines.js'
 import { ACESFilmicToneMapping, Box3, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Vector3, WebGLRenderer } from 'three'
@@ -101,9 +101,9 @@ export function startGame({ session, alarm, third }) {
     task.dataset.label = lines.task
     task.hidden = true
     document.body.append(task)
-    intro = startMorning({ camera, controls, scene, ceilingLight, alarm })
+    intro = startMorning({ camera, controls, scene, ceilingLight, alarm, lit: opening.locked && opening.count > 0 })
     journey = createJourney({ prologue: opening, renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
-    if (opening.locked) prologue = openingView({ opening, scene, screen, desktop, camera, controls, computer, journey, doorway })
+    if (opening.locked) prologue = openingView({ opening, scene, screen, desktop, camera, controls, computer, journey, doorway, ceilingLight, items })
     // Home through the door with a gun in hand: it stays in hand.
     journey.onHome(id => {
       syncGuns()
@@ -121,11 +121,15 @@ export function startGame({ session, alarm, third }) {
 
 function leavePC() {
   if (!computer.using) return
-  opening?.leavePC()
   computer.leave()
   desktop.update(false)
   controls.switchMouse()
 }
+
+// The morning tasks go in order: the pillow stays put until its turn.
+const tooEarly = () => Boolean(opening?.task) && opening.task !== 'pillow' && items.aimed === 'pillow'
+const atMirror = () => opening?.task === 'mirror' && controls.active() && !controls.resting() && mirrorInView(camera)
+const sayTask = () => journey.say(lines.first + lines.tasks[opening.task].title.toLowerCase() + '.')
 
 document.addEventListener('keydown', event => {
   if (event.code === 'Escape' && !event.repeat && computer.using && controls.playing()) {
@@ -140,20 +144,19 @@ document.addEventListener('keydown', event => {
   if (slot < hands.slots) items.select(slot)
   if (event.code === 'KeyE' && opening?.locked && !controls.changingPose) {
     if (opening.phase === 'noise' && controls.seated()) return controls.getUp()
-    const id = prologue.target()
-    if (id && opening.inspect(id)) return journey.say(lines.objects[id][1], 3.2)
-    if (!controls.resting() && doorway.inView(camera)) {
-      opening.approachDoor()
-      if (opening.locked) return journey.say(lines.locked)
-      return journey.useDoor()
+    if (atMirror()) return opening.complete('mirror')
+    const atSwitch = ceilingLight.reachable(camera)
+    if (!controls.resting() && !atSwitch) {
+      if (tooEarly()) return sayTask()
+      if (doorway.inView(camera)) return journey.say(opening.task ? lines.locked : lines.pcFirst)
     }
-    if (computer.inView()) {
-      if (opening.phase === 'look') return journey.say(lines.look)
+    if (computer.inView() && !atSwitch) {
+      if (opening.task) return controls.seated() ? controls.getUp() : sayTask()
       if (!controls.seated()) return controls.sitDown(screenMiddle)
     }
   }
   // Pick up a loose item before interacting with the furniture behind it.
-  if (event.code === 'KeyE' && items.interact()) return controls.settleHead()
+  if (event.code === 'KeyE' && !tooEarly() && items.interact()) return controls.settleHead()
   if (event.code !== 'KeyE' || controls.changingPose) return
   // Seated, the monitor in view is used. Anywhere else E gets up.
   if (computer.enter()) {
@@ -178,8 +181,12 @@ function roomPrompt() {
   if (!controls.active()) return ''
   if (opening?.locked) {
     if (opening.phase === 'noise' && controls.seated()) return lines.stand
-    if (!controls.resting() && doorway.inView(camera)) return opening.phase === 'pc' ? lines.door : lines.doorCheck
-    if (computer.inView() && opening.phase === 'look') return ''
+    if (atMirror()) return lines.tasks.mirror.title
+    if (!controls.resting() && !ceilingLight.reachable(camera)) {
+      if (tooEarly()) return ''
+      if (doorway.inView(camera)) return lines.doorCheck
+    }
+    if (computer.inView() && opening.task) return controls.seated() ? lines.stand : ''
     if (computer.inView() && !controls.seated()) return lines.sit
   }
   if (computer.inView()) return 'E: Use computer'
@@ -235,9 +242,7 @@ function frameLoop(time) {
     return
   }
   if (controls.playing()) ceilingLight.update(dt)
-  const check = prologue?.target()
-  items.update(dt, { lightOn: ceilingLight.on, active: controls.active(), inspecting: Boolean(check),
-    prompt: check ? lines.check + ' ' + lines.objects[check][0] : roomPrompt() })
+  items.update(dt, { lightOn: ceilingLight.on, active: controls.active(), inspecting: atMirror() || tooEarly(), prompt: roomPrompt() })
   // A thrown item that comes down by the head lifts it on top.
   if (landing && !items.moving) controls.settleHead()
   landing = items.moving

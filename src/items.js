@@ -816,6 +816,8 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     // Phase 3: Cipe catches the player for holding an item while he looks.
     get holding() { return held()?.id ?? null },
     isHolding: () => Boolean(held()),
+    // The loose item under the reticle right now.
+    get aimed() { return aim()?.id ?? null },
     item: id => items.find(item => item.id === id),
     // Where an item would settle if dropped from height top over (x, z).
     restingPose: (id, x, z, yaw = 0, support = 'bed') => land(items.find(item => item.id === id), x, z, yaw, room.height - 0.3, support),
