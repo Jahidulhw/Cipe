@@ -1,0 +1,506 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Matrix4, Scene, Vector3, Vector4 } from 'three'
+import { coins, combat, player } from '../src/config.js'
+import { guide } from '../src/guide/settings.js'
+import { pitch } from '../src/clown/synth.js'
+import { createGuest } from '../src/truck/index.js'
+import { strikeTruck } from '../src/truck/hull.js'
+import { build } from '../src/truck/model.js'
+import { createLoop } from '../src/truck/route.js'
+import { truck } from '../src/truck/settings.js'
+import { rate, recipes } from '../src/truck/synth.js'
+import { truckModel } from '../src/truck/vehicle.js'
+import { createLayout } from '../src/world/layout.js'
+import { createHorde } from '../src/world/monsters.js'
+import { createRandom } from '../src/world/random.js'
+import { createRun } from '../src/world/run.js'
+import { segmentClear } from '../src/world/space.js'
+import { worlds } from '../src/worlds/index.js'
+import { gap, wrap } from './bot.js'
+
+const yard = worlds.find(({ id }) => id === 'schoolyard')
+
+// Just enough of a page for the signs that are painted on it.
+globalThis.document = { createElement() {
+  const canvas = { width: 0, height: 0, getContext: () => pen }
+  const pen = new Proxy({ canvas }, {
+    get: (target, key) => key in target ? target[key] : key === 'measureText' ? () => ({ width: 90 }) : String(key).startsWith('create') ? () => ({ addColorStop() {} }) : () => {},
+    set: (target, key, value) => { target[key] = value; return true },
+  })
+  return canvas
+} }
+
+// And of the browser's sound, to see what is played and when it stops.
+function fakeSound() {
+  const live = new Set(), filters = []
+  const param = () => ({ value: 1, setValueAtTime(v) { this.value = v }, linearRampToValueAtTime(v) { this.value = v }, setTargetAtTime(v) { this.value = v }, cancelScheduledValues() {} })
+  const node = () => ({ gain: param(), positionX: param(), positionY: param(), positionZ: param(), connect: to => to, disconnect() {} })
+  const context = {
+    currentTime: 0, destination: {}, createGain: node, createPanner: node,
+    createBiquadFilter() {
+      const filter = { ...node(), frequency: param(), Q: param() }
+      filters.push(filter)
+      return filter
+    },
+    createBuffer: (channels, length) => ({ duration: length / rate, copyToChannel() {} }),
+    createBufferSource() {
+      const source = {
+        ...node(), playbackRate: param(), ends: Infinity,
+        start(when = 0) {
+          if (!source.loop) source.ends = when + source.buffer.duration / source.playbackRate.value
+          live.add(source)
+        },
+        stop(when = 0) { source.ends = Math.min(source.ends, when) },
+      }
+      return source
+    },
+  }
+  return {
+    sounds: { ready: () => context }, filters,
+    pass(dt) {
+      context.currentTime += dt
+      for (const source of live) if (source.ends <= context.currentTime) {
+        live.delete(source)
+        source.onended?.()
+      }
+    },
+  }
+}
+
+// The yard with the truck in it, as the game runs it, but without a picture.
+async function visit({ seed = 4, at = [-1.5, 29], sound = fakeSound(), dt = 1 / 60 } = {}) {
+  const layout = createLayout(seed, 1, yard), scene = new Scene(), random = createRandom(seed), value = of => ({ value: of })
+  const look = { uniforms: {
+    sun: value(new Vector3(-0.6, 0.7, 0.3)), dusk: value(0), texel: value(1 / 4096), noise: value(null), shadow: value(null), lightView: value(new Matrix4()),
+    guest: value(new Matrix4()), guestLow: value(new Vector3()), guestHigh: value(new Vector3()), eyes: value([new Vector4(), new Vector4()]), warm: value(new Vector4()), tail: value(new Vector4()),
+  } }
+  const cipe = new Vector3(at[0], player.eyeHeight, at[1]), said = [], heard = [], bursts = [], horde = createHorde({ layout, rng: random })
+  const trip = { layout, targets: [], place: (type, spot, body, how) => horde.place(type, spot, cipe, body, how), get list() { return horde.list } }
+  const blood = { marks: { pool() {}, splash() {} }, spray: { burst() {} }, burst: spot => bursts.push({ ...spot }) }
+  const guest = await createGuest({ scene, look, layout, sounds: sound.sounds, blood, trip, say: text => said.push(text), random })
+  const it = {
+    guest, layout, scene, look, cipe, said, heard, bursts, horde, trip, sound, time: 0, hurts: 0,
+    get spot() { return guest.state },
+    count: name => heard.filter(one => one.name === name).length,
+    // Runs it for so many seconds, or until each() says so.
+    run(seconds, each) {
+      for (let t = 0; t < seconds; t += dt) {
+        it.time += dt
+        sound.pass(dt)
+        horde.update(dt, { player: cipe, hurt() { it.hurts++ } })
+        guest.update(dt, { cipe, yaw: 0 })
+        if (each?.()) return true
+      }
+      return false
+    },
+    until: (phase, most = 200) => it.run(most, () => guest.phase === phase),
+    // A shot from there at a point on the truck, or in the world.
+    shoot(eye, aim, { damage = 20, blunt = false, target = trip.targets[0], range = 60 } = {}) {
+      const from = new Vector3(...eye), way = new Vector3(...aim).sub(from).normalize(), far = target.rayDistance(from, way, range)
+      if (!Number.isFinite(far)) return null
+      return target.hit({ at: from.clone().addScaledVector(way, far), way, damage, blunt })
+    },
+    // The same, from a place that is given on the truck too.
+    hit: (eye, aim, options) => it.shoot(guest.vehicle.world(new Vector3(...eye)).toArray(), guest.vehicle.world(new Vector3(...aim)).toArray(), options),
+  }
+  const { play } = guest.speaker
+  guest.speaker.play = (name, options) => {
+    heard.push({ name, time: it.time, options })
+    return play(name, options)
+  }
+  return it
+}
+
+// Its corners on the ground, and whether a box stands inside them.
+function outline({ x, z }, yaw) {
+  const s = Math.sin(yaw), c = Math.cos(yaw)
+  return [[-1.05, -1.55], [1.05, -1.55], [1.05, 4.47], [-1.05, 4.47]].map(([a, b]) => ({ x: x + a * c + b * s, z: z - a * s + b * c }))
+}
+function meets(corners, { x, z, w, d }) {
+  const box = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([a, b]) => ({ x: x + a / 2, z: z + b / 2 }))
+  const axes = [[1, 0], [0, 1], ...[0, 1].map(i => [corners[i + 1].x - corners[i].x, corners[i + 1].z - corners[i].z])]
+  return axes.every(([a, b]) => {
+    const [mine, its] = [corners, box].map(list => list.map(p => p.x * a + p.z * b))
+    return Math.max(...mine) > Math.min(...its) && Math.max(...its) > Math.min(...mine)
+  })
+}
+
+test('the street is one round loop with the park on the right', () => {
+  const { street } = createLayout(3, 1, yard), loop = createLoop(street)
+  let last = loop.at(0)
+  for (let s = 0.25; s <= loop.length + 1; s += 0.25) {
+    const next = loop.at(s)
+    assert.ok(Math.abs(gap(last, next) - 0.25) < 0.01, `no gaps at ${s}`)
+    assert.ok(Math.abs(wrap(Math.atan2(next.x - last.x, next.z - last.z) - last.yaw)) < 0.05, `it points the way it goes at ${s}`)
+    // The middle of the park, seen from there.
+    const side = (-3 - next.x) * Math.cos(next.yaw) - (0 - next.z) * Math.sin(next.yaw)
+    assert.ok(side < -20, `the park is on his side at ${s}`)
+    last = next
+  }
+  const gate = loop.at(loop.south(1.5)), school = loop.at(loop.east(5))
+  assert.ok(Math.abs(gate.x - 1.5) < 1e-6 && Math.abs(gate.z - street.south) < 1e-6 && Math.abs(school.z - 5) < 1e-6 && Math.abs(school.x - street.east) < 1e-6)
+})
+
+test('lap 1: it circles the park once with its tune, stops at the gate, lets them out and drives off', async () => {
+  const it = await visit(), { guest, layout, horde } = it, { vehicle } = guest, phases = [], muffled = []
+  let last = null, lastYaw = 0, passed = 0, quiet = 0, landed = [], gone = 0, most = 0, doorsAt = 0
+  guest.start()
+  it.run(200, () => {
+    const { x, z } = it.spot, { y: yaw } = vehicle.root.rotation, { phase } = guest, playing = guest.speaker.playing.includes('tune')
+    if (phases.at(-1)?.phase !== phase) phases.push({ phase, time: it.time })
+    if (phase === 'gone') return ++gone > 240
+    // It never jumps, and never drives into anything.
+    if (last) {
+      most = Math.max(most, gap(last, { x, z }) * 60)
+      assert.ok(Math.abs(wrap(yaw - lastYaw)) < 0.05, `turns too fast at ${it.time.toFixed(1)} s`)
+    }
+    last = { x, z }
+    lastYaw = yaw
+    if (Math.round(it.time * 60) % 4 === 0) {
+      const corners = outline(last, yaw), box = layout.boxes.find(box => meets(corners, box))
+      assert.ok(!box, `it drives into a ${box?.kind} at ${it.time.toFixed(1)} s`)
+      assert.ok(corners.every(p => p.z > 37 || p.z < -34 || p.x < -29 || p.x > 23), `it stays on the street at ${it.time.toFixed(1)} s`)
+    }
+    // Its tune is what tells where it is.
+    if (it.spot.speed > 0.2 && it.time > 3.5) {
+      if (!playing) quiet++
+      const horn = vehicle.world(new Vector3(...build.horn))
+      muffled.push({ behind: !segmentClear(layout.boxes.filter(({ kind }) => kind === 'school' || kind === 'handball'), it.cipe.x, it.cipe.z, horn.x, horn.z), low: it.sound.filters.at(-1).frequency.value === truck.tune.wall })
+    }
+    if (phase === 'drives' && !passed && z > 40 && x < 1.5) passed = it.time
+    if (phase === 'opens') doorsAt ||= it.time
+    if (guest.crew.out.length && !landed.length && !guest.holds) landed = guest.crew.out.map(({ x, z, type, spec }) => ({ x, z, type, spec }))
+    // Someone fights them, slowly.
+    if (landed.length && Math.round(it.time * 60) % 150 === 0 && horde.list.length) horde.hit(horde.list[0], 500, 1, 0, 1)
+  })
+  const at = Object.fromEntries(phases.map(({ phase, time }) => [phase, time]))
+  assert.deepEqual(phases.map(({ phase }) => phase), ['waits', 'drives', 'parks', 'stands', 'opens', 'waits', 'leaves', 'gone'])
+  assert.ok(passed > 8 && passed < 16, `it first goes past the gate after ${passed.toFixed(1)} s`)
+  assert.ok(at.parks - passed > 38 && at.parks - passed < 60, `and is back ${(at.parks - passed).toFixed(1)} s later`)
+  assert.ok(at.opens - at.stands > 5 && at.opens - at.stands < 9, `its doors open ${(at.opens - at.stands).toFixed(1)} s after it stops`)
+  assert.ok(it.time < 165, `all of it takes ${it.time.toFixed(0)} s`)
+  assert.ok(most < 10, `${most.toFixed(1)} m/s at most`)
+  assert.ok(quiet < 12, 'the tune plays whenever it drives')
+  assert.ok(muffled.some(({ behind }) => behind) && muffled.filter(({ behind, low }) => behind !== low).length < muffled.length * 0.04, 'and is dull behind the school')
+  assert.deepEqual(it.said, ['The truck has stopped at the gate.'])
+  for (const name of ['engine', 'brake', 'beep', 'horn', 'knock', 'bang', 'burst', 'note', 'cork', 'strain', 'land', 'ratchet', 'slam']) assert.ok(it.count(name), name)
+  assert.equal(it.count('note'), 6, 'a pair of eyes for each of them')
+  // Afterwards there is nothing left of it: no truck, light, shadow or sound.
+  const { guestLow, guestHigh, eyes, warm, tail } = it.look.uniforms
+  assert.equal(vehicle.root.parent, null)
+  for (const light of [...eyes.value, warm.value, tail.value]) assert.equal(light.w, 0)
+  assert.ok(guestLow.value.length() === 0 && guestHigh.value.length() === 0)
+  assert.deepEqual(guest.speaker.playing, [])
+  assert.equal(it.shoot([0, 1.6, 30], [39.5, 1.5, 5]), null)
+  guest.leave()
+  assert.equal(it.scene.children.length, 0)
+})
+
+test('they hop out one by one onto free ground, and only then join the fight', async () => {
+  const it = await visit({ at: [-4.4, 34.6] }), { guest, layout, horde, cipe } = it, flights = new Map()
+  guest.start()
+  it.until('opens')
+  const { inside } = guest.crew
+  assert.ok(inside.length === 6 && guest.holds && guest.waiting === 6 && !horde.list.length)
+  assert.ok(guest.vehicle.door.goal === 1 && guest.vehicle.uniforms.cabin.value === 0, 'it is dark in there')
+  let first = 0, last = 0, before = 0
+  it.run(30, () => {
+    const { list } = horde
+    if (list.length > before) {
+      assert.equal(list.length, before + 1, 'one at a time')
+      before = list.length
+      first ||= it.time
+      last = it.time
+    }
+    assert.equal(list.length + guest.waiting, 6, 'the count on the screen never jumps')
+    for (const m of list) {
+      const flight = flights.get(m) ?? { high: 0, was: null, led: true }
+      flights.set(m, flight)
+      flight.high = Math.max(flight.high, m.up ?? 0)
+      if (flight.was) assert.ok(gap(flight.was, m) < 0.35, `${m.type} jumps ${gap(flight.was, m).toFixed(2)} m in one frame`)
+      flight.was = { x: m.x, z: m.z }
+      if (!m.led && flight.led) {
+        flight.led = false
+        assert.ok(gap(m, cipe) > 1, 'none of them lands on him')
+        assert.ok(m.up === 0 && layout.terrain.edge(m.x, m.z) > m.spec.radius, 'on its feet, inside the park')
+        assert.ok(layout.boxes.every(box => Math.abs(m.x - box.x) > box.w / 2 + m.spec.radius * 0.8 || Math.abs(m.z - box.z) > box.d / 2 + m.spec.radius * 0.8), 'and not in a wall')
+        assert.ok(Number.isFinite(layout.reach[layout.grid.index(m.x, m.z)]), 'where it can walk home from')
+      }
+    }
+    return !guest.holds
+  })
+  assert.ok(!guest.holds && flights.size === 6 && [...flights.values()].every(({ high, led }) => !led && high > 0.8), 'all of them jumped')
+  assert.deepEqual([...flights.keys()].map(m => m.type), truck.crew)
+  assert.ok(last - first > 2 && last - first < 6, `${(last - first).toFixed(1)} s from the first to the last`)
+  // They can get to him from there, even inside the park.
+  Object.assign(cipe, { x: -8, z: 18 })
+  assert.ok(it.run(25, () => it.hurts > 0), 'they come for him')
+  // It leaves once there are only two, and it doesn't wait forever.
+  assert.ok(['waits', 'leaves'].includes(guest.phase))
+  while (horde.list.length > truck.stop.left) horde.hit(horde.list[0], 500, 0, 1, 1)
+  it.run(0.2)
+  assert.equal(guest.phase, 'leaves')
+  const patient = await visit()
+  patient.guest.start()
+  patient.until('opens')
+  const from = patient.time
+  patient.until('leaves', 60)
+  assert.ok(patient.guest.phase === 'leaves' && patient.time - from < 30 && patient.horde.list.length === 6)
+})
+
+test('one that is shot in the air falls, and still counts as out', async () => {
+  const it = await visit(), { guest, horde } = it
+  guest.start()
+  it.until('opens')
+  let shot = 0
+  it.run(30, () => {
+    const m = horde.list.find(m => m.led && m.up > 0.9)
+    if (m) {
+      assert.ok(horde.hit(m, 500, 0, -1, 4))
+      shot++
+    }
+    return !guest.holds
+  })
+  assert.ok(shot === 6 && !guest.holds && !horde.list.length && guest.crew.left === 0)
+  assert.ok(it.run(2, () => guest.phase === 'leaves'), 'nobody to wait for')
+  // None of them stays up there.
+  it.run(1.5)
+  const fallen = it.scene.children.filter(node => node.name === 'clown' && node.visible)
+  assert.ok(fallen.length === 6 && fallen.every(({ position }) => position.y < 0.01))
+})
+
+test('a wave waits for whoever is still in the truck', () => {
+  const run = createRun(1), spawn = () => true
+  run.hold = true
+  for (let t = 0; t < 60; t += 0.1) run.update(0.1, 0, spawn)
+  assert.ok(run.phase === 'wave' && run.wave === 1 && run.pending === 0)
+  run.hold = false
+  assert.deepEqual(run.update(0.1, 0, spawn), ['break'])
+  assert.equal(run.wave, 2)
+})
+
+test('a shot hits what it was aimed at', async () => {
+  const it = await visit(), model = truckModel()
+  const whole = { open: [0, 0], tires: it.guest.vehicle.tires, broken: [], out: [] }, open = { ...whole, open: [truck.doors.open, truck.doors.open] }
+  const aim = (from, to, state = whole) => {
+    const o = new Vector3(...from), d = new Vector3(...to).sub(o).normalize()
+    return strikeTruck(model, state, o, d, 80)
+  }
+  for (const part of Object.values(model.parts)) assert.ok(part.attributes.position.array.every(Number.isFinite))
+  const triangles = Object.values(model.parts).reduce((sum, { index, attributes }) => sum + (index ?? attributes.position).count / 3, 0)
+  assert.ok(triangles < 45000, `${triangles} triangles`)
+  assert.equal(model.lamps.length, 4)
+  model.lamps.forEach(({ at, facing }, i) => {
+    const found = aim([at.x * 0.4, 1.6, at.z + facing * 14], at.toArray())
+    assert.ok(found.what === 'lamp' && found.i === i, `lamp ${i}`)
+  })
+  model.bulbs.forEach(({ at }, i) => {
+    const found = aim([-9, 1.8, at.z], at.toArray())
+    assert.ok(found?.what === 'bulb' && found.i === i, `bulb ${i}`)
+  })
+  whole.tires.forEach((tire, i) => {
+    const found = aim([tire.side * 11, 1.5, tire.z], [tire.x, 0.3, tire.z])
+    assert.ok(found.what === 'tire' && found.i === i, `tire ${i}`)
+  })
+  const { key, nose, scoop } = build
+  assert.equal(aim([-12, 1.7, key[2]], [key[0], key[1] + 0.46, key[2]]).what, 'key')
+  assert.equal(aim([0.5, 1.6, 16], nose).what, 'nose')
+  assert.equal(aim([12, 1.6, scoop[2]], [scoop[0], scoop[1] - 0.1, scoop[2]]).what, 'icing')
+  assert.equal(aim([12, 1.6, 1], [1, 1.5, 1]).what, 'shell', 'its plain side')
+  assert.ok(Math.abs(aim([12, 1.5, 1], [1, 1.5, 1]).at.x - 1.03) < 0.06)
+  // The back doors, shut and open.
+  const door = aim([0.4, 1.5, -8], [0.4, 1.5, 0])
+  assert.ok(door.what === 'door' && door.i === 0 && Math.abs(door.at.z - build.doors.z) < 0.06)
+  assert.equal(aim([-0.4, 1.5, -8], [-0.4, 1.5, 0]).i, 1)
+  assert.ok(aim([0.4, 1.5, -8], [0.4, 1.5, 0], open).at.z > 0, 'through the open doors')
+  const hung = aim([1.2, 1.5, -8], [1.2, 1.5, 0], open)
+  assert.ok(hung?.what === 'door' && Math.abs(hung.at.x) < build.doors.wide + 0.05, 'a dent stays where it is on the door')
+  assert.equal(aim([12, 6, 1], [1, 6, 1]), null, 'over it')
+  assert.equal(aim([12, 0.1, 1.5], [0, 0.1, 1.5]), null, 'under it')
+  it.guest.leave()
+})
+
+test('it takes damage you can see: dents, broken lights, smoke and a flat tire', async () => {
+  const it = await visit(), { guest } = it, { vehicle, damage } = guest, { uniforms, lights, lamps, bulbs, tires } = vehicle
+  guest.start()
+  it.run(6)
+  // Dents and holes, and no more than there is room for.
+  for (let i = 0; i < 5; i++) assert.equal(it.hit([9, 1.6, -0.6 + i * 0.3], [1, 1.6, -0.6 + i * 0.3]), true)
+  assert.equal(uniforms.dentCount.value, 5)
+  const [dent, kick] = [uniforms.dents.value[0], uniforms.kicks.value[0]]
+  assert.ok(Math.abs(dent.x - 1) < 0.08 && Math.abs(dent.y - 1.6) < 0.05 && dent.w > 0.1 && kick.x > 0.1, 'a hole where it was hit')
+  it.run(0.1)
+  assert.ok(it.hit([9, 1.6, 1.2], [1, 1.6, 1.2], { blunt: true, damage: 9 }) && uniforms.kicks.value[5].x === 0, 'a fist leaves only a dent')
+  assert.ok(Math.abs(vehicle.sway.roll) < 0.2)
+  it.run(0.3)
+  assert.ok(it.count('clang') > 0 && it.count('punch') > 0)
+  const { wear } = damage
+  assert.ok(wear > 100 && guest.bits.live > 0)
+  // Every lamp, and a few bulbs.
+  lamps.forEach(({ at, facing }, i) => {
+    assert.equal(it.hit([at.x, at.y + 0.2, at.z + facing * 9], at.toArray()), true)
+    assert.ok(lights.broken[i], `lamp ${i}`)
+  })
+  assert.equal(it.hit([-9, 1.8, bulbs[3].at.z], bulbs[3].at.toArray()), true)
+  it.run(0.1)
+  assert.deepEqual([...uniforms.lamp.value], [-1, -1, -1, -1])
+  assert.ok(uniforms.bulbs.value[3] === -1 && uniforms.bulbs.value[4] >= 0)
+  assert.ok(it.look.uniforms.eyes.value.every(({ w }) => w === 0), 'and no light on the road')
+  // A tire takes two shots of a pistol, and then it limps.
+  const tire = tires.findIndex(({ side, z }) => side < 0 && !z), side = [-9, 0.5, tires[tire].z], hub = [tires[tire].x, 0.36, tires[tire].z]
+  it.hit(side, hub)
+  assert.ok(!tires[tire].burst)
+  it.hit(side, hub)
+  assert.ok(tires[tire].burst && it.count('blowout') === 1 && damage.flats === 1)
+  // On the straight past the gate it leans over to that corner.
+  it.run(5)
+  let leans = 0, frames = 0, fastest = 0
+  it.run(3, () => {
+    leans += vehicle.sway.roll
+    frames++
+    fastest = Math.max(fastest, guest.speed)
+  })
+  assert.ok(tires[tire].flat > 0.95 && leans / frames > 0.012, `down on that corner: ${(leans / frames).toFixed(3)}`)
+  assert.ok(it.count('flap') > 3, 'it slaps the road')
+  assert.ok(fastest < truck.drive.speed * 0.95, 'and is slower')
+  // More and more smoke.
+  const smoke = () => { it.run(3); return guest.bits.live }
+  const some = smoke()
+  let rocked = 0
+  for (let i = 0; i < 60; i++) {
+    it.hit([9, 1.6, (i % 7) * 0.2], [1, 1.6, (i % 7) * 0.2])
+    it.run(1 / 60, () => { rocked = Math.max(rocked, Math.abs(vehicle.sway.roll)) })
+  }
+  assert.ok(rocked > 0.02 && rocked < 0.3, `it rocks, but never falls over: ${rocked.toFixed(2)}`)
+  assert.equal(uniforms.dentCount.value, truck.dents.most)
+  const more = smoke()
+  assert.ok(damage.wear > truck.smoke.black && more > some * 1.5, `${some} puffs, then ${more}`)
+  // All of that never stops it.
+  assert.ok(it.until('gone', 220))
+  it.run(8)
+  assert.equal(guest.bits.live, 0)
+  guest.leave()
+})
+
+test('the clown can not be hurt, and he lets you know', async () => {
+  const it = await visit(), { guest } = it, { driver, damage, vehicle } = guest, eye = new Vector3()
+  guest.start()
+  it.run(9)
+  const from = () => vehicle.world(new Vector3(-7, 1.6, 2.6)).toArray()
+  driver.rig.eyes(eye)
+  // He is there, in the window, and looks at Cipe.
+  const { x, y, z } = vehicle.local(eye)
+  assert.ok(x < -0.2 && x > -1.6 && y > 1.5 && y < 2.3 && z > 1.8 && z < 3.2, `his eyes are at ${[x, y, z].map(v => v.toFixed(2))}`)
+  // Now and then his head is knocked behind the edge of the window, and that
+  // is hit instead.
+  let hits = 0
+  for (let i = 0; i < 24; i++) {
+    const { wear } = damage
+    driver.rig.eyes(eye)
+    if (it.shoot(from(), eye.toArray())) assert.ok(damage.wear > wear)
+    else {
+      hits++
+      assert.ok(driver.knocked && damage.wear === wear, 'it does nothing to him or the truck')
+    }
+    it.run(0.18)
+  }
+  assert.ok(hits > 12, `${hits} of 24 in his face`)
+  assert.deepEqual(it.said, ["You can't hurt him. Shoot the truck!"], 'said once')
+  const honks = it.count('horn')
+  it.run(3)
+  assert.equal(it.count('horn'), honks + 1, 'one honk, however often he was hit')
+  assert.ok(!driver.knocked && guest.phase === 'drives')
+  guest.leave()
+})
+
+test('his balloon bursts, and only once', async () => {
+  const it = await visit(), { guest, trip, bursts } = it, [, balloon] = trip.targets
+  guest.start()
+  it.run(8)
+  const { position } = guest.balloon, eye = [position.x, 1.6, position.z - 9]
+  assert.ok(gap(position, guest.vehicle.world(new Vector3(...build.tie))) < 1.6, 'it is tied to the truck')
+  assert.equal(it.shoot(eye, position.toArray(), { target: balloon }), true)
+  assert.equal(it.shoot(eye, position.toArray(), { target: balloon }), null)
+  assert.ok(bursts.length === 1 && it.count('pop') === 1 && !guest.balloon.object.visible)
+  guest.leave()
+})
+
+test('leaving in the middle clears all of it, and the next visit starts over', async () => {
+  const sound = fakeSound(), first = await visit({ sound })
+  first.guest.start()
+  first.until('opens')
+  first.run(4)
+  assert.ok(first.horde.list.length > 2)
+  first.horde.clear()
+  first.guest.leave()
+  assert.equal(first.scene.children.length, 0)
+  sound.pass(1)
+  assert.deepEqual(first.guest.speaker.playing, [])
+  const second = await visit({ sound })
+  assert.equal(second.guest.speaker, first.guest.speaker, 'the sounds are made once')
+  second.guest.start()
+  second.run(8)
+  assert.ok(second.guest.phase === 'drives' && second.guest.damage.wear === 0 && second.guest.speaker.playing.includes('tune'))
+  // The game is paused: no sound. Then it goes on.
+  second.guest.pause(true)
+  second.guest.update(0, { cipe: second.cipe, yaw: 0 })
+  second.guest.pause(false)
+  second.run(1)
+  assert.ok(second.guest.speaker.playing.includes('tune'))
+  second.guest.leave()
+})
+
+test('it plays her tune: slowly, an octave up, and every note a little off', async () => {
+  const samples = await recipes.tune(), { beat, off } = truck.tune, { phrases } = guide.tune
+  assert.ok(beat > guide.tune.beat * 1.4)
+  // How strong one pitch is, from there on.
+  const strength = (from, hz) => {
+    const count = 0.42 * rate, step = 2 * Math.PI * hz / rate
+    let re = 0, im = 0
+    for (let i = 0; i < count; i++) {
+      const s = samples[(from + i) % samples.length] * (1 - i / count)
+      re += s * Math.cos(step * i)
+      im += s * Math.sin(step * i)
+    }
+    return re * re + im * im
+  }
+  let at = 0, notes = 0, missing = 0
+  for (const [name, beats] of phrases.flat()) {
+    const from = Math.round((at * beat + 0.03) * rate)
+    at += beats
+    if (!name || beats < 0.5) continue
+    let best = 0, away = 0
+    for (let k = -14; k <= 14; k++) {
+      const now = strength(from, 2 * pitch(name) * 2 ** (k * 0.08 / 12))
+      if (now > best) { best = now; away = k * 0.08 }
+    }
+    if (name === 'F#4') { missing++; continue } // the tine that has snapped off
+    notes++
+    assert.ok(Math.abs(away) > 0.06 && Math.abs(away) < off + 0.1, `${name} at ${(at * beat).toFixed(1)} s is ${away.toFixed(2)} semitones off`)
+  }
+  assert.ok(notes > 24 && missing === 1)
+})
+
+test('every sound it can make is there, and clean', async () => {
+  assert.deepEqual(Object.keys(recipes).sort(), Object.keys(truck.sounds).sort())
+  for (const [name, recipe] of Object.entries(recipes)) for (const make of [recipe].flat()) {
+    const samples = await make(async () => {})
+    let peak = 0
+    for (const s of samples) {
+      if (!Number.isFinite(s)) assert.fail(`${name} is not a sound`)
+      peak = Math.max(peak, Math.abs(s))
+    }
+    assert.ok(peak > 0.2 && peak < 1, `${name} peaks at ${peak.toFixed(2)}`)
+  }
+})
+
+test('the yard knows its visitors: they never come any other way, and each pays', () => {
+  assert.equal(typeof yard.loadGuest, 'function')
+  const layout = createLayout(6, 1, yard), horde = createHorde({ layout, rng: createRandom(6) })
+  for (let i = 0; i < 200; i++) assert.ok(!(horde.chooseType() in truck.monsters))
+  for (const type of new Set(truck.crew)) assert.ok(type in horde.types && coins.kill[type] > 0 && horde.types[type].health > 0, type)
+  // Railings and nets don't stop a bullet, but walls and lamp posts do.
+  assert.ok(layout.boxes.filter(layout.stops).some(({ kind }) => kind === 'school') && !layout.boxes.filter(layout.stops).some(({ kind }) => ['fence', 'gate', 'net'].includes(kind)))
+  assert.ok(combat.punch.range > 1.4)
+})

@@ -152,16 +152,35 @@ export function school(b, layout) {
       }
     }
     b.box(0x6d645c,x+1,h+.48,52,2,.96,2.1)
-    b.box(0x87746b,x,5,-54,8.7,10,12)
+    b.box(0xa08a7c,x,5,-59,8.7,10,12,0,'masonry')
+    b.box(0x534942,x,10,-59,8.8,.33,12.4)
     // Neighbouring roofs close the gaps under the tall trees to the west.
-    b.box(0x956d53,-46,4,x,14,8,8.7,0,'masonry')
-    b.box(0x534942,-46,8,x,14.6,.4,8.7)
+    b.box(0x956d53,-50.5,4,x,14,8,8.7,0,'masonry')
+    b.box(0x534942,-50.5,8,x,14.6,.4,8.7)
+    // And the ones behind the school, past the corner.
+    b.box(0x9c7a62,52,4.6,x,14,9.2,8.7,0,'masonry')
+    b.box(0x534942,52,9.2,x,14.6,.4,8.7)
+    for (let j = -3; j <= 3; j += 2) for (const y of [1.9, 5.6]) for (const s of [-1,1]) {
+      b.box(0x344648,s > 0 ? 44.95 : -43.45,y,x+j*1.12,.17,1.55,1.34,0,'glass')
+      b.box(sill,s > 0 ? 44.9 : -43.4,y-.85,x+j*1.12,.25,.14,1.5)
+      if (s > 0 && x < 8) {
+        b.box(0x344648,x+j*1.12,y+.4,-52.95,1.34,1.65,.17,0,'glass')
+        b.box(sill,x+j*1.12,y-.5,-52.9,1.5,.14,.25)
+      }
+    }
   }
+  // The street behind the trees and the school, and the pavements across it.
+  const { north, wide } = yard.street
+  b.box(0x5a5858,0,-.05,north,84,.1,wide)
+  b.box(0x5a5858,0,-.05,(north+wide/2-42)/2,84,.1,-42-north-wide/2)
+  b.box(0xb8b0a5,0,0,north-wide/2-1.35,110,.18,2.7)
+  b.box(0xb8b0a5,-41.75,0,0,4,.18,90)
+  b.box(0xb8b0a5,44.2,0,0,3.4,.18,90)
   b.box(0xb8b0a5,0,0,48,110,.18,4)
   b.box(0xbcb5ac,0,-.095,yard.south,110,.18,.25)
   b.box(0x565556,0,-.19,0,180,.08,180)
-  for (const [x,z,color] of [[-18,39,0x484e54], [9,39,0x212d3e], [15,39,0xb3b5b0],
-    [-8,44,0xa24337], [6,44,0x69797d], [24,44,0xb5afab]]) parked(b,x,z,color)
+  for (const [x,z,color] of [[-18,38.2,0x484e54], [9,38.2,0x212d3e], [15,38.2,0xb3b5b0],
+    [-19.5,44.4,0xa24337], [6,44.4,0x69797d], [24,44.4,0xb5afab]]) parked(b,x,z,color)
   // Wooden utility poles and sagging cable bundles visible above the fence.
   for (const x of [-30,-10,10,30]) {
     b.pole(0x5b4835,x,5,38,.17,10)

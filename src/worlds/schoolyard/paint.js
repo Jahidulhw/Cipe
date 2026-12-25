@@ -123,6 +123,36 @@ function courts(c) {
   }
 }
 
+// The street on the other sides of the park, with rounded corners, a dark
+// line of dirt along the curb, and worn paint at the crossings.
+function street(c) {
+  const { west, east, wide, corner } = yard.street, asphalt = '#585656', curb = '#8f897d'
+  const near = [west + wide/2, east - wide/2], round = corner - wide/2
+  for (const [i, x] of near.entries()) {
+    const out = i ? 1 : -1
+    fill(c, asphalt, i ? x : -42, -42, 42 - Math.abs(x), 84)
+    stripe(c, curb, .2, [x - out*.1, -42], [x - out*.1, yard.south - round])
+    // The corner at the bottom.
+    c.beginPath()
+    c.moveTo(x, yard.south - round)
+    c.arcTo(x, yard.south, x - out*round, yard.south, round)
+    c.lineTo(x - out*.01, yard.south + .01)
+    c.closePath()
+    c.fillStyle = asphalt
+    c.fill()
+    c.beginPath()
+    c.moveTo(x - out*.1, yard.south - round)
+    c.arcTo(x - out*.1, yard.south - .1, x - out*round, yard.south - .1, round - .1)
+    c.lineWidth = .2
+    c.strokeStyle = curb
+    c.stroke()
+    // Zebra stripes across the street that goes along the park.
+    for (let z = yard.south + .5; z < 41.6; z += 1.05) fill(c, '#d6d1c258', x - out*(round + 1.9) - .85, z, 1.7, .55)
+    for (let z = -40; z < 30; z += 7) fill(c, '#d9c27a4d', i ? 41.6 : -39.4, z, .12, 3)
+  }
+  for (const x of near) stripe(c, '#2622222e', .5, [x + (x < 0 ? -.3 : .3), -42], [x + (x < 0 ? -.3 : .3), yard.south - round])
+}
+
 // The blue pavement mural, compass rose and chalk squares are paint only.
 function playground(c) {
   const { x, z, radius } = yard.plaza
@@ -182,10 +212,15 @@ export async function pavement(layout, low, pause) {
   fill(c, '#a7a299', 15.5, -34, 8, 66)
   fill(c, '#bab4a7', -30, -34, 53, 4)
   fill(c, '#bfb9ad', -42, 32, 84, 5)
+  fill(c, '#bfb9ad', -33, -42, 4, 76)
+  fill(c, '#bfb9ad', -33, -42, 33, 8)
   fill(c, '#585656', -42, 37, 84, 5)
   for (let x = -42; x < 42; x += 2) stripe(c, '#37332b78', .023, [x,32], [x,37])
+  for (let z = -42; z < 32; z += 2) stripe(c, '#37332b78', .023, [-33,z], [-29,z])
+  for (let x = -29; x < 0; x += 2) stripe(c, '#37332b78', .023, [x,-42], [x,-34])
   for (let z = -34; z < 32; z += 2.2) stripe(c, '#443a3270', .023, [15.5,z], [23,z])
   for (const z of [32,34.5,36.68,37]) stripe(c, '#443a326b', .035, [-42,z],[42,z])
+  street(c)
   for (const x of [-20,-5,12]) {
     fill(c, '#594942', x,36.21,.93,.47)
     for (let i = 0; i < 14; i++) fill(c, '#191820', x+.042+i*.062,36.25,.036,.38)

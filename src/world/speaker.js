@@ -56,9 +56,10 @@ export function createSpeaker({ ready }, recipes, levels, { rate = 24000, random
     }
   }
 
-  // at is where it comes from, and may move, or null for all around. Returns
-  // the sound, to turn it up and down or stop it, or null if there is none.
-  function play(name, { at = null, volume = 1, loop = false, rise = 0.004, speed = 1, delay = 0, plain = false } = {}) {
+  // at is where it comes from, and may move, or null for all around. below
+  // leaves only what is under that many Hz, as through a wall. Returns the
+  // sound, to turn it up and down or stop it, or null if there is none.
+  function play(name, { at = null, volume = 1, loop = false, rise = 0.004, speed = 1, delay = 0, plain = false, below = 0 } = {}) {
     if (paused || !connect()) return null
     const made = clip(name)
     if (!made) return null
@@ -73,7 +74,13 @@ export function createSpeaker({ ready }, recipes, levels, { rate = 24000, random
     source.playbackRate.value = speed
     fader.gain.setValueAtTime(0, now)
     fader.gain.linearRampToValueAtTime(volume * level, now + rise)
-    source.connect(fader)
+    const wall = below ? context.createBiquadFilter() : null
+    if (wall) {
+      wall.type = 'lowpass'
+      wall.frequency.value = below
+      wall.Q.value = 0.4
+      source.connect(wall).connect(fader)
+    } else source.connect(fader)
     const sound = { name, at, source, playing: true, far: null, panner: null }
     if (at) {
       sound.far = context.createGain()
@@ -97,6 +104,8 @@ export function createSpeaker({ ready }, recipes, levels, { rate = 24000, random
       playbackRate.setValueAtTime(held, t)
       playbackRate.linearRampToValueAtTime(goal, t + seconds)
     }
+    // Behind a wall, or out from behind it.
+    sound.muffle = (hz, seconds = 0.4) => wall?.frequency.setTargetAtTime(hz, context.currentTime, seconds / 3)
     sound.stop = (seconds = 0.05) => {
       if (!sound.playing) return
       sound.playing = false
@@ -106,7 +115,7 @@ export function createSpeaker({ ready }, recipes, levels, { rate = 24000, random
     source.onended = () => {
       sound.playing = false
       live.delete(sound)
-      for (const node of [fader, sound.far, sound.panner]) node?.disconnect()
+      for (const node of [wall, fader, sound.far, sound.panner]) node?.disconnect()
     }
     source.start(now)
     live.add(sound)

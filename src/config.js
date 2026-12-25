@@ -402,6 +402,9 @@ export const yard = {
   lamps: [[-26,28], [-26,-12], [-4,-15], [14,26], [14,0], [2,-27]],
   trees: [[18,20,1.02], [18,11,0.93], [18,2,1.08], [18,-7,0.88], [-26,-23,1.1], [-22,30,0.97], [15,30,1.06]],
   benches: [[17,16], [17,6], [17,-3], [17,-11]],
+  // The street around the park: the middle of the lane on each side, how wide
+  // the road is there, and how round the corners are.
+  street: { west: -36, east: 39.5, north: -47, south: 40.7, wide: 7, corner: 6 },
   sun: [-0.91, 0.94, 0.46], artSeed: 7629,
   paintSize: 4096, shadowSize: 4096, duskSeconds: 3.4,
   low: { pixelRatio: 1, paintSize: 2048, shadowSize: 2048 },
@@ -477,7 +480,7 @@ export const portal = {
 }
 
 export const coins = {
-  kill: { runner: 8, brute: 20, boss: 100 },
+  kill: { runner: 8, brute: 20, boss: 100, clown: 8, stout: 20 },
   piles: 72, pile: [5, 11],
   lootDistance: 8, // no closer to the door than this
   trail: 5, spacing: 3.6,

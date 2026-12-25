@@ -34,8 +34,9 @@ export function createClownBodies({ scene, ground, blood = null, speaker = null,
   }
   function ready(one) {
     const { rig, state } = one
-    Object.assign(state, { speed: 0, raise: 0, strike: 0, limp: 0, fall: 0, size: 0.001, wound: 1, sharp: false })
+    Object.assign(state, { speed: 0, raise: 0, strike: 0, limp: 0, fall: 0, size: 0.001, wound: 1, sharp: false, up: 0, kneel: 0 })
     Object.assign(one, { age: 0, wet: random() < 0.5 ? 0.5 : 0, dying: null, how: null })
+    rig.paint.hide.color.setScalar(1)
     for (const name of ['head', 'chest', 'arm1', 'arm-1']) rig.bones[name].scale.setScalar(1)
     rig.paint.uniforms.crack.value = random() * 0.4
     rig.root.visible = true
@@ -47,6 +48,7 @@ export function createClownBodies({ scene, ground, blood = null, speaker = null,
     free[one.build].push(one)
   }
   const gone = bone => bone.scale.setScalar(0.0001)
+  const everywhere = ({ rig }, on) => rig.root.traverse(node => { node.frustumCulled = !on })
 
   // It topples over like the toy it is, kicks, and lies there while the
   // blood spreads. Then it sinks away.
@@ -75,6 +77,9 @@ export function createClownBodies({ scene, ground, blood = null, speaker = null,
       blood.marks.pool(x, z, { size: spec.pool[one.build] * (off ? 1.25 : 1), seconds: spec.spreads, yaw: state.yaw })
       blood.marks.splash(x, z, { size: 0.3, count: 1, drops: 4 })
     }
+    // Out of the air, if that is where it was.
+    if (state.up > 0) state.up = max(0, state.up - (dying.drops += 9.8 * dt) * dt)
+    state.kneel *= exp(-6 * dt)
     const sinks = max(0, time - spec.lies)
     rig.update(dt, state)
     rig.root.position.y -= sinks * 0.35
@@ -87,15 +92,20 @@ export function createClownBodies({ scene, ground, blood = null, speaker = null,
     const build = type === 'brute' ? 'stout' : 'small'
     const one = ready(free[build].pop() ?? create(build)), { rig, state } = one
     return {
+      bleeds: true,
       sync(m) {
         const dt = max(0, m.age - one.age), up = min(1, m.age / spec.rise)
         one.age = m.age
         // Up like something out of a box.
         state.size = max(0.001, 1 - exp(-5.5 * up) * cos(9.5 * up) - 0.004)
+        // Someone else may be moving it: up off the ground, down on its heels,
+        // or out of the dark.
         Object.assign(state, {
-          x: m.x, z: m.z, yaw: m.facing, speed: (m.walk ?? 0) * m.spec.speed, hunch: build === 'small' ? 0.32 : 0.12,
-          raise: m.winding > 0 ? 1 : 0, strike: m.impact > 0 ? 1 : 0, sharp: m.winding > 0 || m.impact > 0,
+          x: m.x, z: m.z, yaw: m.facing, speed: (m.walk ?? 0) * m.spec.speed, hunch: m.hunch ?? (build === 'small' ? 0.32 : 0.12),
+          raise: m.winding > 0 ? 1 : m.raise ?? 0, strike: m.impact > 0 ? 1 : 0, sharp: m.winding > 0 || m.impact > 0 || Boolean(m.led),
+          up: m.up ?? 0, kneel: m.kneel ?? 0,
         })
+        rig.paint.hide.color.setScalar(m.shade ?? 1)
         const hurt = 1 - max(0, m.health) / m.maxHealth
         rig.paint.uniforms.blood.value = max(one.wet, 1.7 * hurt)
         rig.paint.flash(m.flash / combat.flash)
@@ -111,7 +121,7 @@ export function createClownBodies({ scene, ground, blood = null, speaker = null,
         const how = one.how ?? { x: -sin(m.facing), z: -cos(m.facing) }
         const part = how.head && how.shot ? 'head' : how.heavy ? 'chest' : null
         if (part) gone(rig.bones[part])
-        one.dying = { time: 0, spurt: 0, off: part, x: how.x, z: how.z, push: 2.6, forward: how.x * sin(m.facing) + how.z * cos(m.facing) > 0 ? 1 : -1 }
+        one.dying = { time: 0, spurt: 0, drops: 0, off: part, x: how.x, z: how.z, push: 2.6, forward: how.x * sin(m.facing) + how.z * cos(m.facing) > 0 ? 1 : -1 }
         rig.paint.flash(0)
         rig.paint.uniforms.blood.value = 1.9
         fallen.push(one)
@@ -129,6 +139,7 @@ export function createClownBodies({ scene, ground, blood = null, speaker = null,
       one.rig.update(0, one.state)
       one.rig.root.position.y = -60
       one.rig.root.visible = true
+      everywhere(one, true)
       one.warm = 3
       free[build].push(one)
       await pause()
@@ -138,7 +149,10 @@ export function createClownBodies({ scene, ground, blood = null, speaker = null,
   makeBody.update = (dt, player) => {
     quiet -= dt
     if (player) Object.assign(seen, { x: player.x, y: player.y, z: player.z })
-    for (const one of all) if (one.warm && --one.warm === 0 && free[one.build].includes(one)) one.rig.root.visible = false
+    for (const one of all) if (one.warm && --one.warm === 0) {
+      everywhere(one, false)
+      if (free[one.build].includes(one)) one.rig.root.visible = false
+    }
     if (dt <= 0) return
     // Only so many lie about at once.
     fallen.forEach((one, i) => { if (i < fallen.length - spec.kept) one.dying.time = max(one.dying.time, spec.lies) })

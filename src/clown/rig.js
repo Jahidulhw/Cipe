@@ -52,11 +52,19 @@ const poses = {
   wide: s => [-1.25, 0, s * 1.3, -0.3, 0, -0.1, 0, 0, 0.1],
   across: s => [-1.4, 0, -s * 0.95, -0.15, 0, -0.1, 0, 0, 0.5],
   limp: s => [-0.28, 0, s * 0.02, -0.12, 0, 0.2, 0, 0, 0.35],
+  // Bent over a wheel: one hand on it, and the other arm out of the window.
+  // sill is how far up from hanging straight down the upper arm and the rest
+  // of it are.
+  drive: s => [-0.82, 0, s * 0.12, -2.4, 0, 0, 0, 0, 1.1],
+  drape: (s, beat, { sill: [upper, lower] }) => [-0.55, 0, s * upper, 0, s * (lower - upper), 0, 0, s * 0.1, 0.2],
+  bang: (s, beat, { sill: [upper, , door] }) => [-0.55, 0, s * upper, 0, s * (door - upper), 0, 0, 0, 1.3],
+  hail: (s, beat, { sill: [upper] }) => [-0.55, 0, s * upper, 0, s * (3 + 0.4 * beat - upper), 0, s * 0.6, s * 0.3 * beat, -0.06],
 }
 // Which arms each gesture moves, and how fast he gets into it.
 const gestures = {
   hold: [[1], 5], wave: [[-1], 4], reach: [sides, 5], raise: [sides, 12], strike: [sides, 26],
   wide: [[-1], 12], across: [[-1], 26], limp: [sides, 5],
+  drive: [[1], 6], drape: [[-1], 5], bang: [[-1], 34], hail: [[-1], 6],
 }
 
 // One clown. He is moved from the outside: update() draws him where s says he
@@ -143,8 +151,9 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
   // gestures above, hunch and kneel, and slump, down on his heels; fall, to 1
   // on his face or -1 on his back; size, and calm, without twitches; wound, how
   // fast the key turns; and knock, how far his head is knocked: down, around
-  // and over.
-  // cycle, if given, is how far through his steps he is.
+  // and over. sill is for an arm out of a window.
+  // cycle, if given, is how far through his steps he is, and up how far he is
+  // off the ground.
   function update(dt, s) {
     const { x, z, yaw = 0, speed = 0, kneel = 0, slump = 0, fall = 0, hunch = 0 } = s
     time += dt
@@ -168,7 +177,7 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
     const slopeAt = (dx, dz) => atan2(level - ground(x + dx * 0.5, z + dz * 0.5), 0.5)
     const slope = slopeAt(sin(yaw), cos(yaw))
 
-    root.position.set(x, level, z)
+    root.position.set(x, level + (s.up ?? 0), z)
     root.rotation.y = yaw
     root.scale.setScalar(s.size ?? 1)
     // Down flat, along the ground.
@@ -208,7 +217,7 @@ export function createClown({ build = 'tall', ground = () => 0, step = null, see
         pose[3] -= 0.12 * going + 0.8 * brisk * going
         for (const [name, [moved]] of Object.entries(gestures)) {
           if (eased[name] < 0.004 || !moved.includes(side)) continue
-          poses[name](side, beat).forEach((to, i) => { pose[i] += (to - pose[i]) * eased[name] })
+          poses[name](side, beat, s).forEach((to, i) => { pose[i] += (to - pose[i]) * eased[name] })
         }
         arms[side].aim = pose
       }

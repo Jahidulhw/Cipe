@@ -271,7 +271,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         openWay()
       },
       spawn: type => w.horde.spawn(camera.position, visibleFrom(viewNow()), type),
-      place: (type, at, body) => w.horde.place(type, at, camera.position, body),
+      place: (type, at, body, how) => w.horde.place(type, at, camera.position, body, how),
       get alive() { return w.horde.list.filter(m => Number.isFinite(m.health)).length },
       get list() { return w.horde.list },
       strike,
@@ -283,15 +283,18 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       },
     }
     const tale = await story.join({ map, built, layout, sounds: soundtrack, pause, blood, trip, bodies: makeBody, stain(level) { stained.level = level && Math.max(stained.level, level) } })
+    // Someone else may come by in this map.
+    const guest = await (await map.loadGuest?.())?.createGuest({ scene: built.scene, look: built.look, layout, sounds, blood, trip, pause, say: hud.say })
     // Compile the world's shaders, plain and cut at the doorway, before it shows.
     await pause()
-    await Promise.all([compileViews(built.scene, cut), built.look.compile?.(), tale && compileHands(), bothSides])
+    await Promise.all([compileViews(built.scene, cut), built.look.compile?.(), blood && compileHands(), bothSides])
     await meetShaders(pause)
     // A dev selection may change while shaders compile. Keep builds serial
     // and never show a stale preview, even with several quick key presses.
     if (map !== rotation.next() || order !== orders) {
       soundtrack.dispose?.()
       tale?.leave()
+      guest?.leave()
       makeBody.dispose?.()
       blood?.dispose()
       built.dispose()
@@ -305,7 +308,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const rng = createRandom(seed ^ 0x9e3779b9)
     w = {
       level, layout, built, link, toWorld, toRoom, cut, rng, effects,
-      sounds: soundtrack, story: tale, posture: createPosture(), keepsake: null, clock: 0, blood, makeBody, targets, pace: 0,
+      sounds: soundtrack, story: tale, guest, posture: createPosture(), keepsake: null, clock: 0, blood, makeBody, targets, pace: 0,
       entered: false, broken: false, run: null, horde: null,
       health: combat.health, hurtSafe: 0, carrying: false,
       push: { x: 0, z: 0 }, dodge: null, dodgeWait: 0,
@@ -324,6 +327,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     w.story?.leave()
     if (w.horde) w.horde.clear()
     else w.makeBody.dispose?.()
+    w.guest?.leave()
     if (cipe.model.parent === w.built.scene) roomScene.add(cipe.model)
     detachWeapon()
     w.blood?.dispose()
@@ -420,12 +424,14 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       w.health = combat.health
       stamina.reset()
       if (!w.story?.start()) explain()
+      w.guest?.start()
     }
     space = 'world'
     hud.bare(false)
     bare = 0
     w.sounds.enter?.()
     w.story?.pause(false)
+    w.guest?.pause(false)
     w.air = controls.air
     w.rise = controls.rise
     camera.position.applyMatrix4(w.toWorld)
@@ -476,6 +482,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     space = 'room'
     w.sounds.pause?.(true)
     w.story?.pause(true)
+    w.guest?.pause(true)
     controls.resumeRoom(w.air, w.rise)
     camera.position.applyMatrix4(w.toRoom)
     camera.rotation.y -= w.link.theta
@@ -868,10 +875,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     shown.localToWorld(muzzle.set(gun.spec.muzzle, 0, 0))
     let anyHit = false, killed = false
     const struck = new Map() // what each monster takes of it
+    const { boxes, stops } = w.layout, cover = stops ? boxes.filter(stops) : boxes
     for (const pellet of shot.pellets) {
       shotDirection.copy(toward).addScaledVector(right, Math.tan(pellet.yaw)).addScaledVector(up, Math.tan(pellet.pitch)).normalize()
       start.copy(view.position).addScaledVector(shotDirection, skip)
-      let distance = Math.min(gun.spec.range, rayBoxes(w.layout.boxes, start, shotDirection, gun.spec.range))
+      let distance = Math.min(gun.spec.range, rayBoxes(cover, start, shotDirection, gun.spec.range))
       distance = w.layout.terrain.groundRay(start, shotDirection, distance)
       const hit = rayMonsters(w.horde.list, start, shotDirection, distance)
       if (hit) distance = hit.distance
@@ -886,7 +894,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       }
       end.copy(start).addScaledVector(shotDirection, distance)
       w.effects.tracer(muzzle, end)
-      if (target) target.hit()
+      if (target) anyHit = target.hit({ at: end, way: shotDirection, damage: gun.spec.damage }) || anyHit
       else if (hit) {
         const { monster } = hit
         if (!struck.has(monster)) struck.set(monster, { pellets: 0, head: false, at: end.clone(), way: new Vector3() })
@@ -910,6 +918,18 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     w.shots++
     w.effects.flash(muzzle)
     sounds.shot(gun.spec.kick, gun.spec.mode === 'Bolt' || gun.spec.mode === 'Lever')
+  }
+
+  // A fist or a can against something hard that is no monster, from here and
+  // this far that way. Returns whether it met anything.
+  function bump(at, direction, far) {
+    for (const target of w.targets) {
+      const distance = target.solid ? target.rayDistance(at, direction, far) : Infinity
+      if (distance >= far) continue
+      if (target.hit({ at: end.copy(at).addScaledVector(direction, distance), way: direction, blunt: true })) hud.hit(false)
+      return true
+    }
+    return false
   }
 
   function pickUp() {
@@ -955,7 +975,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     at ??= landed.set(monster.x - way.x * spec.radius * 0.7, (monster.y ?? 0) + spec.height * 0.66, monster.z - way.z * spec.radius * 0.7)
     body?.struck?.({ x: way.x, z: way.z, head, heavy, shot })
     const dead = w.horde.hit(monster, damage, dx, dz, push)
-    w.blood?.hit(at, way, { damage, dead, heavy: heavy || (head && shot), scale: spec.height > 2.5 ? 1.25 : 1 })
+    if (body?.bleeds) w.blood?.hit(at, way, { damage, dead, heavy: heavy || (head && shot), scale: spec.height > 2.5 ? 1.25 : 1 })
     if (dead) {
       sounds.kill()
       reward(coinSpec.kill[monster.type], monster.spec.slam ? 'Boss defeated' : 'Monster kill')
@@ -1234,6 +1254,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         return
       }
 
+      run.hold = w.guest?.holds ?? false
+      run.inside = w.guest?.waiting ?? 0
       const spawn = (type, fallback) => horde.spawn(camera.position, visibleFrom(viewNow()), type, fallback)
       // The first wave waits for the tour.
       for (const event of w.story?.touring ? [] : run.update(dt, horde.list.length, spawn)) {
@@ -1252,25 +1274,29 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         if (!w.punch.done && w.punch.time >= combat.punch.hitAt) {
           w.punch.done = true
           const { damage, push } = combat.punch
-          let landed = false, killed = false
+          let landed = false, killed = false, wet = false
           for (const m of punchTargets(camera.position, camera.rotation.y, horde.list, layout.boxes)) {
             landed = true
+            wet ||= m.body?.bleeds
             if (strike(m, damage, m.x - camera.position.x, m.z - camera.position.z, push)) killed = true
           }
           if (landed) {
             hud.hit(killed)
-            if (w.blood) stained.add(...bloodSettings.hands.punch)
-          }
+            if (wet && w.blood) stained.add(...bloodSettings.hands.punch)
+          } else bump(camera.position, camera.getWorldDirection(toward), combat.punch.range)
         }
         if (w.punch.time >= combat.punch.time) w.punch = null
       }
       for (const can of [...w.cans]) {
+        from.copy(can.mesh.position)
         const hit = stepCan(can, dt, horde.list, layout.boxes, elevation)
         can.mesh.position.set(can.x, can.y, can.z)
+        const went = toward.subVectors(can.mesh.position, from).length()
+        const met = !hit?.monster && bump(from, toward.normalize(), went)
         can.mesh.rotation.x += dt * 14
-        if (!hit) continue
-        if (hit.monster) hud.hit(strike(hit.monster, combat.can.damage, can.vx, can.vz, combat.can.push, { at: can.mesh.position }))
-        else if (hit.box) sounds.clank()
+        if (!hit && !met) continue
+        if (hit?.monster) hud.hit(strike(hit.monster, combat.can.damage, can.vx, can.vz, combat.can.push, { at: can.mesh.position }))
+        else if (hit?.box && !met) sounds.clank()
         can.mesh.removeFromParent()
         w.cans.splice(w.cans.indexOf(can), 1)
       }
@@ -1351,6 +1377,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     built.update(dt, run.locked)
     const told = busy() ? null : w.story?.update(dt, { cipe: camera.position, yaw: camera.rotation.y, view, skip: controls.active() && keys.has(tourKey) })
     if (w.story) hud.fade(Math.max(fade, w.story.body.dark))
+    w.guest?.update(busy() ? 0 : dt, { cipe: camera.position, yaw: camera.rotation.y })
     w.blood?.update(dt, camera.position, w.pace, w.air)
     if (told === 'end') explain()
     if (told === 'skip') fadeTo(1, () => {
@@ -1414,6 +1441,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       if (space !== 'world') return
       w.sounds.pause?.(paused)
       w.story?.pause(paused)
+      w.guest?.pause(paused)
     },
     useDoor, updateHome, update, drawDoorway, replay,
     say: (text, time = 2) => hud.say(text, time),

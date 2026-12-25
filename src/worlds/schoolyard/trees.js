@@ -77,7 +77,7 @@ export function trees(b, low) {
   for (const [i,[x,z,s]] of yard.trees.entries()) {
     tree(x,z,s,[0x88a837,0x5f892d,0xb88b31,0xc2522f][i] ?? rand.pick(greens))
   }
-  for (let z = -39; z < 41; z += 4.8) tree(rand.range(-36,-31),z,rand.range(1.1,1.8),rand.pick(greens),true)
-  for (let x = -30; x < 5; x += 5.3) tree(x,rand.range(-43,-36),rand.range(.93,1.4),rand.pick(greens),true)
+  for (let z = -41.6; z < 38; z += 4.8) tree(rand.range(-31.6,-30.3),z,rand.range(1.1,1.8),rand.pick(greens),true)
+  for (let x = -30; x < 5; x += 5.3) tree(x,rand.range(-41.5,-36),rand.range(.93,1.4),rand.pick(greens),true)
   for (const x of [-28,-14,11,23]) tree(x,45,rand.range(.83,1.3),rand.pick(greens),true)
 }

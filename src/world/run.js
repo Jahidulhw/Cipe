@@ -11,6 +11,9 @@ export function createRun(level = 0, { last = false } = {}) {
   let index = last ? waves.length - 1 : 0, sent = 0
   const run = {
     level, settings, phase: 'quiet',
+    // More of them come from somewhere else, and this wave waits for them.
+    // inside is how many can be seen waiting there.
+    hold: false, inside: 0,
     get time() { return time },
     get wave() { return index + 1 },
     get waveCount() { return journey.waves.length },
@@ -44,7 +47,7 @@ export function createRun(level = 0, { last = false } = {}) {
           wait = spec.retry
           retry += wait
         }
-      } else if (alive === 0) {
+      } else if (alive === 0 && !run.hold) {
         if (run.final) run.phase = 'clear'
         else {
           index++

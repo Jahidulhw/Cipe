@@ -1,6 +1,7 @@
 import { yard } from '../../config.js'
 
 const { west, east, north, south, entrance, fence, gateWidth, court, plaza } = yard
+const solid = box => !['fence', 'gate', 'net'].includes(box.kind)
 const edge = (x, z) => Math.min(x - west, east - x, z - north, south - z)
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
@@ -58,7 +59,9 @@ export function layout() {
     if (Math.abs(x - entrance.x) > 3) box('bollard', x, south - 0.4, 0.27, 0.27, 0.85)
   }
   return {
-    size: yard.size, cell: yard.cell, door: { ...entrance }, terrain, boxes, hoops, seats,
-    opaque: box => !['fence', 'gate', 'net'].includes(box.kind),
+    size: yard.size, cell: yard.cell, door: { ...entrance }, terrain, boxes, hoops, seats, street: yard.street,
+    opaque: solid,
+    // Bullets go between the railings and through the net.
+    stops: solid,
   }
 }

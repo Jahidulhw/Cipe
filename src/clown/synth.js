@@ -8,8 +8,8 @@ import { clown } from './settings.js'
 export const rate = 24000
 const { abs, ceil, cos, exp, floor, max, min, PI, round, sin, sqrt } = Math
 const tau = 2 * PI
-const make = seconds => new Float32Array(ceil(seconds * rate))
-const pitch = name => 440 * 2 ** (semitone(name) / 12)
+export const make = seconds => new Float32Array(ceil(seconds * rate))
+export const pitch = name => 440 * 2 ** (semitone(name) / 12)
 
 // What the speaker plays, by name. A list has a few versions of the same sound.
 export const recipes = {
@@ -32,7 +32,7 @@ export const recipes = {
 }
 
 // Bring a clip to this peak.
-function level(out, peak) {
+export function level(out, peak) {
   let top = 0
   for (const s of out) top = max(top, abs(s))
   const gain = top ? peak / top : 0
@@ -40,7 +40,7 @@ function level(out, peak) {
   return out
 }
 // A struck thing: one decaying sine, fading in over a moment.
-function ring(out, at, f, amount, decay, soft = 0.0008) {
+export function ring(out, at, f, amount, decay, soft = 0.0008) {
   const from = round(at * rate), w = tau * f / rate, d = exp(-1 / (decay * rate)), a = 2 * d * cos(w), b = d * d
   const rise = max(1, soft * rate), count = min(out.length - from, ceil(decay * rate * 7))
   let y1 = -amount * sin(w) / d, y2 = -amount * sin(2 * w) / b
@@ -53,7 +53,7 @@ function ring(out, at, f, amount, decay, soft = 0.0008) {
 }
 // Noise through one resonance. shape(u) is its loudness from start to end and
 // tone(u) its middle, in Hz.
-function air(out, at, seconds, amount, tone, sharp, shape, random) {
+export function air(out, at, seconds, amount, tone, sharp, shape, random) {
   const from = round(at * rate), count = min(out.length - from, round(seconds * rate))
   let low = 0, band = 0
   for (let n = 0; n < count; n++) {
@@ -64,12 +64,12 @@ function air(out, at, seconds, amount, tone, sharp, shape, random) {
   }
 }
 // One turn of a wave with these overtones, to play at any pitch.
-function wave(overtones) {
+export function wave(overtones) {
   const table = new Float32Array(2049)
   overtones.forEach((size, k) => { for (let i = 0; i <= 2048; i++) table[i] += size * sin(tau * (k + 1) * i / 2048) })
   return table
 }
-const read = (table, phase) => {
+export const read = (table, phase) => {
   const p = (phase - floor(phase)) * 2048, i = p | 0
   return table[i] + (table[i + 1] - table[i]) * (p - i)
 }

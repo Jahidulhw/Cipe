@@ -27,6 +27,7 @@ export async function buildLook(scene, layout, renderer, pause, low) {
   scene.add(ambient,key)
   let elapsed = 0, hunting = false
   return {
+    uniforms: b.uniforms,
     dusk() { hunting = true },
     update(dt) {
       if (!hunting || elapsed >= yard.duskSeconds) return

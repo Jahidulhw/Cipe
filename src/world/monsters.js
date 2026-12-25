@@ -81,14 +81,15 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
     return site ? place(type, site, from) : null
   }
 
-  // One of them, right here, facing that way. body is how it is drawn.
-  function place(type, { x, z }, from, body = null) {
+  // One of them, right here, facing that way. body is how it is drawn, and how
+  // is anything else about it. While it is led, that moves it: led(dt).
+  function place(type, { x, z }, from, body = null, how = {}) {
     const spec = types[type]
     const monster = {
       type, spec, x, z, y: terrain?.elevation(x, z) ?? 0, facing: Math.atan2(from.x - x, from.z - z),
       health: spec.health * health, maxHealth: spec.health * health,
       cooldown: spec.cooldown * 0.5, flash: 0, pushX: 0, pushZ: 0, dead: false,
-      age: 0, stride: 0, winding: 0, impact: 0, enraged: false,
+      age: 0, stride: 0, winding: 0, impact: 0, enraged: false, ...how,
     }
     monster.body = body ?? makeBody(type, monster)
     list.push(monster)
@@ -105,7 +106,8 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
       m.cooldown -= dt
       m.flash = Math.max(0, m.flash - dt)
       m.impact = Math.max(0, m.impact - dt)
-      if (m.down) { // beaten, but not dead yet
+      if (m.led) m.led(dt)
+      if (m.led || m.down) { // on its way in, or beaten but not dead yet
         m.body?.sync(m)
         continue
       }

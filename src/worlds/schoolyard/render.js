@@ -1,8 +1,9 @@
 import {
   BackSide, BoxGeometry, CanvasTexture, Color, CylinderGeometry, DepthTexture, DoubleSide, Euler,
   FrontSide, InstancedMesh, LessEqualCompare, LinearFilter, Matrix4, Mesh, MeshDepthMaterial, OrthographicCamera,
-  PlaneGeometry, Quaternion, RepeatWrapping, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderTarget,
+  PlaneGeometry, Quaternion, RepeatWrapping, ShaderMaterial, SphereGeometry, Vector3, Vector4, WebGLRenderTarget,
 } from 'three'
+import { bleeding } from '../../blood/stains.js'
 import { yard } from '../../config.js'
 
 export function canvas(w, h = w) {
@@ -58,6 +59,11 @@ export function builder(scene, textures, low) {
     sun: { value: new Vector3(...yard.sun).normalize() },
     shadow: { value: null }, lightView: { value: new Matrix4() }, texel: { value: 1 / size },
     dusk: { value: 0 }, lamps: { value: new Float32Array(yard.lamps.flat()) },
+    stains: { value: null }, stainArea: { value: new Vector4() },
+    // Something big that drives around here: from the world to it, the corners
+    // of the box it fills, and how bright its headlamps, bulbs and tail lamps are.
+    guest: { value: new Matrix4() }, guestLow: { value: new Vector3() }, guestHigh: { value: new Vector3() },
+    eyes: { value: [new Vector4(), new Vector4()] }, warm: { value: new Vector4() }, tail: { value: new Vector4() },
   }
   for (const [key, context] of Object.entries(textures)) {
     const map = new CanvasTexture(context.canvas)
@@ -145,16 +151,13 @@ const vertexShader = `
   }
 `
 
-// Work in display colours like the bay. Layer fine aggregate and broad
-// patches of wear over the court paint, independent of its resolution.
-const fragmentShader = `
-  #include <clipping_planes_pars_fragment>
-  varying vec3 P, N, tint;
-  varying vec2 st;
+// The light here, for anything that is drawn in it. Works in display colours
+// like the bay. lightAt is how much sun gets there past everything that never
+// moves, and hazed puts the air in between. v points to the eye.
+export const daylight = `
   uniform vec3 sun;
   uniform float dusk, texel;
-  uniform vec2 lamps[LAMP_COUNT];
-  uniform sampler2D paving, noise, leaf, brick, notice;
+  uniform sampler2D noise;
   uniform highp sampler2DShadow shadow;
   uniform mat4 lightView;
 
@@ -176,6 +179,45 @@ const fragmentShader = `
     clear += vec3(1.,.78,.48)*(.5*exp(-4.*a)+1.1*exp(-27.*a)+1.-smoothstep(.012,.016,a));
     return mix(clear, mix(vec3(.77,.43,.36),vec3(.088,.147,.295),smoothstep(-.1,.38,h))
       + .15*(air-.6), dusk);
+  }
+  vec3 hazed(vec3 color, vec3 v, float dist) {
+    vec3 haze = mix(vec3(.78,.835,.91),vec3(.24,.25,.41),dusk);
+    color = mix(color,haze,1.-exp(-dist*dist*(.000035+.000045*dusk)));
+    return color + vec3(.96,.74,.51) * (.22*pow(max(0.,dot(-v,sun)),7.)) * (1.-dusk);
+  }
+`
+
+// Layer fine aggregate and broad patches of wear over the court paint,
+// independent of its resolution.
+const fragmentShader = `
+  #include <clipping_planes_pars_fragment>
+  varying vec3 P, N, tint;
+  varying vec2 st;
+  uniform vec2 lamps[LAMP_COUNT];
+  uniform sampler2D paving, leaf, brick, notice, stains;
+  uniform vec4 stainArea, eyes[2], warm, tail;
+  uniform mat4 guest;
+  uniform vec3 guestLow, guestHigh;
+  ${daylight}
+  // How much sun gets past the guest. o and d are the point and the way to
+  // the sun, as it sees them. The edge gets softer further away.
+  float beside(vec3 o, vec3 d) {
+    vec3 a = (guestLow-o)/d, b = (guestHigh-o)/d, near = min(a,b), far = max(a,b);
+    float enter = max(max(near.x,near.y),max(near.z,0.));
+    return 1.-smoothstep(0.,.06+.09*enter,min(far.x,min(far.y,far.z))-enter);
+  }
+  // What its lamps throw onto a point. n is the way that faces.
+  vec3 thrown(vec3 o, vec3 n) {
+    vec3 sum = vec3(0.);
+    for (int i=0; i<2; i++) {
+      vec3 to = o-eyes[i].xyz;
+      if (to.z <= 0. || eyes[i].w <= 0.) continue;
+      vec2 off = (to.xy-vec2(sign(eyes[i].x)*.05,-.075)*to.z)/(to.z+.4);
+      sum += vec3(1.,.87,.6)*eyes[i].w*exp(-dot(off*off,vec2(10.,30.)))*(.2+.8*max(0.,-dot(n,normalize(to))))/(1.+.011*to.z*to.z);
+    }
+    vec3 glow = o-warm.xyz, red = o-tail.xyz;
+    sum += vec3(1.,.6,.27)*warm.w/(1.+.42*dot(glow,glow));
+    return sum + vec3(1.,.1,.06)*tail.w/(1.+2.2*dot(red,red))*smoothstep(.3,-.3,red.z);
   }
 
   void main() {
@@ -219,6 +261,9 @@ const fragmentShader = `
       base = texture2D(notice, st).rgb;
     #endif
     float lit = lightAt(P + n * (texel * 109.)) * sunlit;
+    bool visited = guestHigh.y > 0.;
+    vec3 near = visited ? (guest*vec4(P,1.)).xyz : vec3(0.);
+    if (visited) lit *= beside(near,mat3(guest)*sun);
     vec3 day = base * (vec3(.51,.583,.708) + .08*n.y + vec3(.782,.685,.532)*lit);
     #ifdef LEAVES
       day += base * vec3(.16,.19,.07) * smoothstep(3.,10.,P.y);
@@ -230,6 +275,14 @@ const fragmentShader = `
         evening += base * vec3(.86,.78,.58) * exp(-dot(delta,delta)*.012);
       }
     #endif
+    if (visited) {
+      evening += base*thrown(near,mat3(guest)*n)*dusk;
+      // It is dark right under it.
+      vec2 gap = max(max(guestLow.xz-near.xz,near.xz-guestHigh.xz),0.);
+      float under = exp(-2.4*length(gap))*(1.-smoothstep(0.,1.1,near.y));
+      day *= 1.-.7*under;
+      evening *= 1.-.62*under;
+    }
     #ifdef GLASS
       vec3 reflected = reflect(-v,n);
       float angle = 1.-abs(dot(n,v));
@@ -243,9 +296,14 @@ const fragmentShader = `
       evening = vec3(1.,.94,.73);
     #endif
     vec3 color = mix(day,evening,dusk);
-    vec3 haze = mix(vec3(.78,.835,.91),vec3(.24,.25,.41),dusk);
-    color = mix(color,haze,1.-exp(-dist*dist*(.000035+.000045*dusk)));
-    color += vec3(.96,.74,.51) * (.22*pow(max(0.,dot(-v,sun)),7.)) * (1.-dusk);
-    gl_FragColor = vec4(color,1.);
+    #ifdef GROUND
+      // Blood, darker in the evening.
+      gl_FragColor.rgb = color;
+      float storm = dusk;
+      #define detail noise
+      ${bleeding}
+      color = gl_FragColor.rgb;
+    #endif
+    gl_FragColor = vec4(hazed(color,v,dist),1.);
   }
 `

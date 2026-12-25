@@ -37,6 +37,7 @@ export function clownBody({ actor, turn = 3.4 }) {
   const { state, rig } = actor, rods = rodsOf(rig, clown.builds.tall)
   let age = 0
   return {
+    bleeds: true,
     sync(m) {
       const dt = max(0, min(0.1, m.age - age)), off = m.facing - state.yaw
       age = m.age
