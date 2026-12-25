@@ -105,7 +105,7 @@ export function startGame({ session, alarm, third }) {
     // A reload partway through the tasks keeps the light he already turned on.
     if (opening.locked && opening.seen('light')) ceilingLight.set(true)
     journey = createJourney({ prologue: opening, renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
-    if (opening.locked) prologue = openingView({ opening, scene, screen, desktop, camera, controls, computer, journey, doorway })
+    if (opening.locked) prologue = openingView({ opening, scene, camera, controls, computer, journey, doorway })
     // Home through the door with a gun in hand: it stays in hand.
     journey.onHome(id => {
       syncGuns()

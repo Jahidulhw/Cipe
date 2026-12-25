@@ -99,7 +99,7 @@ test('the mirror must be nearby and in the reticle', () => {
   assert.equal(lookingInMirror(camera), false)
 })
 
-test('the notification alone cannot unlock Eco, and Cipe reacts once after the hum starts', () => {
+test('sitting at the PC without a video cannot unlock Eco, and Cipe reacts once after the hum starts', () => {
   const load = archive(), opening = createOpening(load())
   inspectAll(opening)
   opening.update(60, { focused: true })

@@ -27,7 +27,7 @@ function underDoor(scene) {
   return pool
 }
 
-export function openingView({ opening, scene, screen, desktop, camera, controls, computer, journey, doorway }) {
+export function openingView({ opening, scene, camera, controls, computer, journey, doorway }) {
   const notice = document.createElement('aside')
   notice.id = 'opening'
   notice.dataset.label = lines.task
@@ -39,11 +39,9 @@ export function openingView({ opening, scene, screen, desktop, camera, controls,
   reaction.hidden = true
   document.body.append(notice, reaction)
   const ids = Object.keys(lines.objects)
-  const ping = new Audio('/message.wav')
   const voice = createVoice({ sounds: journey.sounds, settings: { ...guide, voice: { ...guide.voice, hum: .26 } } })
   const source = { x: -room.width / 2 - .2, y: 1.1, z: door.z }
-  const tint = screen.material.color.clone()
-  let last, glow, count = -1, pulse = 0
+  let last, glow, count = -1
   return {
     pause(on) { voice.pause(on) },
     update(dt) {
@@ -54,16 +52,10 @@ export function openingView({ opening, scene, screen, desktop, camera, controls,
       if (phase !== last || count !== n) {
         notice.hidden = false
         count = n
-        if (last !== phase) desktop.notifyViewer(phase === 'pc' ? lines : null)
-        if (phase === 'pc') {
-          if (last === 'look') ping.play().catch(() => {})
-          pulse = 2
-          voice.prepare(undefined, ['hum'])
-        }
+        if (phase === 'pc') voice.prepare(undefined, ['hum'])
         if (phase === 'noise') voice.hum(true)
         if (phase === 'door') glow = underDoor(scene)
         if (phase === 'done') {
-          screen.material.color.copy(tint)
           voice.stop()
           notice.remove()
           reaction.remove()
@@ -92,10 +84,6 @@ export function openingView({ opening, scene, screen, desktop, camera, controls,
         }
         if (phase === 'noise') title.textContent = lines.leave
         if (phase === 'door') title.textContent = lines.door
-      }
-      if (pulse > 0) {
-        pulse = Math.max(0, pulse - dt)
-        screen.material.color.copy(tint).multiplyScalar(1 + pulse * .65)
       }
       if (phase === 'pc') {
         const instruction = computer.focused ? (opening.watching ? '' : lines.watch) : lines.pc
