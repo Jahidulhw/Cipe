@@ -1,4 +1,4 @@
-import { createOpening, roomTask } from './opening.js'
+import { createOpening, lookingInMirror, roomTask } from './opening.js'
 import { openingView } from './opening-view.js'
 import { lines } from './opening-lines.js'
 import { ACESFilmicToneMapping, Box3, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Vector3, WebGLRenderer } from 'three'
@@ -121,7 +121,6 @@ export function startGame({ session, alarm, third }) {
 
 function leavePC() {
   if (!computer.using) return
-  opening?.leavePC()
   computer.leave()
   desktop.update(false)
   controls.switchMouse()
@@ -140,12 +139,19 @@ document.addEventListener('keydown', event => {
   if (slot < hands.slots) items.select(slot)
   if (event.code === 'KeyE' && opening?.locked && !controls.changingPose) {
     if (opening.phase === 'noise' && controls.seated()) return controls.getUp()
-    const id = prologue.target()
-    if (id && opening.inspect(id)) return journey.say(lines.objects[id][1], 3.2)
+    const id = roomCheck()
+    if (id) {
+      if (id !== opening.next) return journey.say(lines.objects[opening.next][0])
+      if (id === 'light') ceilingLight.set(true)
+      if (id === 'pillow') {
+        if (!items.interact() || items.holding !== 'pillow') return
+        controls.settleHead()
+      }
+      opening.inspect(id)
+      return journey.say(lines.objects[id][1], 3.2)
+    }
     if (!controls.resting() && doorway.inView(camera)) {
-      opening.approachDoor()
-      if (opening.locked) return journey.say(lines.locked)
-      return journey.useDoor()
+      return journey.say(opening.phase === 'pc' ? lines.watch : lines.locked)
     }
     if (computer.inView()) {
       if (opening.phase === 'look') return journey.say(lines.look)
@@ -174,11 +180,19 @@ document.addEventListener('wheel', event => {
 }, { passive: true })
 let previousTime = performance.now()
 let landing = false
+function roomCheck() {
+  if (opening?.phase !== 'look' || !controls.active()) return null
+  if (ceilingLight.reachable(camera) && opening.next === 'light') return 'light'
+  if (items.aimedItem() === 'pillow') return 'pillow'
+  if (!opening.seen('mirror') && lookingInMirror(camera)) return 'mirror'
+  return null
+}
+
 function roomPrompt() {
   if (!controls.active()) return ''
   if (opening?.locked) {
     if (opening.phase === 'noise' && controls.seated()) return lines.stand
-    if (!controls.resting() && doorway.inView(camera)) return opening.phase === 'pc' ? lines.door : lines.doorCheck
+    if (!controls.resting() && doorway.inView(camera)) return lines.doorCheck
     if (computer.inView() && opening.phase === 'look') return ''
     if (computer.inView() && !controls.seated()) return lines.sit
   }
@@ -235,9 +249,9 @@ function frameLoop(time) {
     return
   }
   if (controls.playing()) ceilingLight.update(dt)
-  const check = prologue?.target()
+  const check = roomCheck()
   items.update(dt, { lightOn: ceilingLight.on, active: controls.active(), inspecting: Boolean(check),
-    prompt: check ? lines.check + ' ' + lines.objects[check][0] : roomPrompt() })
+    prompt: check ? lines.objects[opening.next][0] : roomPrompt() })
   // A thrown item that comes down by the head lifts it on top.
   if (landing && !items.moving) controls.settleHead()
   landing = items.moving

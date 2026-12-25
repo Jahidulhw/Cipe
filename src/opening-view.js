@@ -1,8 +1,7 @@
-import { Box3, Mesh, MeshBasicMaterial, PlaneGeometry, CanvasTexture } from 'three'
+import { Mesh, MeshBasicMaterial, PlaneGeometry, CanvasTexture } from 'three'
 import { door, room } from './config.js'
 import { guide } from './guide/settings.js'
 import { createVoice } from './guide/voice.js'
-import { inspectionTarget } from './opening.js'
 import { lines } from './opening-lines.js'
 import './opening.css'
 
@@ -29,28 +28,27 @@ function underDoor(scene) {
 }
 
 export function openingView({ opening, scene, screen, desktop, camera, controls, computer, journey, doorway }) {
-  scene.updateMatrixWorld(true)
-  const pillow = new Box3().setFromObject(scene.getObjectByName('movablePillow'), true).expandByScalar(.06)
   const notice = document.createElement('aside')
   notice.id = 'opening'
   notice.dataset.label = lines.task
   const title = document.createElement('strong'), list = document.createElement('div')
   notice.append(title, list)
-  document.body.append(notice)
+  const reaction = document.createElement('div')
+  reaction.id = 'opening-reaction'
+  reaction.textContent = lines.reaction
+  reaction.hidden = true
+  document.body.append(notice, reaction)
   const ids = Object.keys(lines.objects)
   const ping = new Audio('/message.wav')
   const voice = createVoice({ sounds: journey.sounds, settings: { ...guide, voice: { ...guide.voice, hum: .26 } } })
   const source = { x: -room.width / 2 - .2, y: 1.1, z: door.z }
   const tint = screen.material.color.clone()
   let last, glow, count = -1, pulse = 0
-  function target() {
-    return !controls.resting() && controls.active() ? inspectionTarget(camera, pillow, opening) : null
-  }
   return {
-    target,
     pause(on) { voice.pause(on) },
     update(dt) {
-      opening.update(dt, { focused: computer.focused, standing: !controls.resting(), away: journey.away })
+      opening.update(dt, { focused: computer.focused, standing: !controls.resting(), away: journey.away, audible: voice.humming })
+      reaction.hidden = !opening.reacting
       const phase = opening.phase
       const n = ids.filter(opening.seen).length
       if (phase !== last || count !== n) {
@@ -63,11 +61,12 @@ export function openingView({ opening, scene, screen, desktop, camera, controls,
           voice.prepare(undefined, ['hum'])
         }
         if (phase === 'noise') voice.hum(true)
-        if (phase === 'door') { voice.hum(true); glow = underDoor(scene) }
+        if (phase === 'door') glow = underDoor(scene)
         if (phase === 'done') {
           screen.material.color.copy(tint)
           voice.stop()
           notice.remove()
+          reaction.remove()
           if (glow) {
             glow.removeFromParent()
             glow.geometry.dispose()
@@ -87,6 +86,7 @@ export function openingView({ opening, scene, screen, desktop, camera, controls,
             const row = document.createElement('div')
             row.textContent = (opening.seen(id) ? '✓ ' : '○ ') + lines.objects[id][0]
             row.classList.toggle('checked', opening.seen(id))
+            row.classList.toggle('current', opening.next === id)
             list.append(row)
           }
         }

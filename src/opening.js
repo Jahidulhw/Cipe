@@ -11,11 +11,15 @@ export function roomTask(save, doorOpen) {
   return save.needsGun ? lines.equip : lines.chase
 }
 
-const checks = Object.keys(lines.objects)
+const checks = ['light', 'mirror', 'pillow']
 export function createOpening(save, multiplayer = false) {
-  const seen = new Set(checks.filter(id => save.inspected.includes(id)))
+  const seen = new Set()
+  for (const id of checks) {
+    if (!save.inspected.includes(id)) break
+    seen.add(id)
+  }
   let phase = multiplayer || save.opened ? 'done' : seen.size === checks.length ? 'pc' : 'look'
-  let elapsed = 0, started = false, clip
+  let elapsed = 0, humming = 0, clip
   function finish() {
     phase = 'door'
     clip = null
@@ -24,39 +28,30 @@ export function createOpening(save, multiplayer = false) {
   return {
     get phase() { return phase },
     get locked() { return phase !== 'door' && phase !== 'done' },
+    get reacting() { return humming >= 1 && humming < 4 },
     get watching() { return Boolean(clip?.running()) },
     seen: id => seen.has(id),
+    get next() { return checks[seen.size] },
     inspect(id) {
-      if (phase !== 'look' || seen.has(id) || !checks.includes(id)) return false
+      if (phase !== 'look' || id !== checks[seen.size]) return false
       seen.add(id)
       save.inspect([...seen])
       if (seen.size === checks.length) phase = 'pc'
       return true
     },
-    leavePC() {
-      if (phase === 'pc') phase = 'noise'
-    },
-    approachDoor() {
-      if (phase === 'pc') finish()
-    },
     watch(video) {
       if (phase !== 'pc') return
       elapsed = 0
-      started = false
       clip = video
     },
-    update(dt, { focused, standing, away }) {
+    update(dt, { focused, standing, away, audible }) {
       if (phase === 'done') return
+      if (audible && (phase === 'noise' || phase === 'door')) humming += dt
       if (phase === 'door') {
         if (away) phase = 'done'
         return
       }
       if (phase === 'pc' && focused && clip?.running()) {
-        // Count from playback, or from selection if the embed never starts.
-        if (!started && clip.playing()) {
-          started = true
-          elapsed = 0
-        }
         elapsed += dt
         if (elapsed >= 20) {
           phase = 'noise'
@@ -68,23 +63,15 @@ export function createOpening(save, multiplayer = false) {
   }
 }
 
-// Use the actual pillow bounds and the dimensions of the two fixed fixtures.
-export function inspectionTarget(camera, pillow, opening) {
-  if (opening.phase !== 'look') return null
-  const { shelves: s, dresser: d } = furniture, m = d.mirror
+const { dresser } = furniture
+const mirror = dresser.mirror
+const glass = new Box3().setFromCenterAndSize(
+  new Vector3(dresser.x, dresser.h + mirror.rise + mirror.h / 2, dresser.z + mirror.z),
+  new Vector3(mirror.w, mirror.h, mirror.d),
+)
+
+export function lookingInMirror(camera) {
   const ray = new Ray(camera.position, camera.getWorldDirection(new Vector3()))
-  const boxes = {
-    shelf: new Box3().setFromCenterAndSize(new Vector3(s.x, (s.bottom + s.top) / 2, s.z), new Vector3(s.d, s.top - s.bottom, s.w)),
-    mirror: new Box3().setFromCenterAndSize(new Vector3(d.x, d.h + m.rise + m.h / 2, d.z + m.z), new Vector3(m.w, m.h, m.d)),
-    pillow,
-  }
-  let nearest = 2.4, target = null
-  for (const id of checks) {
-    const hit = ray.intersectBox(boxes[id], new Vector3())
-    if (hit && hit.distanceTo(ray.origin) < nearest) {
-      nearest = hit.distanceTo(ray.origin)
-      target = id
-    }
-  }
-  return opening.seen(target) ? null : target
+  const hit = ray.intersectBox(glass, new Vector3())
+  return Boolean(hit && hit.distanceTo(ray.origin) < 2.4)
 }

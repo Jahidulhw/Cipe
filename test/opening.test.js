@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, PerspectiveCamera, Vector3 } from 'three'
-import { createOpening, inspectionTarget, roomTask } from '../src/opening.js'
+import { PerspectiveCamera } from 'three'
+import { createOpening, lookingInMirror, roomTask } from '../src/opening.js'
 import { createSave } from '../src/world/save.js'
 import { lines } from '../src/opening-lines.js'
 
@@ -10,25 +10,24 @@ function archive(value) {
   return () => createSave({ getItem: () => text, setItem: (_, next) => { text = next } })
 }
 function inspectAll(opening) {
-  for (const id of ['mirror', 'pillow', 'shelf']) assert.ok(opening.inspect(id))
+  for (const id of ['light', 'mirror', 'pillow']) assert.ok(opening.inspect(id))
   assert.equal(opening.phase, 'pc')
 }
 
-test('a new player must inspect three different objects, in any order, even across reloads', () => {
-  for (const first of Object.keys(lines.objects)) {
-    const load = archive()
-    let opening = createOpening(load())
-    assert.ok(opening.locked)
-    assert.equal(opening.inspect('door'), false)
-    assert.ok(opening.inspect(first))
-    opening = createOpening(load())
-    assert.equal(opening.inspect(first), false)
-    assert.equal(opening.phase, 'look')
-    for (const id of Object.keys(lines.objects)) if (first !== id) opening.inspect(id)
-    assert.equal(createOpening(load()).phase, 'pc')
-    assert.equal(load().armory, false)
-    assert.ok(opening.locked)
-  }
+test('the room requires lights, mirror and pillow in order across reloads', () => {
+  const load = archive()
+  let opening = createOpening(load())
+  assert.equal(opening.inspect('mirror'), false)
+  assert.ok(opening.inspect('light'))
+  assert.equal(opening.inspect('pillow'), false)
+  opening = createOpening(load())
+  assert.equal(opening.next, 'mirror')
+  assert.ok(opening.inspect('mirror'))
+  assert.equal(opening.inspect('mirror'), false)
+  assert.ok(opening.inspect('pillow'))
+  assert.equal(createOpening(load()).phase, 'pc')
+  assert.equal(load().armory, false)
+  assert.ok(opening.locked)
 })
 
 test('legacy saves and multiplayer bypass the opening without marking a fresh solo game complete', () => {
@@ -55,7 +54,7 @@ test('holding X cannot bypass inspections or finish the opening at the PC', () =
 for (const playable of [true, false]) test('interrupt once after 20 seconds with ' + (playable ? 'a playable video' : 'an unavailable embed'), () => {
   const load = archive(), opening = createOpening(load())
   let running = true, started = false, glitches = 0
-  const clip = { running: () => running, playing: () => started, interrupt() { glitches++ } }
+  const clip = { running: () => running && (!playable || started), interrupt() { glitches++ } }
   const watch = seconds => opening.update(seconds, { focused: true, standing: false })
   opening.watch(clip)
   watch(30)
@@ -88,39 +87,35 @@ for (const playable of [true, false]) test('interrupt once after 20 seconds with
   assert.equal(opening.phase, 'done')
 })
 
-test('the reticle finds the shelf, mirror and pillow but not a distant or already checked object', () => {
-  const opening = createOpening(createSave())
+test('the mirror must be nearby and in the reticle', () => {
   const camera = new PerspectiveCamera()
-  const pillow = new Box3().setFromCenterAndSize(new Vector3(-1,.82,-1.2), new Vector3(1.5,.25,.4))
-  for (const [id, x, y, z] of [['shelf',-2,1.7,-.6], ['mirror',1.2,1.4,-1.3], ['pillow',-1,.8,-1.2]]) {
-    camera.position.set(0,1.5,6)
-    camera.lookAt(x,y,z)
-    assert.equal(inspectionTarget(camera, pillow, opening), null)
-    camera.position.set(x / 2,1.5,.1)
-    camera.lookAt(x,y,z)
-    assert.equal(inspectionTarget(camera, pillow, opening), id)
-    opening.inspect(id)
-    assert.equal(inspectionTarget(camera, pillow, opening), null)
-  }
+  camera.position.set(.7, 1.5, -.1)
+  camera.lookAt(1.2, 1.4, -1.3)
+  assert.ok(lookingInMirror(camera))
+  camera.lookAt(-2, 1.5, 0)
+  assert.equal(lookingInMirror(camera), false)
+  camera.position.set(1.2, 1.5, 1.3)
+  camera.lookAt(1.2, 1.4, -1.3)
+  assert.equal(lookingInMirror(camera), false)
 })
 
-test('the notification permits a direct door visit or leaving the PC without watching YouTube', () => {
-  for (const seated of [true, false]) {
-    const load = archive(), opening = createOpening(load())
-    opening.approachDoor()
-    assert.ok(opening.locked)
-    inspectAll(opening)
-    if (seated) {
-      opening.leavePC()
-      assert.equal(opening.phase, 'noise')
-      opening.update(.02, { standing: true })
-    } else opening.approachDoor()
-    assert.equal(opening.phase, 'door')
-    assert.equal(opening.locked, false)
-    assert.ok(load().opened)
-    assert.equal(load().armory, false)
-    assert.equal(load().chapter, 'tour')
-  }
+test('the notification alone cannot unlock Eco, and Cipe reacts once after the hum starts', () => {
+  const load = archive(), opening = createOpening(load())
+  inspectAll(opening)
+  opening.update(60, { focused: true })
+  opening.update(60, { standing: true })
+  assert.ok(opening.locked)
+  assert.equal(load().opened, false)
+  opening.watch({ running: () => true, interrupt() {} })
+  opening.update(20, { focused: true })
+  assert.equal(opening.phase, 'noise')
+  opening.update(2, { audible: false })
+  assert.equal(opening.reacting, false)
+  opening.update(1, { audible: true })
+  assert.ok(opening.reacting)
+  opening.update(3, { standing: true, audible: true })
+  assert.equal(opening.reacting, false)
+  assert.equal(opening.locked, false)
 })
 
 test('returning players see a room objective appropriate to their progress', () => {

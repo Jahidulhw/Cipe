@@ -16,3 +16,10 @@ body:not(.playing) #opening, .waking #opening { display: none; }
 }
 #opening small { display: block; color: #ddd2ef; margin-bottom: 5px; }
 body:not(.playing) #room-task, :is(.in-world,.waking,.bare,.at-pc) #room-task { display: none; }
+#opening-reaction {
+  position: fixed; left: 50%; bottom: 24%; transform: translateX(-50%);
+  z-index: 7; pointer-events: none; padding: 9px 18px; border-radius: 12px;
+  background: #19152aee; color: #fffaf4; font: 800 21px Nunito, sans-serif;
+}
+body:not(.playing) #opening-reaction { display: none; }
+#opening .current { color: #ffdf4e; }

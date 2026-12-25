@@ -811,6 +811,7 @@ export function createItems({ scene, camera, renderer, ui = createItemUi(), icon
     select,
     cycle,
     aimDistance,
+    aimedItem: () => aim()?.id,
     interact,
     drop,
     // Phase 3: Cipe catches the player for holding an item while he looks.

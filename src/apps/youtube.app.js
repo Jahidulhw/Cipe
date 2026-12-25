@@ -112,8 +112,7 @@ function mount(root, tools, services = {}) {
     destroy()
     const request = current = {}
     services.opening?.watch({
-      running: () => current === request && !session.minimized && !session.paused && request.state !== 2,
-      playing: () => request.state === 1,
+      running: () => current === request && !session.minimized && !session.paused && (request.failed || request.state === 1 || request.state === 0),
       interrupt() {
         if (current !== request) return
         clearTimeout(request.timer)
