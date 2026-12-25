@@ -1,4 +1,5 @@
 import { CatmullRomCurve3, MathUtils, Vector3 } from 'three'
+import { guideWait } from '../config.js'
 import { guide } from './settings.js'
 
 const { clamp, damp, lerp, smoothstep } = MathUtils
@@ -48,7 +49,7 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     ...spot, yaw: atan2(front.x, front.z), speed: 0, mood: 'shy', look: null,
     wave: 0, present: 0, lean: 0, trip: null, hop: 0, open: 0, wide: 0.5, talking: false,
     base: 0, sit: 0, lie: 0, recline: 0.14, turn: null, side: 1, toss: null, light: 1,
-    reach: 0, offer: 0, shove: 0, limp: 0, cling: 0, nod: 0, curl: 0,
+    reach: 0, offer: 0, shove: 0, limp: 0, cling: 0, nod: 0, curl: 0, swing: 0, rest: 0,
   }
   let dt = 0, view = null
   const him = { x: 0, y: 0, z: 0 }, stroll = { x: 0, z: 0 } // where Cipe is, and how he's moving
@@ -67,7 +68,7 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     const floor = elevation(her.x, her.z)
     // On her back it is behind her boots, a little way up.
     if (her.lie > 0.5) return { x: her.x - sin(her.yaw) * eyes * cos(her.recline), y: floor + her.base + 0.1 + eyes * sin(her.recline), z: her.z - cos(her.yaw) * eyes * cos(her.recline) }
-    return { x: her.x - cos(her.yaw) * sin(her.lean) * eyes, y: floor + eyes + her.hop, z: her.z + sin(her.yaw) * sin(her.lean) * eyes }
+    return { x: her.x - cos(her.yaw) * sin(her.lean) * eyes, y: floor + eyes + her.hop - animations.ground * her.rest, z: her.z + sin(her.yaw) * sin(her.lean) * eyes }
   }
   function sees(p, within) {
     const x = p.x - view.x, y = p.y - view.y, z = p.z - view.z
@@ -238,31 +239,102 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     mood = 'shy'
   }
 
-  // Waiting for him: she turns to him and calls now and then, for as long
-  // as it takes.
-  const calls = ['wait-1', 'wait-2', 'yawn', 'wait-3', 'mm']
-  let called = 0, waited = 0, since = 0, reply = 0
-  function call() {
-    if (since === 0) reply = 0.45
-    since += dt
-    waited += dt
+  // Waiting for him, for as long as it takes: she stops where she is and turns
+  // to him, and her story stands still. A line he walked out on is said again
+  // once he's back. held is what she was doing, and how the wait is going.
+  const calls = ['wait-1', 'wait-2', 'wait-3', 'wait-4', 'wait-5']
+  const gestures = ['wave', 'present', 'reach', 'offer', 'nod']
+  let held = null, called = 0, waited = 0, greeted = 0
+  let waits = !['loss', 'turn'].includes(from) // until everything goes quiet
+  let tucked = from === null // she isn't out from behind the door yet
+  // Not in the middle of a fall, a throw, a hop onto the bench, a nap or his arms.
+  const canStop = () => waits && !tucked && her.trip === null && her.toss === null
+    && !['peek', 'carried', 'asleep'].includes(scene) && (!pin || her.sit === 1)
+  function hold(near) {
+    held = {
+      near, time: 0, line: null, telling: voice.speaking, back: false, met: false,
+      looked: 0, waved: -Infinity, next: guideWait.call,
+      was: { mood, focus, facing, hum: voice.wanted, pose: Object.fromEntries(gestures.map(name => [name, her[name]])) },
+    }
+    Object.assign(body, { ask: '', key: 'E', share: null })
+    for (const name of gestures) if (name !== 'offer') her[name] = 0
+    voice.hum(false)
+  }
+  function stay() {
+    const { was } = held, far = apart()
+    held.time += dt
+    held.telling &&= voice.speaking
+    if (held.telling && far > guideWait.stop) {
+      const { id } = voice.caption
+      if (id in settings.lines) held.line = id
+      voice.cut()
+      held.telling = false
+    }
+    if (far <= held.near) held.back = true
+    else if (far > guideWait.stop) held.back = held.met = false
+    // On the ground after a while. She is on her feet again before she goes on.
+    const down = !held.back && !pin && held.time > guideWait.sit
+    her.rest = clamp(her.rest + (down ? dt : -dt) / 0.6, 0, 1)
+    if (her.rest < 1 || Math.abs(wrap(to(him) - her.yaw)) > 0.9) facing = him
+    else {
+      facing = null
+      heading = her.yaw
+    }
+    if (held.back) welcome()
+    else pass(was.pose.offer > 0)
+  }
+  // What she does meanwhile. full is when she has something for him in her hands.
+  function pass(full) {
+    const { time } = held, { wave } = guideWait
+    held.looked = sees(head(), wave.within) && !covered ? held.looked + dt : 0
+    if (held.looked > 0.35 && time > held.waved + wave.again) held.waved = time
+    const waving = time < held.waved + wave.time
+    const n = Math.floor(time / guideWait.habit), habit = waving ? 'wave' : ['look', 'hum', 'swing'][n % 3]
+    her.wave = waving && !full ? 1 : 0
+    her.reach = waving && full ? 1 : 0
+    her.offer = full && !waving ? 1 : 0
+    her.swing = habit === 'swing' && !full && !her.rest && !her.sit ? 1 : 0
+    voice.hum(habit === 'hum' || habit === 'swing')
+    // To one side, then the other, or at him.
     focus = him
-    if (pace < 0.6) facing = him
-    mood = since > 9 ? 'sleepy' : 'happy'
-    // Not while he's having a look at something: she has a look too.
-    if (since > reply && !voice.speaking && !(admiring() && dwell < 6)) {
-      const next = calls[called++ % calls.length]
-      if (next in settings.lines) voice.say(next)
-      else voice.sound(next)
-      reply = since + tour.call * (1 + min(3, since / 40)) // less often as time goes by
+    if (habit === 'look' && time > 1.2 && !voice.speaking) {
+      const turn = her.yaw + (time / guideWait.habit - n < 0.65 ? 1 : -1)
+      focus = { x: her.x + 5 * sin(turn), y: head().y + 0.4, z: her.z + 5 * cos(turn) }
+    }
+    mood = waving ? 'happy' : time > guideWait.sit * 2 ? 'sleepy' : habit === 'hum' ? 'calm' : 'happy'
+    if (time > held.next && !voice.speaking) {
+      voice.say(held.next === guideWait.call ? 'come' : calls[called++ % calls.length])
+      held.next = time + guideWait.again
     }
   }
-  function* gather(near) {
-    since = 0
-    while (apart() > near) {
-      call()
-      yield
+  // He's back: up, a little hop, and on from where she was.
+  function welcome() {
+    her.wave = her.reach = her.swing = 0
+    her.offer = held.was.pose.offer
+    focus = him
+    mood = 'happy'
+    voice.hum(false)
+    if (her.rest || held.telling) return
+    if (!held.met) {
+      held.met = true
+      if (held.time > 2.5) {
+        hop()
+        if (greeted++) voice.sound('giggle')
+        else voice.say('found')
+      }
     }
+    if (held.time > 2.5 && voice.speaking) return
+    const { was, line } = held
+    held = null
+    ;({ mood, focus, facing } = was)
+    Object.assign(her, was.pose)
+    voice.hum(was.hum)
+    if (line) voice.say(line)
+  }
+  function* gather(near) {
+    if (apart() <= near) return
+    hold(min(near, guideWait.back))
+    yield
   }
   // Or she goes to him, without a word.
   function* come(near, speed = tour.walk) {
@@ -291,6 +363,7 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
       stride(1.3)
       yield
     }
+    tucked = false
     if (apart() > 4.5 && along(him) > s + 3) yield* catchUp()
     yield* gather(4.5)
     mood = 'shy'
@@ -309,10 +382,9 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     yield* wait(0.9)
   }
 
-  // Down a path to the next stop, never too far ahead of him. Once she has
-  // waited long enough she goes on alone, humming, and waits for him there.
-  // said is what she says on the way: how far along, from 0 to 1, and a line.
-  // stop is how much of the way she goes.
+  // Down a path to the next stop, never too far ahead of him. said is what
+  // she says on the way: how far along, from 0 to 1, and a line. stop is how
+  // much of the way she goes.
   let tripped = false
   function* lead(points = null, { said = [], stumble = false, talk = true, song = true, stop = 1 } = {}) {
     if (points) setOut(points)
@@ -323,47 +395,19 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     chatty = talk
     voice.hum(song)
     waited = 0
-    let waiting = false, alone = false
     while (s < way.length * stop - 0.05) {
       const { far, near } = close ? tour.close : tour
       const gap = apart(), first = along(him) > s + 1.5
-      if (!waiting && !alone && gap > far && !first) {
-        waiting = true
-        since = 0
-        voice.hum(false)
-      } else if ((waiting || alone) && (gap < near || first)) {
-        waiting = alone = false
-        focus = facing = null
-        mood = 'happy'
-        voice.hum(song)
-        if (since > 2.5) found()
-        since = 0
-      }
-      if (waiting) call()
-      if (waiting && waited > tour.patience) {
-        waiting = false
-        alone = true
-        waited = 0
-        focus = facing = null
-        mood = 'happy'
-        voice.say('later')
-        voice.hum(song)
-      }
       // Quick if he is on her heels or in front, slow if he drops behind.
-      const speed = waiting ? 0 : first ? tour.hurry
+      const speed = first ? tour.hurry
         : gap < near + 0.4 ? lerp(tour.hurry, tour.walk, smoothstep(gap, near * 0.33, near * 0.72)) : lerp(tour.walk, tour.walk * 0.7, smoothstep(gap, near + 0.4, far))
       stride(speed)
-      if (stumble && !tripped && !waiting && !alone && s > tour.trip.from && s < way.length - 5 && voice.quiet > 0.7
+      if (stumble && !tripped && s > tour.trip.from && s < way.length - 5 && voice.quiet > 0.7
         && (s > tour.trip.to || gap < 8 && sees(head(), tour.trip.watching))) yield* trip()
-      if (lines.length && !waiting && !alone && s >= lines[0][0] * way.length && voice.quiet > 0.8) voice.say(lines.shift()[1])
+      if (lines.length && s >= lines[0][0] * way.length && voice.quiet > 0.8) voice.say(lines.shift()[1])
       yield
     }
     chatty = false
-  }
-  let greeted = 0
-  function found() {
-    if (greeted++) voice.sound('giggle')
-    else voice.say('found')
   }
 
   // Flat on her face. Nobody saw that.
@@ -440,6 +484,7 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     her, him, body, place, voice, settings, tour,
     get dt() { return dt }, get time() { return time }, get view() { return view },
     get scene() { return scene }, set scene(name) { scene = name },
+    set waits(on) { waits = on }, // she stops for him when he's far away
     set close(on) { close = on }, set pin(where) { pin = where }, get pin() { return pin },
     // Her face when nothing else decides it, what she looks at and who she turns to.
     be(manner) {
@@ -539,7 +584,7 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
         dwell = 0
       }
     }
-    if (scene !== 'walk') return { look: focus }
+    if (scene !== 'walk' || held) return { look: focus }
     const start = seen === 'me' ? looks.stare : looks.notice
     if (seen && dwell > start && dwell < start + looks.keep) {
       const id = `look-${seen}`
@@ -559,6 +604,9 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     return { look: glance < 1.2 ? overShoulder() : null }
   }
 
+  // Whether something hides her from him, looked at a few times a second.
+  let covered = false, check = 0
+
   // Move everything on by one frame. cipe is his head, lens what he sees
   // with: { x, y, z, dx, dy, dz }.
   function update(step, cipe, lens) {
@@ -569,7 +617,14 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     Object.assign(him, { x: cipe.x, y: cipe.y, z: cipe.z })
     view = lens
     walked = false
-    if (!done) act.next()
+    check -= dt
+    if (check <= 0) {
+      check = 0.25
+      covered = place.hides(view, head())
+    }
+    if (!held && !done && canStop() && apart() > guideWait.stop) hold(guideWait.back)
+    if (held) stay()
+    if (!held && !done) act.next()
     body.pressed = body.clicked = false
     body.aside = !done && !['walk', 'peek', 'carried', 'turn'].includes(scene) && apart() < 3.2 ? 1 : 0
     if (!walked) pace = damp(pace, 0, 10, dt)
@@ -610,7 +665,9 @@ export function createTour({ place, voice, settings = guide, eyes = settings.siz
     get part() { return part },
     get done() { return done },
     get progress() { return way ? s / way.length : 0 },
-    get waiting() { return !done && facing === him && since > 0 && apart() > tour.near },
+    get waiting() { return Boolean(held) },
+    // He could use a hint of where she is: far off, or behind something.
+    get marked() { return !done && waits && !tucked && !['peek', 'carried'].includes(scene) && (apart() > guideWait.marker || covered && !pin) },
     get name() { return known ? settings.name : '???' },
 
   }

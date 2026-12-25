@@ -185,6 +185,7 @@ export function createVoice({ sounds, duck = () => {}, settings = guide, load = 
     },
     // Hum from now on, whenever she isn't talking.
     hum(on) { wanted = on },
+    get wanted() { return wanted },
     get speaking() { return speaking() },
     get humming() { return Boolean(song) },
     get quiet() { return speaking() ? 0 : quiet },

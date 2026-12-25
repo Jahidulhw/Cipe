@@ -42,11 +42,13 @@ Sit close to the microphone, a little to one side so your breath doesn't thump. 
 
 | File | She says | How to say it |
 | --- | --- | --- |
+| `come.mp3` | Come, come! | Two quick, bright calls, as if waving him over. |
 | `wait-1.mp3` | Cipe? This way! | Calling from a few steps ahead. Light and cheerful, not a shout. |
 | `wait-2.mp3` | It's okay… I'll wait for you. | Gentle and patient, in no hurry at all. |
 | `wait-3.mp3` | Mm… are you coming? | Sleepy after a long wait. Stretch the "mm". |
+| `wait-4.mp3` | Take your time… I'm right here. | Soft and content, sitting in the grass. |
+| `wait-5.mp3` | I saved you a spot next to me! | Proud of it. A smile in "next to me". |
 | `found.mp3` | There you are! | Quick, relieved and happy. |
-| `later.mp3` | I'll go on ahead… just follow my humming! | He's taking his time, and that's fine. Cheerful, already walking off. |
 
 ## The fall
 

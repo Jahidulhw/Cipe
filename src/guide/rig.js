@@ -200,7 +200,7 @@ export function createRig(character, settings = guide) {
   let headYaw = 0, headPitch = 0
   let talk = 0, going = 0
   // How far into each gesture she is, from 0 to 1. Each eases at its own speed.
-  const gestures = { wave: 9, present: 8, reach: 7, offer: 7, shove: 16, limp: 5, cling: 6, nod: 1.6, curl: 6 }
+  const gestures = { wave: 9, present: 8, reach: 7, offer: 7, shove: 16, limp: 5, cling: 6, nod: 1.6, curl: 6, swing: 5 }
   const eased = Object.fromEntries(Object.keys(gestures).map(name => [name, 0]))
   const swing = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, tilt: 0 }
 
@@ -261,7 +261,7 @@ export function createRig(character, settings = guide) {
   // the gestures above, lean, open and wide. trip is seconds since she
   // stumbled, hop a height, and talking keeps her mouth ready between words.
   // base is how high her boots are, sit bends her onto a seat and lie puts
-  // her on her back, recline radians up from flat. toss is a throw, 0 to 1.
+  // her on her back, recline radians up from flat. rest sits her on the ground. toss is a throw, 0 to 1.
   function update(dt, s, ground = () => 0) {
     time += dt
     if (s.mood !== mood) {
@@ -275,10 +275,11 @@ export function createRig(character, settings = guide) {
     going = damp(going, smoothstep(speed, 0.08, 0.7), 14, dt)
     cycle = (cycle + cadence(speed) * dt / 2) % 1
     for (const [name, rate] of Object.entries(gestures)) eased[name] = damp(eased[name], s[name] ?? 0, rate, dt)
-    const { wave, present, reach, offer, shove, limp, cling, nod, curl } = eased
+    const { wave, present, reach, offer, shove, limp, cling, nod, curl, swing: dangling } = eased
     const trip = s.trip == null ? null : tripAt(s.trip)
     const over = trip?.over ?? 0
     const { base = 0, sit = 0, lie = 0, recline = 0.14 } = s
+    const rest = smootherstep(s.rest ?? 0, 0, 1)
     const grounded = 1 - smoothstep(base, 0.02, 0.3)
     const slope = Math.atan2(floor - ground(s.x + Math.sin(s.yaw) * 0.8, s.z + Math.cos(s.yaw) * 0.8), 0.8) * grounded
     const behind = lie && grounded ? Math.atan2(ground(s.x - Math.sin(s.yaw) * 0.8, s.z - Math.cos(s.yaw) * 0.8) - floor, 0.8) * grounded : 0
@@ -287,14 +288,14 @@ export function createRig(character, settings = guide) {
     root.rotation.y = s.yaw + (trip?.shake ?? 0)
     // Face down with her boots still on the ground, along the slope. On her
     // back she goes the other way, with her head a little higher.
-    tilt.rotation.set(over * (Math.PI / 2 - 0.2 + slope) - lie * (Math.PI / 2 - recline - behind) + 0.3 * shove, 0, s.lean ?? 0)
-    tilt.position.y = (s.hop ?? 0) + (trip?.up ?? 0) + 0.05 * lie
+    tilt.rotation.set(over * (Math.PI / 2 - 0.2 + slope) - lie * (Math.PI / 2 - recline - behind) + 0.3 * shove + slope * rest, 0, s.lean ?? 0)
+    tilt.position.y = (s.hop ?? 0) + (trip?.up ?? 0) + 0.05 * lie - animations.ground * rest
     const across = Math.atan2(ground(s.x + Math.cos(s.yaw) * 0.3, s.z - Math.sin(s.yaw) * 0.3) - floor, 0.3)
     shadow.rotation.set(lie ? -behind : slope, 0, across, 'ZXY')
     const lying = (over - lie) * size * 0.36
     shadow.scale.set(0.27, 1, 0.27 + Math.abs(lying))
     shadow.position.set(0, 0.02 - base - lying * Math.sin(lie ? -behind : slope), lying)
-    shadow.material.opacity = 0.7 / (1 + 6 * (tilt.position.y - 0.05 * lie + base))
+    shadow.material.opacity = 0.7 / (1 + 6 * (tilt.position.y - 0.05 * lie + animations.ground * rest + base))
     shadow.visible = base < 0.75
 
     // The model's own pose: face, head, hands and swinging arms. Its walk is
@@ -312,7 +313,7 @@ export function createRig(character, settings = guide) {
       const bob = animations.bounce / unit * lerp(0.4, -1, smoothstep(speed, 0.6, 2)) * going
       drop = Math.min(0, Math.sqrt(Math.max(0, long * long - reach * reach)) - long - Math.abs(bob))
         + bob * Math.cos(4 * Math.PI * (cycle - 0.25))
-      const slack = 1 - Math.max(over, lie, sit)
+      const slack = 1 - Math.max(over, lie, sit, rest)
       legs.forEach((leg, i) => {
         // Each boot swings around the middle of its half of the stride.
         const p = (cycle - (i ? 0.75 : 0.25) - (1 - planted) / 2 + 2) % 1
@@ -328,11 +329,15 @@ export function createRig(character, settings = guide) {
         leg.hip.rotation.x += sit * (-1.5 - leg.hip.rotation.x) - lie * lerp(i ? 0.42 : 0.1, 1.15 + 0.1 * i, curl)
         leg.knee.rotation.x += sit * (1.32 + dangle - leg.knee.rotation.x) + lie * lerp(i ? 0.8 : 0.16, 1.5 + 0.12 * i, curl)
         leg.foot.rotation.x += sit * (0.12 - leg.foot.rotation.x) + lie * 0.3
+        // Sitting on the ground, legs out in front and her boots tapping.
+        leg.hip.rotation.x += rest * (-1.5 - leg.hip.rotation.x)
+        leg.knee.rotation.x += rest * (0.12 - leg.knee.rotation.x)
+        leg.foot.rotation.x += rest * (0.1 + 0.12 * Math.sin(time * 3 + i * 2.4) - leg.foot.rotation.x)
         leg.hip.rotation.z = lie * (1 - curl) * (i ? -0.1 : 0.16)
       })
     }
     if (body) {
-      body.position.y += drop * (1 - Math.max(over, lie, sit))
+      body.position.y += drop * (1 - Math.max(over, lie, sit, rest))
       body.rotation.x = 0.1 * smoothstep(speed, 0.8, 3) + 0.03 * talk + nod * (0.1 + 0.018 * Math.sin(time * 1.5)) - 0.12 * sit * (1 - nod)
       body.rotation.y += (s.toss == null ? 0 : 0.9 * Math.sin((s.toss - 0.35) * Math.PI)) - 0.1 * lie
       body.rotation.z = -0.16 * nod * (s.side ?? 1)
@@ -380,7 +385,9 @@ export function createRig(character, settings = guide) {
       placeArm(right, [-0.8, 0.18, 0.62], [-0.32 + flap, 1, 0.12], wave)
       for (const arm of [right, left]) {
         const { side } = arm
-        placeArm(arm, [side * 0.42, -0.55, 0.05], [side * 0.05, 0.12, 0.9], sit * (1 - present) * 0.9)
+        // Both arms back and forth, like someone with nothing to do.
+        placeArm(arm, [side * 0.34, -0.9, 0.6 * Math.sin(time * 3.6)], [side * 0.1, -1, 0.25 + 0.8 * Math.sin(time * 3.6 - 0.4)], dangling)
+        placeArm(arm, [side * 0.42, -0.55, 0.05], [side * 0.05, 0.12, 0.9], Math.max(sit, rest) * (1 - present) * (side < 0 ? 1 - wave : 1) * 0.9)
         placeArm(arm, [side * 0.95, -0.1, 0.42], [side * 0.8, 0.72, 0.42], present)
         placeArm(arm, [side * 0.42, 0.62, 0.62], [side * 0.05, 1, 0.42], reach)
         placeArm(arm, [side * 0.52, -0.66, 0.56], [-side * 0.52, 0.34, 0.86], offer)

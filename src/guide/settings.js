@@ -58,11 +58,13 @@ export const guide = {
     name: { says: `I'm ${name}!`, mood: 'happy' },
     follow: { says: "Come on… I'll show you my favorite spot!", mood: 'happy' },
 
+    come: { says: 'Come, come!', mood: 'happy' },
     'wait-1': { says: 'Cipe? This way!', mood: 'happy' },
     'wait-2': { says: "It's okay… I'll wait for you.", mood: 'calm' },
     'wait-3': { says: 'Mm… are you coming?', mood: 'sleepy' },
+    'wait-4': { says: "Take your time… I'm right here.", mood: 'calm' },
+    'wait-5': { says: 'I saved you a spot next to me!', mood: 'happy' },
     found: { says: 'There you are!', mood: 'happy' },
-    later: { says: "I'll go on ahead… just follow my humming!", mood: 'happy' },
 
     wah: { says: 'Wa—wah!', mood: 'scared' },
     trip: { says: '…What? I was just looking at the ground.', mood: 'calm' },
@@ -160,6 +162,7 @@ export const guide = {
     // The fall: down, lying there, back up, and dusting herself off.
     trip: { fall: 0.46, lie: 1.15, rise: 0.5, dust: 1.1, hop: 0.16 },
     hop: { height: 0.07, time: 0.3 }, // when she's excited
+    ground: 0.274, // how far down she goes to sit on the ground
     sway: 0.035, // side to side while she hums
     hair: { stiffness: 46, damping: 6.5 }, // how her hair swings after her
   },
@@ -196,9 +199,10 @@ export const guide = {
     route: [[-0.8, 43.2], [0.8, 40], [2.4, 36], [3, 32], [1.5, 28.4], [-0.9, 24.4], [-3.4, 20.3], [-7, 15.9], [-10.4, 11.8]],
     walk: 2.2, hurry: 3.2, // metres a second
     room: 0.6, // she steps aside when he is nearer than this
-    // She stops when he falls this far behind, and goes on once he's near.
-    // After waiting this many seconds in all, she goes on alone.
-    far: 7, near: 3.6, patience: 45, call: 6.5,
+    // She hurries when he is near, and goes slowly when he is this far behind.
+    // When she stops for him is guideWait in src/config.js. If he runs on
+    // ahead she goes after him for no more than this many seconds.
+    far: 7, near: 3.6, patience: 45,
     trip: { from: 15, to: 26, watching: 0.55 }, // metres along the route, when he's looking
     // What he looks at: she notices after a moment, says each line once, and
     // leaves a pause between them.
@@ -226,7 +230,7 @@ export const guide = {
       flower: [[34.6, -24.8], [35.5, -22], [36.5, -16], [37, -9.9]],
       spot: [[41.4, -11.7], [44.6, -13.3], [46.3, -16.2], [47.4, -19.4], [48.6, -22.4]],
     },
-    close: { far: 4.8, near: 2.6 }, // after the wall she stays nearer: far and near again
+    close: { far: 4.8, near: 2.6 }, // after the wall she keeps nearer: far and near again
     // The wall she can't get over: how near she stands, how near he has to
     // be to lift her, and how long it takes to pick her up and put her down.
     ledge: { x: -18.3, stand: 0.72, reach: 2, lift: 0.62, over: 0.95, lost: 13 },

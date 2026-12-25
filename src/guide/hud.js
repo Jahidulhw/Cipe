@@ -15,17 +15,25 @@ export function arrowTo(view, p, width, height) {
   return { angle, x: width / 2 + Math.sin(angle) * width * 0.4, y: height / 2 - Math.cos(angle) * height * 0.27 }
 }
 
-// Her subtitles, and the arrow.
+// Where a point in view is on the screen.
+export function spotOf(view, p, width, height) {
+  anchor.copy(p).project(view)
+  return { x: (anchor.x + 1) / 2 * width, y: Math.max(24, (1 - anchor.y) / 2 * height) }
+}
+
+// Her subtitles, the arrow, and a marker over her head.
 export function createGuideHud(root = document.body) {
   const hud = document.createElement('div')
   hud.id = 'guide'
   hud.innerHTML = `
     <div class="guide-line" role="status"><b></b><span></span></div>
-    <div class="guide-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 12h-5v10H9V12H4Z" fill="currentColor"/></svg><b></b></div>`
+    <div class="guide-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 12h-5v10H9V12H4Z" fill="currentColor"/></svg><b></b></div>
+    <div class="guide-mark" aria-hidden="true"></div>`
   root.append(hud)
   const $ = selector => hud.querySelector(selector)
   const line = $('.guide-line'), name = $('.guide-line b'), words = $('.guide-line span')
   const arrow = $('.guide-arrow'), who = $('.guide-arrow b'), point = $('.guide-arrow svg')
+  const mark = $('.guide-mark')
   const state = {}
   // Only touch the page when something changed.
   function set(key, value, apply) {
@@ -41,6 +49,10 @@ export function createGuideHud(root = document.body) {
       set('name', speaker, v => { name.textContent = v })
       set('words', caption.says, v => { words.textContent = v })
       set('sound', caption.sound, v => line.classList.toggle('sound', v))
+    },
+    mark(at) {
+      set('marked', Boolean(at), v => mark.classList.toggle('shown', v))
+      if (at) mark.style.transform = `translate3d(${at.x.toFixed(1)}px,${at.y.toFixed(1)}px,0) translate(-50%,-50%)`
     },
     point(speaker, at) {
       set('away', Boolean(at), v => arrow.classList.toggle('shown', v))

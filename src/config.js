@@ -527,5 +527,20 @@ export const retiredGuns = { pistol: 100, shotgun: 300, smg: 500, rifle: 900 }
 // Right click: a narrower view and, in third person, a closer camera.
 export const aiming = { zoom: 0.62, back: 1.7, shoulder: 0.7, ease: 14 }
 
+// Her tour waits for Cipe, until everything goes quiet at the end of it. She
+// stops when he is this many metres away, and goes on once he is this near.
+// While she waits she changes what she does every few seconds, sits down after
+// a while, and calls once, then now and then. She waves when he looks at her:
+// within so many radians of the middle of his view, for how long, and how
+// long until she may wave again. A marker shows where she is from this far
+// off, or when something hides her.
+export const guideWait = {
+  stop: 8, back: 4,
+  habit: 4, sit: 20,
+  call: 10, again: 25,
+  wave: { within: 0.2, time: 2, again: 8 },
+  marker: 8,
+}
+
 // The tour guide has her own settings file. Her model reads its numbers here.
 export { pip } from './guide/settings.js'

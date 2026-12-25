@@ -59,6 +59,7 @@ export function createEnding(props) {
         yield* wait(2)
       }
       stage.scene = 'quiet'
+      stage.waits = false // from here on it goes its own way
       body.pace = pace
       // In the middle of a note.
       voice.hum(false)

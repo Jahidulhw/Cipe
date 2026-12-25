@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bay, world } from '../src/config.js'
+import { bay, guideWait as waits, world } from '../src/config.js'
 import { createPlace } from '../src/guide/place.js'
 import { guide } from '../src/guide/settings.js'
 import { createStone } from '../src/story/stones.js'
@@ -35,26 +35,97 @@ test('he never turns round: she calls again, then comes out by herself', async (
   assert.ok(run.tour.part === 'ledge' && run.ids.includes('tada'))
 })
 
-test('he falls behind: she stops, calls, and only goes on when he is near', async () => {
-  let idle = 0
-  const run = await play(({ tour, cipe }) => tour.scene === 'walk' && tour.progress > 0.2 && (idle += 1 / 60) < 16 ? { to: cipe } : {})
-  assert.ok(run.farthest < spec.far + 0.6, `she got ${run.farthest.toFixed(1)} m away`)
-  assert.ok(run.ids.includes('wait-1') && run.ids.includes('wait-2') && run.ids.includes('found'))
-  assert.ok(run.tour.part === 'ledge' && run.ids.includes('tada'))
-})
-
-test('he runs ahead: she comes after him and says hello there', async () => {
-  const run = await play(({ tour }) => ({ to: tour.scene === 'peek' ? { x: 2.4, z: 36 } : { x: -13, z: 11 }, speed: world.sprint }))
-  assert.ok(run.ids.includes('hello') && run.ids.includes('tada') && !run.ids.includes('wait-1'))
-})
-
-test('he wanders off: she goes on alone, humming, and waits for him however long it takes', async () => {
-  let alone = false
-  const run = await play(({ tour, time }) => ['peek', 'greet'].includes(tour.scene) || time > 170 ? {} : { to: { x: 45, z: 44 } }, { stop: 280, each({ tour, voice, time }) {
-    if (tour.scene === 'walk' && time > 60 && time < 170 && voice.humming) alone = true
+test('he falls behind: she stops, turns to him, and only goes on from there when he is near', async () => {
+  let idle = 0, stopped = null, on = null, moved = 0
+  const run = await play(({ tour, cipe }) => tour.scene === 'walk' && tour.progress > 0.2 && (idle += 1 / 60) < 60 ? { to: cipe } : {}, { each({ tour, her, cipe, time }) {
+    if (tour.waiting) {
+      stopped ??= { time, x: her.x, z: her.z }
+      if (time > stopped.time + 1) {
+        moved = Math.max(moved, gap(her, stopped))
+        if (gap(her, cipe) > waits.stop - 0.5) assert.ok(Math.abs(wrap(Math.atan2(cipe.x - her.x, cipe.z - her.z) - her.yaw)) < 0.95, 'facing him')
+      }
+    } else if (stopped && on === null) on = gap(her, cipe)
   } })
-  assert.ok(run.ids.includes('later') && alone)
+  assert.ok(run.farthest < waits.stop + 0.6, `she got ${run.farthest.toFixed(1)} m away`)
+  assert.ok(moved < 0.6 && on < waits.back + 0.1, `moved ${moved.toFixed(2)} m, on at ${on.toFixed(1)} m`)
+  assert.ok(run.ids.includes('found') && run.tour.part === 'ledge' && run.ids.includes('tada'))
+})
+
+test('she waits as long as it takes, and calls once, then only now and then', async () => {
+  const done = new Set()
+  let since = null, sat = null, place = null, calls = []
+  const away = { x: 45, z: 44 }
+  const run = await play(({ tour, time }) => ['peek', 'greet'].includes(tour.scene) || time > 240 ? {} : { to: away, look: { x: 60, y: 2, z: 60 } }, { stop: 330, each({ tour, her, voice, time, cipe }) {
+    if (!tour.waiting || time > 235) return
+    since ??= time
+    if (time > since + 1) place ??= { x: her.x, z: her.z }
+    if (place) assert.ok(gap(her, place) < 0.5, 'never without him')
+    if (her.rest === 1) sat ??= time - since
+    if (her.swing) done.add('swing')
+    if (voice.humming) done.add('hum')
+    if (her.look && Math.abs(wrap(Math.atan2(her.look.x - her.x, her.look.z - her.z) - her.yaw)) > 0.8) done.add('look')
+    if (gap(her, cipe) > waits.marker) assert.ok(tour.marked)
+    const { id } = voice.speaking ? voice.caption : {}
+    if (id in guide.lines && calls.at(-1)?.id !== id) calls.push({ id, at: time - since })
+  } })
+  assert.deepEqual([...done].sort(), ['hum', 'look', 'swing'])
+  assert.ok(sat > waits.sit && sat < waits.sit + 1.5, `sat down after ${sat} s`)
+  calls = calls.filter(({ at }) => at > 1)
+  assert.equal(calls[0].id, 'come')
+  assert.ok(Math.abs(calls[0].at - waits.call) < 0.5)
+  assert.equal(calls.filter(({ id }) => id === 'come').length, 1)
+  for (let i = 1; i < calls.length; i++) {
+    assert.ok(calls[i].at - calls[i - 1].at > waits.again - 0.5)
+    assert.notEqual(calls[i].id, calls[i - 1].id)
+  }
+  assert.ok(calls.length > 5)
   assert.ok(run.tour.part === 'ledge' && run.ids.includes('tada'), 'and goes on when he comes back')
+  assert.equal(run.her.rest, 0)
+})
+
+test('she waves when he looks at her from afar', async () => {
+  let waved = false, idle = 0
+  await play(({ tour, cipe }) => tour.scene === 'walk' && tour.progress > 0.2 && (idle += 1 / 60) < 20 ? { to: cipe } : {}, { each({ tour, her }) { waved ||= tour.waiting && her.wave === 1 } })
+  assert.ok(waved)
+})
+
+test('a line he walks out on is said again once he is back, and nothing goes on without him', async () => {
+  let left = null
+  const run = await play(({ tour, cipe, time }) => {
+    if (left === null && tour.part === 'globe' && tour.scene === 'arrive' && tour.her.present === 1) left = time
+    return left !== null && time < left + 14 ? { to: { x: cipe.x + 5, z: cipe.z + 9 }, speed: 12 } : {}
+  }, { stop: 260 })
+  const ids = run.ids.filter(id => ['tada', 'come', 'quiet'].includes(id))
+  assert.deepEqual(ids, ['tada', 'come', 'tada', 'quiet'])
+})
+
+test('he runs ahead: she comes after him, or waits for him to come back if he goes too far', async () => {
+  const near = await play(({ tour }) => tour.scene === 'peek' ? { to: { x: 0.9, z: 39.6 }, speed: world.sprint } : {})
+  assert.ok(near.ids.includes('hello') && near.ids.includes('tada') && !near.ids.includes('come'))
+  let ahead = null
+  const far = await play(({ time }) => (time < 60 ? { to: { x: -13, z: 11 }, speed: world.sprint } : {}), { each({ her, cipe, time }) {
+    if (time > 40 && time < 60) ahead = { door: gap(her, { x: bay.entrance.x ?? 0, z: bay.entrance.z }), gap: gap(her, cipe) }
+  } })
+  assert.ok(ahead.door < 4 && ahead.gap > 20, JSON.stringify(ahead))
+  assert.ok(far.tour.part === 'ledge' && far.ids.includes('hello'))
+})
+
+test('she waits in every part up to the quiet moment, and not after it', async () => {
+  for (const [part, until] of [['ledge', 'stones'], ['stones', 'bench'], ['bench', 'flower'], ['flower', 'quiet'], ['quiet', 'loss']]) {
+    let waited = 0, was = null
+    const run = await play(({ time, cipe }) => (time > 4 && time < 50 ? { to: { x: cipe.x + (part === 'bench' ? 0 : 4), z: cipe.z + 9 }, speed: 6, obey: false } : {}), { from: part, until, stop: 260, each({ tour, time }) {
+      if (tour.waiting) waited += 1 / 60
+      if (tour.scene === 'quiet') assert.ok(!tour.waiting && !tour.marked)
+      if (time > 20 && time < 48) {
+        was ??= tour.progress
+        assert.ok(tour.waiting && tour.part === part && tour.progress === was, `${part} at ${time.toFixed(0)}`)
+      }
+    } })
+    assert.ok(waited > 28 && run.tour.part === until, `${part}: ${waited.toFixed(0)} s, then ${run.tour.part}`)
+  }
+  await play(({ tour, cipe }) => (tour.scene === 'quiet' ? { to: { x: cipe.x - 9, z: cipe.z }, speed: 9 } : {}), { from: 'quiet', until: 'loss', stop: 60, each({ tour }) {
+    if (tour.scene === 'quiet') assert.ok(!tour.waiting)
+  } })
 })
 
 test('he walks into her: she steps aside and stays near her place', async () => {

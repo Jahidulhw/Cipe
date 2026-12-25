@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { arrowTo, createGuideHud } from './hud.js'
+import { arrowTo, createGuideHud, spotOf } from './hud.js'
 import { createPlace } from './place.js'
 import { loadGuide } from './rig.js'
 import { guide } from './settings.js'
@@ -67,10 +67,13 @@ export function createGuide({ sounds, settings = guide }) {
           rig.root.visible = tour.scene === 'carried' || lens.distanceTo(head) > 0.42
 
           hud.say(tour.name, voice.caption)
-          hud.point(tour.name, tour.done || ['carried', 'loss', 'gone', 'turn'].includes(tour.scene) || (tour.scene === 'peek' && !voice.caption) ? null : arrowTo(view, head, innerWidth, innerHeight))
+          const away = arrowTo(view, head, innerWidth, innerHeight)
+          hud.point(tour.name, tour.done || ['carried', 'loss', 'gone', 'turn'].includes(tour.scene) || (tour.scene === 'peek' && !voice.caption) ? null : away)
+          hud.mark(tour.marked && !away ? spotOf(view, { x: head.x, y: head.y + 0.6, z: head.z }, innerWidth, innerHeight) : null)
           if (tour.done) {
             ended = true
             hud.point('', null)
+            hud.mark(null)
             return 'end'
           }
           return null
@@ -80,12 +83,13 @@ export function createGuide({ sounds, settings = guide }) {
           voice.stop(0.05)
           hud.show(false)
           hud.say('', null)
+          hud.mark(null)
           rig.root.removeFromParent()
           music = null
         },
         get state() {
           const { x, z, mood, trip } = tour.her
-          return { scene: tour.scene, part: tour.part, done: tour.done, progress: tour.progress, name: tour.name, x, z, mood, trip,
+          return { scene: tour.scene, part: tour.part, done: tour.done, progress: tour.progress, waiting: tour.waiting, name: tour.name, x, z, mood, trip,
             caption: voice.caption?.says ?? null, humming: voice.humming, mouth: tour.her.open }
         },
         tour, voice, rig,

@@ -1,4 +1,5 @@
 import { MathUtils } from 'three'
+import { createEyes } from '../clown/eyes.js'
 import { bay, world } from '../config.js'
 import { collide } from '../world/space.js'
 import { coast, wallLine } from '../worlds/aero-bay/terrain.js'
@@ -8,7 +9,8 @@ const wrap = angle => atan2(sin(angle), cos(angle))
 
 // What the guide knows about the map she shows him: where the door is, how
 // the ground runs, and the sights. Each sight is an upright cylinder.
-export function createPlace({ door, terrain, boxes, half }) {
+export function createPlace(layout) {
+  const { door, terrain, boxes, half } = layout, eyes = createEyes(layout)
   const { plaza, garden, hall, turbines, skyline, sea, cottage, bench } = bay
   const upright = (x, z, r, low, high, look = (low + high) / 2) => ({ x, z, r, low, high, y: look })
   const sights = {
@@ -54,6 +56,8 @@ export function createPlace({ door, terrain, boxes, half }) {
       collide(p, 0.2, boxes, half)
       terrain.limit(p, 0.2)
     },
+    // Does something hide this point from there?
+    hides: (from, p) => eyes.covered(from, p, p.y - terrain.elevation(p.x, p.z), 1),
     // The sight at the middle of a view, or null. view is a place to look
     // from and a direction, as { x, y, z, dx, dy, dz }.
     sightAt(view) {

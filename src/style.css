@@ -364,6 +364,11 @@ kbd:last-child {
 }
 .guide-arrow.shown { opacity: 1; }
 .guide-arrow svg { width: 18px; height: 18px; color: #7ff0df; filter: drop-shadow(0 0 4px #37d8c08c); }
+.guide-mark {
+  position: absolute; top: 0; left: 0; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; opacity: 0; transition: opacity .4s;
+  background: #f2fffc; border: 3px solid #2fbfae; box-shadow: 0 0 0 4px #14121f4d, 0 0 16px 8px #7ff0df8c;
+}
+.guide-mark.shown { opacity: .9; }
 
 /* For testing: the parts of her story, with J. */
 #replay {
