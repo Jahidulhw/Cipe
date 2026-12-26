@@ -3,8 +3,7 @@ export const lines = {
   doorCheck: 'Try the door',
   locked: 'I just woke up. Give me a minute.',
   task: 'Room task',
-  look: 'Get ready',
-  inspect: 'Press E to interact',
+  first: 'One thing at a time. First, ',
   eco: 'Hold E at the door to enter Eco',
   install: 'Wait for the new app on your PC',
   equip: 'Get ready for the truck chase at your PC',
@@ -12,7 +11,7 @@ export const lines = {
   finale: 'Take Pip’s flower back through the door',
   enter: 'Walk through the door',
   objects: {
-    light: ['Turn on the light', 'Okay, who turned the sun up?'],
+    light: ['Turn on the light', 'Ow. Okay. I liked it better when I couldn’t see the mess.'],
     mirror: ['Look in the mirror', 'Good news. My hair’s been up for hours.'],
     pillow: ['Pick up the body pillow', 'You had the whole bed and you still stole my spot.'],
   },

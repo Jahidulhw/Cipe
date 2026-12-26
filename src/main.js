@@ -2,7 +2,7 @@ import { createOpening, lookingInMirror, roomTask } from './opening.js'
 import { openingView } from './opening-view.js'
 import { lines } from './opening-lines.js'
 import { ACESFilmicToneMapping, Box3, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Vector3, WebGLRenderer } from 'three'
-import { furniture, hands, lighting, player } from './config.js'
+import { furniture, hands, lighting, morning, player } from './config.js'
 import { createRoom } from './room.js'
 import { applySurfaces } from './surfaces.js'
 import { createPlayer, doorSolid } from './player.js'
@@ -101,9 +101,7 @@ export function startGame({ session, alarm, third }) {
     task.dataset.label = lines.task
     task.hidden = true
     document.body.append(task)
-    intro = startMorning({ camera, controls, scene, ceilingLight, alarm })
-    // A reload partway through the tasks keeps the light he already turned on.
-    if (opening.locked && opening.seen('light')) ceilingLight.set(true)
+    intro = startMorning({ camera, controls, scene, ceilingLight, alarm, lit: opening.locked && opening.seen('light') })
     journey = createJourney({ prologue: opening, renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
     if (opening.locked) prologue = openingView({ opening, scene, camera, controls, computer, journey, doorway })
     // Home through the door with a gun in hand: it stays in hand.
@@ -120,6 +118,8 @@ export function startGame({ session, alarm, third }) {
   if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, journey, intro, opening, session, render: () => { needsRender = true } }
   renderer.setAnimationLoop(frameLoop)
 }
+
+const sayTask = () => journey.say(lines.first + lines.objects[opening.next][0].toLowerCase() + '.')
 
 function leavePC() {
   if (!computer.using) return
@@ -145,20 +145,21 @@ document.addEventListener('keydown', event => {
     if (opening.phase !== 'pc' && controls.resting()) return controls.getUp()
     const id = roomCheck()
     if (id) {
-      if (id !== opening.next) return journey.say(lines.objects[opening.next][0])
+      if (id !== opening.next) return sayTask()
       if (id === 'light') ceilingLight.set(true)
       if (id === 'pillow') {
         if (!items.interact() || items.holding !== 'pillow') return
         controls.settleHead()
       }
       opening.inspect(id)
-      return journey.say(lines.objects[id][1], 3.2)
+      return journey.say(lines.objects[id][1], morning.line)
     }
-    if (!controls.resting() && doorway.inView(camera)) {
+    const atSwitch = ceilingLight.reachable(camera)
+    if (!controls.resting() && !atSwitch && doorway.inView(camera)) {
       return journey.say(opening.phase === 'pc' ? lines.watch : lines.locked)
     }
-    if (computer.inView()) {
-      if (opening.phase === 'look') return journey.say(lines.look)
+    if (!atSwitch && computer.inView()) {
+      if (opening.phase === 'look') return sayTask()
       if (!controls.seated()) return controls.sitDown(screenMiddle)
     }
   }
@@ -196,7 +197,7 @@ function roomPrompt() {
   if (!controls.active()) return ''
   if (opening?.locked) {
     if (opening.phase !== 'pc' && controls.resting()) return lines.stand
-    if (!controls.resting() && doorway.inView(camera)) return lines.doorCheck
+    if (!controls.resting() && !ceilingLight.reachable(camera) && doorway.inView(camera)) return lines.doorCheck
     if (computer.inView() && opening.phase === 'look') return ''
     if (computer.inView() && !controls.seated()) return lines.sit
   }

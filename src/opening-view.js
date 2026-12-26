@@ -1,5 +1,5 @@
 import { Mesh, MeshBasicMaterial, PlaneGeometry, CanvasTexture } from 'three'
-import { door, room } from './config.js'
+import { door, morning, room } from './config.js'
 import { guide } from './guide/settings.js'
 import { createVoice } from './guide/voice.js'
 import { lines } from './opening-lines.js'
@@ -38,20 +38,38 @@ export function openingView({ opening, scene, camera, controls, computer, journe
   reaction.textContent = lines.reaction
   reaction.hidden = true
   document.body.append(notice, reaction)
-  const ids = Object.keys(lines.objects)
+  const tasks = Object.values(lines.objects)
   const voice = createVoice({ sounds: journey.sounds, settings: { ...guide, voice: { ...guide.voice, hum: .26 } } })
   const source = { x: -room.width / 2 - .2, y: 1.1, z: door.z }
-  let last, glow, count = -1
+  let last, glow, count = opening.count, checked = 0
+  // Keep the check mark on the task just finished before moving it down.
+  function showTasks() {
+    const current = checked > 0 ? count - 1 : count
+    title.classList.toggle('current', checked <= 0)
+    title.textContent = (checked > 0 ? '✓ ' : '') + tasks[current][0] + ' ' + (current + 1) + '/' + tasks.length
+    list.replaceChildren(...tasks.slice(0, current).map(([task]) => {
+      const row = document.createElement('div')
+      row.className = 'checked'
+      row.textContent = '✓ ' + task
+      return row
+    }))
+  }
   return {
     pause(on) { voice.pause(on) },
     update(dt) {
       opening.update(dt, { focused: computer.focused, standing: !controls.resting(), away: journey.away, audible: voice.humming })
       reaction.hidden = !opening.reacting
       const phase = opening.phase
-      const n = ids.filter(opening.seen).length
-      if (phase !== last || count !== n) {
+      if (count !== opening.count) {
+        count = opening.count
+        checked = morning.checked
+        showTasks()
+      } else if (checked > 0 && (checked -= dt) <= 0) {
+        if (phase === 'look') showTasks()
+        else list.replaceChildren()
+      }
+      if (phase !== last) {
         notice.hidden = false
-        count = n
         if (phase === 'pc') voice.prepare(undefined, ['hum'])
         if (phase === 'glitch') notice.hidden = true
         if (phase === 'noise') voice.hum(true)
@@ -69,24 +87,11 @@ export function openingView({ opening, scene, camera, controls, computer, journe
           return
         }
         last = phase
-        list.replaceChildren()
-        if (phase === 'look') {
-          title.textContent = lines.look + ' ' + n + '/' + ids.length
-          const help = document.createElement('small')
-          help.textContent = lines.inspect
-          list.append(help)
-          for (const id of ids) {
-            const row = document.createElement('div')
-            row.textContent = (opening.seen(id) ? '✓ ' : '○ ') + lines.objects[id][0]
-            row.classList.toggle('checked', opening.seen(id))
-            row.classList.toggle('current', opening.next === id)
-            list.append(row)
-          }
-        }
+        if (phase === 'look') showTasks()
         if (phase === 'noise') title.textContent = lines.leave
         if (phase === 'door') title.textContent = lines.door
       }
-      if (phase === 'pc') {
+      if (phase === 'pc' && checked <= 0) {
         const instruction = computer.focused ? (opening.watching ? '' : lines.watch) : lines.pc
         notice.hidden = !instruction
         if (title.textContent !== instruction) title.textContent = instruction

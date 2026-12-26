@@ -31,6 +31,19 @@ test('the room requires lights, mirror and pillow in order across reloads', () =
   assert.ok(opening.locked)
 })
 
+test('both morning save formats resume with the light on and preserve task order', () => {
+  for (const light of ['lights', 'light']) {
+    const load = archive({ opened: false, inspected: [light, 'pillow'] })
+    const opening = createOpening(load())
+    assert.ok(opening.locked && opening.seen('light'))
+    assert.equal(opening.count, 1)
+    assert.equal(opening.next, 'mirror')
+    assert.ok(opening.inspect('mirror'))
+    assert.deepEqual(load().inspected, ['light', 'mirror'])
+    assert.equal(createOpening(load()).next, 'pillow')
+  }
+})
+
 test('legacy saves and multiplayer bypass the opening without marking a fresh solo game complete', () => {
   for (const data of [{}, { coins: 29 }, { story: 'skipped' }, { finale: 'ready' }]) {
     assert.equal(createOpening(archive(data)()).locked, false)

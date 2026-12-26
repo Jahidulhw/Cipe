@@ -296,6 +296,9 @@ export const morning = {
   camera: [-0.86, 1.86, 0.94], focus: [-1.1, 0.84, -0.53], fov: 53,
   stand: [-1.27, player.eyeHeight, 0.29],
   switchView: [-1.38, door.switchHeight - 0.01, 0.2], pullBack: 0.38,
+  // The morning tasks: how close the mirror must be (m), and how long the
+  // check mark and his line stay up (seconds).
+  mirrorReach: 2.4, checked: 1.8, line: 3.6,
 }
 
 export const multiplayer = {

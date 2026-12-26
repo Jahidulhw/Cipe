@@ -1,5 +1,5 @@
 import { Box3, Ray, Vector3 } from 'three'
-import { furniture, opening as timing } from './config.js'
+import { furniture, morning, opening as timing } from './config.js'
 import { lines } from './opening-lines.js'
 
 export function roomTask(save, doorOpen) {
@@ -11,11 +11,13 @@ export function roomTask(save, doorOpen) {
   return save.needsGun ? lines.equip : lines.chase
 }
 
-const checks = ['light', 'mirror', 'pillow']
+const checks = Object.keys(lines.objects)
 export function createOpening(save, multiplayer = false) {
+  const saved = new Set(save.inspected)
+  if (saved.has('lights')) saved.add('light') // earlier morning task saves
   const seen = new Set()
   for (const id of checks) {
-    if (!save.inspected.includes(id)) break
+    if (!saved.has(id)) break
     seen.add(id)
   }
   let phase = multiplayer || save.opened ? 'done' : seen.size === checks.length ? 'pc' : 'look'
@@ -31,6 +33,7 @@ export function createOpening(save, multiplayer = false) {
     get reacting() { return humming >= 1 && humming < 4 },
     get watching() { return Boolean(clip?.running()) },
     seen: id => seen.has(id),
+    get count() { return seen.size },
     get next() { return checks[seen.size] },
     inspect(id) {
       if (phase !== 'look' || id !== checks[seen.size]) return false
@@ -81,8 +84,9 @@ const glass = new Box3().setFromCenterAndSize(
   new Vector3(mirror.w, mirror.h, mirror.d),
 )
 
+const ray = new Ray(), point = new Vector3()
 export function lookingInMirror(camera) {
-  const ray = new Ray(camera.position, camera.getWorldDirection(new Vector3()))
-  const hit = ray.intersectBox(glass, new Vector3())
-  return Boolean(hit && hit.distanceTo(ray.origin) < 2.4)
+  ray.origin.copy(camera.position)
+  camera.getWorldDirection(ray.direction)
+  return Boolean(ray.intersectBox(glass, point)) && point.distanceTo(ray.origin) < morning.mirrorReach
 }
