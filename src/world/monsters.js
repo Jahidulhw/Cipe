@@ -130,7 +130,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
           m.cooldown = spec.cooldown / haste
           if (clear && (m.body?.reaches?.(m, player) ?? true)) hurt(spec.damage, m)
         }
-      } else if (clear && distance <= reach && m.cooldown <= 0) {
+      } else if (clear && distance <= reach && m.cooldown <= 0 && (!m.canAttack || m.canAttack())) {
         m.winding = spec.windup
       }
 
@@ -145,6 +145,17 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
         // nearest walkable cell. Take the final step toward the player.
         const step = field[nav.grid.index(m.x, m.z)] > 0 && nextStep(nav.grid, field, m.x, m.z)
         if (step) { dx = step.x - m.x; dz = step.z - m.z }
+      } else if (moving && m.flank && distance > reach) {
+        // Arc around the player only in open space. In a bottleneck keep
+        // following the common route until the side path is clear again.
+        const side = m.flank * Math.min(1, spec.spread / distance)
+        const x = goal.x + dz * side, z = goal.z - dx * side
+        if ((!terrain || terrain.edge(x, z) >= spec.radius) &&
+            segmentClear(solid, m.x, m.z, x, z, spec.radius) &&
+            segmentClear(solid, x, z, goal.x, goal.z, spec.radius)) {
+          dx = x - m.x
+          dz = z - m.z
+        }
       }
       let length = Math.hypot(dx, dz) || 1
       let mx = dx / length, mz = dz / length
@@ -153,7 +164,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
         if (other === m) continue
         const ox = m.x - other.x, oz = m.z - other.z
         const apart = Math.hypot(ox, oz)
-        const room = (spec.radius + other.spec.radius) * monsters.separation + 0.2
+        const room = (spec.radius + other.spec.radius) * (spec.separation ?? monsters.separation) + 0.2
         if (apart > 1e-6 && apart < room) {
           mx += ox / apart * (1 - apart / room) * 1.5
           mz += oz / apart * (1 - apart / room) * 1.5
@@ -183,7 +194,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
   }
 
   function hit(m, damage, dx, dz, push) {
-    if (m.dead) return false
+    if (m.dead || m.shielded) return false
     const length = Math.hypot(dx, dz) || 1
     // A planted slam stays centred on its warning ring.
     const weight = m.spec.weight ?? (m.spec.slam && m.winding ? 0 : monsters.types.runner.radius / m.spec.radius)

@@ -1,6 +1,13 @@
 import { clown } from '../clown/settings.js'
+import { truckChase } from '../config.js'
 
 const first = ['balloon', 'puppet', 'rabbit', 'puppet', 'balloon', 'jack']
+const passenger = (base, windup) => ({
+  ...base, share: 0, speed: base.speed * truckChase.speed, damage: base.damage * truckChase.damage,
+  windup, separation: truckChase.separation, spread: truckChase.spread,
+})
+const small = passenger(clown.monsters.runner, truckChase.windup.small)
+const large = passenger(clown.monsters.brute, truckChase.windup.jack)
 
 // Add a delivery under a map's id to send the truck there. Metres, seconds,
 // radians. The loop starts on the east side and parks along the south side.
@@ -64,17 +71,17 @@ export const truck = {
   laps: [
     { crew: first, drive: 1 },
     {
-      crew: ['rabbit', 'rabbit', 'balloon', 'puppet', 'rabbit', 'puppet', 'jack'],
+      crew: ['rabbit', 'rabbit', 'balloon', 'puppet', 'rabbit', 'puppet', ...truckChase.extra, 'jack'],
       drive: 1.18, gaps: [.32, .88, .32, .88, .32, .55],
       memory: 'Pip used to hum that tune on the walk to Mirror Beach.',
     },
     {
-      crew: ['puppet', 'balloon', 'jack', 'rabbit', 'balloon', 'rabbit', 'puppet', 'jack'],
+      crew: ['puppet', 'balloon', 'jack', 'rabbit', 'balloon', 'rabbit', 'puppet', ...truckChase.extra, 'jack'],
       drive: 1.32, gaps: [.45, .45, 2.6, .35, .35, .35, .45],
       memory: '“I’ll go on ahead… just follow my humming!”  — Pip',
     },
     {
-      crew: ['jack', 'balloon', 'rabbit', 'puppet', 'jack', 'rabbit', 'puppet', 'balloon', 'jack'],
+      crew: ['jack', 'balloon', 'rabbit', 'puppet', 'jack', 'rabbit', 'puppet', 'balloon', ...truckChase.extra, 'jack'],
       drive: 1.45, gaps: [2.6, .32, .32, .5, 2.6, .32, .32, .5],
       memory: 'One last lap. Then I’m taking her flower back.',
     },
@@ -87,6 +94,7 @@ export const truck = {
     [0.36, 1.62, -0.45], [-0.42, 1.3, -0.2], [0.05, 1.86, 0.15],
     [-0.62, 1.74, 0.3], [0.62, 1.2, 0.1], [-0.06, 2.12, 0.75],
     [0.03, 1.14, -0.32], [0.57, 1.97, 0.25], [-0.46, 2.08, 0.13],
+    ...truckChase.extraEyes,
   ],
   exit: { inside: -0.15, edge: -1.02, stuck: -0.8 },
 
@@ -123,9 +131,9 @@ export const truck = {
 
   // Match the sizes of the GLBs. No passengers in the random spawn pool.
   monsters: {
-    balloon: { ...clown.monsters.runner, name: 'Lost Balloon', share: 0, height: 1.57, eyes: [1, .95, .82] },
-    puppet: { ...clown.monsters.runner, name: 'Cold Nose', share: 0, height: 1.47, eyes: [.87, .93, 1] },
-    rabbit: { ...clown.monsters.runner, name: 'Loose Tooth', share: 0, height: 1.42, eyes: [.95, .96, .76] },
-    jack: { ...clown.monsters.brute, name: 'Last Scoop', share: 0, height: 2.14, eyes: [1, .95, .82] },
+    balloon: { ...small, name: 'Lost Balloon', height: 1.57, eyes: [1, .95, .82] },
+    puppet: { ...small, name: 'Cold Nose', height: 1.47, eyes: [.87, .93, 1] },
+    rabbit: { ...small, name: 'Loose Tooth', height: 1.42, eyes: [.95, .96, .76] },
+    jack: { ...large, name: 'Last Scoop', height: 2.14, eyes: [1, .95, .82] },
   },
 }

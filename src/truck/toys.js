@@ -2,7 +2,7 @@ import {
   CircleGeometry, Float32BufferAttribute, MathUtils, Mesh, MeshBasicMaterial, Raycaster, Vector3,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { combat } from '../config.js'
+import { combat, truckChase } from '../config.js'
 import { createPaint } from '../clown/paint.js'
 import { clown } from '../clown/settings.js'
 import { truck } from './settings.js'
@@ -84,7 +84,7 @@ function pose(toy, m) {
 }
 
 // One load per design and one independent set of moving parts per passenger.
-// The truck owns them through the jump, the fight and any fall in mid-air.
+// The truck owns them through the jump, the fight and the fall.
 export async function createToys({ scene, speaker, blood, pause = async () => {}, loadToy = loadModel, crew = truck.crew }) {
   const models = new Map(), all = [], resources = new Set()
   for (const type of new Set(crew)) {
@@ -138,6 +138,8 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
   function makeBody(type) {
     const toy = all.find(one => one.type === type && !one.claimed)
     const { root, paint, shadow, targets, parts } = toy
+    const { warning } = truckChase, hitColor = paint.hide.emissive.getHex()
+    let winding = false
     toy.claimed = true
     root.visible = true
     function first(origin, direction, limit) {
@@ -161,7 +163,19 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
         shadow.position.set(m.x, m.y + .012, m.z)
         shadow.scale.setScalar(m.spec.radius * 1.6)
         paint.hide.color.setScalar(m.shade ?? 1)
-        paint.flash(m.flash / combat.flash)
+        // Amber builds through the wind-up. Keep the red flash for hits.
+        if (m.winding && !winding) {
+          // The ratchet sample releases at one second. Match the lunge.
+          speaker?.play('ratchet', { at: root.position, speed: 1 / m.spec.windup })
+        }
+        winding = m.winding > 0
+        if (winding && !m.flash) {
+          paint.hide.emissive.setHex(warning.color)
+          paint.hide.emissiveIntensity = MathUtils.lerp(warning.glow, warning.peak, 1 - m.winding / m.spec.windup)
+        } else {
+          paint.hide.emissive.setHex(hitColor)
+          paint.flash(m.flash / combat.flash)
+        }
         pose(toy, m)
       },
       rayDistance: (origin, direction, limit) => first(origin, direction, limit)?.distance ?? Infinity,
@@ -171,6 +185,7 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
       },
       remove(m) {
         shadow.visible = false
+        paint.hide.emissive.setHex(hitColor)
         if (!m.dead) { root.visible = false; return }
         const up = m.up ?? 0
         toy.fall = { time: 0, up, ground: m.y - up }

@@ -35,6 +35,7 @@ export function punchTargets(origin, yaw, list, boxes) {
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw)
   const half = arc * Math.PI / 360
   return list.filter(m => {
+    if (m.shielded) return false
     const dx = m.x - origin.x, dz = m.z - origin.z
     const distance = Math.hypot(dx, dz)
     if (distance - m.spec.radius > range) return false
@@ -61,10 +62,12 @@ export function combatAction(id, button) {
 
 // The first monster a ray hits. Keep the forgiving torso cylinder, and
 // include the articulated silhouette where it extends past that cylinder.
+// Shields use the same silhouette to intercept shots on a separate target.
 // Returns { monster, distance } or null.
-export function rayMonsters(list, origin, direction, maxDistance) {
+export function rayMonsters(list, origin, direction, maxDistance, shielded = false) {
   let best = null
   for (const m of list) {
+    if (Boolean(m.shielded) !== shielded) continue
     if (m.body?.rayDistance) {
       const distance = m.body.rayDistance(origin, direction, best?.distance ?? maxDistance)
       if (Number.isFinite(distance)) best = { monster: m, distance }

@@ -1,4 +1,5 @@
 import { MathUtils, Vector3 } from 'three'
+import { truckChase } from '../config.js'
 import { truck } from './settings.js'
 
 const { clamp, lerp, smoothstep } = MathUtils
@@ -9,11 +10,19 @@ const notes = [-5, 0, 2, 4, 0, -3]
 
 // Who is in the back of the truck: first their eyes, and then all of them,
 // one after another. trip puts them into the fight.
-export function createCrew({ vehicle, trip, bodies, speaker, bits, horn, spots, ground, crew, random = Math.random }) {
+export function createCrew({ vehicle, trip, bodies, speaker, bits, horn, spots, ground, crew, assisted = false, random = Math.random }) {
   const { hop, dens, exit, stop } = truck
+  const { attackers, flanks, retry } = truckChase
   const inside = crew.map((type, i) => ({ type, i, den: dens[i % dens.length], lit: 0, blink: 1 + 2 * random() })), out = []
   const edge = new Vector3(), deep = new Vector3(), here = new Vector3()
   const taken = []
+
+  // Reserve a place from the first warning through the end of the strike.
+  function canAttack() {
+    let active = 0
+    for (const m of out) if (!m.dead && (m.winding || m.impact)) active++
+    return active < attackers
+  }
 
   // The best place to land that nobody is standing on, and never on Cipe. The
   // ones that were used longest ago come first.
@@ -39,7 +48,7 @@ export function createCrew({ vehicle, trip, bodies, speaker, bits, horn, spots, 
     const { floor, steps, crouch, flies, lands, high } = hop, from = m.den
     const landing = ground(...spot)
     const walk = big ? 0.55 : steps, wedged = big ? stop.stuck : 0, air = big ? flies * 1.25 : flies
-    let t = 0, pushes = 0, gone = false, down = false
+    let t = 0, pushes = 0, gone = false
     return dt => {
       t += dt
       const yaw = vehicle.root.rotation.y + Math.PI
@@ -79,8 +88,8 @@ export function createCrew({ vehicle, trip, bodies, speaker, bits, horn, spots, 
           facing: atan2(spot[0] - x, spot[1] - z), walk: 0, raise: 1, kneel: 0.35 * (1 - share), hunch: 0.1, shade: lerp(big ? 0.6 : 0.5, 1, smoothstep(share, 0, 0.35)),
         })
       } else {
-        if (!down) {
-          down = true
+        if (m.shielded) {
+          m.shielded = false // feet down, even while still settling
           dust(spot[0], spot[1], big ? 2.2 : 1)
           const at = { x: spot[0], y: landing + 0.1, z: spot[1] }
           speaker.play('land', { at, plain: true, speed: big ? 0.7 : 1.1, volume: big ? 1.5 : 0.9 })
@@ -112,8 +121,11 @@ export function createCrew({ vehicle, trip, bodies, speaker, bits, horn, spots, 
       if (!one) return null
       const big = one.type === 'jack', spot = choose(player)
       const at = vehicle.world(here.set(one.den[0], hop.floor, exit.inside))
+      const base = truck.monsters[one.type]
+      const spec = assisted ? { ...base, speed: base.speed * retry, damage: base.damage * retry } : base
       const m = trip.place(one.type, at, bodies(one.type), {
-        spec: truck.monsters[one.type], age: 5, up: at.y - ground(at.x, at.z), y: at.y, shade: 0.03, den: one.den,
+        spec, shielded: true, canAttack, flank: flanks[one.i % flanks.length],
+        age: 5, up: at.y - ground(at.x, at.z), y: at.y, shade: 0.03, den: one.den,
       })
       m.led = lead(m, spot, player, big)
       out.push(m)

@@ -1,4 +1,4 @@
-import { coins, retiredGuns } from '../config.js'
+import { coins, retiredGuns, truckChase } from '../config.js'
 import { gunIds, gunSpec } from './guns.js'
 
 export const starterFunds = coins.starterGuns.reduce((sum, id) => {
@@ -87,6 +87,18 @@ export function createSave(storage = null) {
     // grows where he planted it.
     get carries() { return !save.planted && Boolean(data.story || data.finale) },
     get planted() { return data.finale === 'complete' },
+    // A retry starts back on lap one. Keep later laps' counts until beaten.
+    truckDeaths: lap => data.truckDeaths?.[lap] ?? 0,
+    lostTruckLap(lap) {
+      data.truckDeaths ??= {}
+      data.truckDeaths[lap] = Math.min(truckChase.deaths, save.truckDeaths(lap) + 1)
+      changed()
+    },
+    clearTruckLap(lap) {
+      if (!save.truckDeaths(lap)) return
+      delete data.truckDeaths[lap]
+      changed()
+    },
     returnFromTruck() {
       if (data.finale) return false
       data.finale = 'ready'

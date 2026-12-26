@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three'
 import { createBalloon } from '../clown/balloon.js'
+import { truckChase } from '../config.js'
 import { nearness } from '../keepsake.js'
 import { segmentClear } from '../world/space.js'
 import { createSpeaker } from '../world/speaker.js'
@@ -36,7 +37,7 @@ function stockFor(laps) {
 
 // A single truck keeps its dents, flats and broken lights for the whole run.
 // trip is what it can do to the fight, and say puts a line on the screen.
-export async function createGuest({ scene, look, layout, route = deliveries[layout.map?.id], laps = truck.laps, sounds, blood = null, trip, say = () => {}, pause = async () => {}, random = Math.random, loadToy }) {
+export async function createGuest({ scene, look, layout, route = deliveries[layout.map?.id], laps = truck.laps, sounds, blood = null, trip, save, say = () => {}, pause = async () => {}, random = Math.random, loadToy }) {
   const { drive: pace, stop, waves } = truck
   const { street, start, park, spots, cues = {} } = route
   const ground = layout.terrain?.elevation ?? (() => 0)
@@ -78,9 +79,12 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
   const after = (seconds, act) => later.push([seconds, act])
   const from = (at, name, options) => speaker.play(name, { at: { x: at.x, y: at.y, z: at.z }, ...options })
 
-  const damage = createDamage({ vehicle, driver, bits, speaker, say, random, mocks() { answer = truck.hits.head + 0.25 } })
+  const damage = createDamage({ vehicle, driver, bits, speaker, say, random, getCrew: () => crew, mocks() { answer = truck.hits.head + 0.25 } })
   let index = 0
-  const board = () => createCrew({ vehicle, trip, bodies, speaker, bits, horn, random, spots, ground, crew: laps[index].crew })
+  const board = () => createCrew({
+    vehicle, trip, bodies, speaker, bits, horn, random, spots, ground, crew: laps[index].crew,
+    assisted: save?.truckDeaths(index + 1) >= truckChase.deaths,
+  })
   let crew = board()
   trip.targets.push(damage.target)
   // His balloon is tied on at the back.
@@ -198,6 +202,8 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
       // the bedroom during an empty stretch between two deliveries.
       phase = 'between'
       while (crew.left) yield
+      save?.clearTruckLap(index + 1)
+      trip.heal?.(truckChase.heal)
       index++
       bodies.restock()
       crew = board()

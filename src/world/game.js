@@ -271,6 +271,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       },
       spawn: type => w.horde.spawn(camera.position, visibleFrom(viewNow()), type),
       place: (type, at, body, how) => w.horde.place(type, at, camera.position, body, how),
+      heal(amount) { w.health = Math.min(combat.health, w.health + amount) },
       get alive() { return w.horde.list.filter(m => Number.isFinite(m.health)).length },
       get list() { return w.horde.list },
       strike,
@@ -284,7 +285,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const tale = await story.join({ map, renderer, built, layout, sounds: soundtrack, pause, blood, trip, bodies: makeBody, stain(level) { stained.level = level && Math.max(stained.level, level) } })
     // Someone else may come by in this map.
     const visitor = tale?.finale ? null : await (map.loadGuest?.() ?? (deliveries[map.id] && import('../truck/index.js')))
-    const guest = await visitor?.createGuest({ scene: built.scene, look: built.look, layout, sounds, blood, trip, pause, say: hud.say })
+    const guest = await visitor?.createGuest({ scene: built.scene, look: built.look, layout, sounds, blood, trip, save, pause, say: hud.say })
     // Compile the world's shaders, plain and cut at the doorway, before it shows.
     await pause()
     await Promise.all([compileViews(built.scene, cut), built.look.compile?.(), blood && compileHands(), bothSides])
@@ -413,7 +414,10 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // Nobody is left, so the door opens.
   function cleared() {
     openWay()
-    if (w.guest) events.dispatchEvent(new Event('chaseFinished'))
+    if (w.guest) {
+      save.clearTruckLap(w.guest.lap)
+      events.dispatchEvent(new Event('chaseFinished'))
+    }
     hud.say(w.guest && save.chapter !== 'free' ? 'The truck is gone. Go home.' : 'The way home is open.', 4)
   }
   // For testing: the truck and its toys are gone, as after the last lap.
@@ -889,7 +893,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
           target = other
         }
       }
-      end.copy(start).addScaledVector(shotDirection, distance)
+      if (target?.impact) end.copy(target.impact)
+      else end.copy(start).addScaledVector(shotDirection, distance)
       w.effects.tracer(muzzle, end)
       if (target) anyHit = target.hit({ at: end, way: shotDirection, damage: gun.spec.damage }) || anyHit
       else if (hit) {
@@ -942,6 +947,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     sounds.hurt()
     if (w.health <= 0) {
       w.health = 0
+      if (w.guest) save.lostTruckLap(w.guest.lap)
       blackout()
     }
   }
@@ -956,6 +962,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // where it lands and way the direction, if it was a shot.
   const blow = new Vector3(), landed = new Vector3()
   function strike(monster, damage, dx, dz, push, { at = null, way = null, head = false, heavy = false, shot = false } = {}) {
+    if (monster.shielded) return false
     const { spec, body } = monster
     way ??= blow.set(dx, 0, dz).normalize()
     at ??= landed.set(monster.x - way.x * spec.radius * 0.7, (monster.y ?? 0) + spec.height * 0.66, monster.z - way.z * spec.radius * 0.7)

@@ -1,5 +1,6 @@
 import { Color, MathUtils, Matrix4, Vector3 } from 'three'
-import { strikeTruck } from './hull.js'
+import { rayBox, strikeTruck } from './hull.js'
+import { rayMonsters } from '../world/combat.js'
 import { build } from './model.js'
 import { truck } from './settings.js'
 import { truckModel } from './vehicle.js'
@@ -10,7 +11,7 @@ const { abs, max, min, sin, cos } = Math
 // What shots and fists do to the truck. The clown in it only gets his
 // head knocked about. say puts a line on the screen, and mocks(side) is called
 // when he has been hit.
-export function createDamage({ vehicle, driver, bits, speaker, say = () => {}, mocks = () => {}, random = Math.random }) {
+export function createDamage({ vehicle, driver, bits, speaker, getCrew, say = () => {}, mocks = () => {}, random = Math.random }) {
   const { hits, dents, smoke } = truck, { lights, tires, door } = vehicle, model = truckModel()
   const state = { open: door.open, tires, broken: lights.broken, out: lights.out }
   const inverse = new Matrix4(), from = new Vector3(), way = new Vector3(), back = new Vector3(), spot = new Vector3(), drift = new Vector3()
@@ -18,6 +19,9 @@ export function createDamage({ vehicle, driver, bits, speaker, say = () => {}, m
   for (const tire of tires) tire.health = hits.tire.health
   let last = null, wear = 0, told = false, voices = 0, steam = 0, pipe = 0, hurt = 0, spun = 0
   const between = ([least, most]) => lerp(least, most, random())
+  const { wide, low, high, z } = build.doors
+  const opening = [[-wide, low, z], [wide, high, z]]
+  const frame = new Vector3(), impact = new Vector3()
 
   // Only a few at the same moment, or a shotgun is one big noise.
   function sound(name, at, options = {}) {
@@ -108,13 +112,29 @@ export function createDamage({ vehicle, driver, bits, speaker, say = () => {}, m
       const seen = strikeTruck(model, state, from, way.copy(direction).transformDirection(inverse), limit)
       const his = driver.rayDistance(origin, direction, seen?.t ?? limit)
       last = his < (seen?.t ?? limit) ? { what: 'driver', t: his } : seen
+      if (door.goal) {
+        // The open cargo bay protects the eyes inside. A passenger jumping
+        // clear of the silhouette still diverts its own hits to the frame.
+        const { inside, out } = getCrew()
+        const far = last?.t ?? limit
+        const bay = inside.length ? rayBox(opening, from, way, far) : Infinity
+        const jumping = rayMonsters(out, origin, direction, min(bay, far), true)
+        const t = jumping?.distance ?? bay
+        if (t < far) {
+          frame.copy(from).addScaledVector(way, t)
+          frame.set((frame.x < 0 ? -1 : 1) * (wide + build.wide) / 2, clamp(frame.y, low, high), z)
+          last = { what: 'shell', t, at: frame, impact: vehicle.world(frame, impact) }
+        }
+      }
       return last?.t ?? Infinity
     },
+    get impact() { return last?.impact },
     // It lands where that ray met it. blunt is a fist or a can. Returns
     // whether that did anything to the truck.
     hit({ at, way: toward, damage = hits.blunt, blunt = false }) {
       if (!last) return false
       const { what } = last
+      at = last.impact ?? at
       back.copy(toward).multiplyScalar(-0.8)
       back.y += 0.45
       back.normalize()

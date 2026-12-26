@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { Box3, Matrix4, Scene, Vector3, Vector4 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { coins, combat, player } from '../src/config.js'
+import { coins, combat, player, truckChase } from '../src/config.js'
+import { clown } from '../src/clown/settings.js'
 import { guide } from '../src/guide/settings.js'
 import { pitch } from '../src/clown/synth.js'
 import { createGuest } from '../src/truck/index.js'
@@ -13,10 +14,12 @@ import { createLoop } from '../src/truck/route.js'
 import { deliveries, truck } from '../src/truck/settings.js'
 import { rate, recipes } from '../src/truck/synth.js'
 import { truckModel } from '../src/truck/vehicle.js'
+import { punchTargets, rayMonsters } from '../src/world/combat.js'
 import { createLayout } from '../src/world/layout.js'
 import { createHorde } from '../src/world/monsters.js'
 import { createRandom } from '../src/world/random.js'
 import { createRun } from '../src/world/run.js'
+import { createSave } from '../src/world/save.js'
 import { segmentClear } from '../src/world/space.js'
 import { worlds } from '../src/worlds/index.js'
 import { gap, wrap } from './bot.js'
@@ -82,7 +85,7 @@ async function visit(options = {}) {
   return encounter({ laps: truck.laps.slice(0, 1), ...options })
 }
 
-async function encounter({ seed = 4, at = [-1.5, 29], sound = fakeSound(), dt = 1 / 60, layout = createLayout(seed, 1, yard), route, lighting, laps } = {}) {
+async function encounter({ seed = 4, at = [-1.5, 29], sound = fakeSound(), dt = 1 / 60, layout = createLayout(seed, 1, yard), route, lighting, laps, save } = {}) {
   const scene = new Scene(), random = createRandom(seed), value = of => ({ value: of })
   const look = lighting ?? { uniforms: {
     sun: value(new Vector3(-0.6, 0.7, 0.3)), dusk: value(0), texel: value(1 / 4096), noise: value(null), shadow: value(null), lightView: value(new Matrix4()),
@@ -91,7 +94,7 @@ async function encounter({ seed = 4, at = [-1.5, 29], sound = fakeSound(), dt = 
   const cipe = new Vector3(at[0], player.eyeHeight, at[1]), said = [], heard = [], bursts = [], horde = createHorde({ layout, rng: random })
   const trip = { layout, targets: [], place: (type, spot, body, how) => horde.place(type, spot, cipe, body, how), get list() { return horde.list } }
   const blood = { marks: { pool() {}, splash() {} }, spray: { burst() {} }, burst: spot => bursts.push({ ...spot }) }
-  const guest = await createGuest({ scene, look, layout, route, laps, sounds: sound.sounds, blood, trip, say: text => said.push(text), random, loadToy })
+  const guest = await createGuest({ scene, look, layout, route, laps, sounds: sound.sounds, blood, trip, save, say: text => said.push(text), random, loadToy })
   const it = {
     guest, layout, scene, look, cipe, said, heard, bursts, horde, trip, sound, time: 0, hurts: 0,
     get spot() { return guest.state },
@@ -307,25 +310,132 @@ test('they hop out one by one onto free ground, and only then join the fight', a
   assert.ok(patient.guest.phase === 'leaves' && patient.time - from < 30 && patient.horde.list.length === 6)
 })
 
-test('one that is shot in the air falls, and still counts as out', async () => {
+test('cargo and airborne hits spark on the truck, but the first grounded frame is vulnerable', async () => {
   const it = await visit(), { guest, horde } = it
   guest.start()
   it.until('opens')
-  let shot = 0
+  const sparks = []
+  const emit = guest.bits.sparks
+  guest.bits.sparks = (at, ...args) => {
+    sparks.push(guest.vehicle.local(at))
+    emit(at, ...args)
+  }
+  assert.ok(it.run(3, () => guest.crew.inside[0].lit))
+  assert.ok(it.hit([0, 1.6, -6], guest.crew.inside[0].den))
+  assert.equal(sparks.length, 1)
+  const flying = new Set()
   it.run(30, () => {
-    const m = horde.list.find(m => m.led && m.up > 0.9)
-    if (m) {
-      assert.ok(horde.hit(m, 500, 0, -1, 4))
-      shot++
+    for (const m of [...horde.list]) {
+      const from = new Vector3(m.x - 1.5, m.y + .7, m.z), way = new Vector3(1, 0, 0)
+      const shot = rayMonsters([m], from, way, 3)
+      const punches = punchTargets(from, -Math.PI / 2, [m], [])
+      if (m.up > 0) {
+        assert.equal(shot, null)
+        assert.deepEqual(punches, [])
+        assert.equal(horde.hit(m, 500, 0, -1, 4), false)
+        assert.deepEqual([m.health, m.flash, m.pushZ], [m.maxHealth, 0, 0])
+        if (!m.leaves || m.up > .5 || flying.has(m)) continue
+        flying.add(m)
+        // This ray crosses the passenger but misses the truck entirely.
+        const aim = [m.x, from.y, m.z], before = guest.damage.wear
+        assert.equal(it.shoot(from.toArray(), aim, { range: .1 }), null)
+        assert.ok(it.shoot(from.toArray(), aim))
+        assert.equal(guest.damage.wear, before + 20)
+        assert.equal(sparks.length, flying.size + 1)
+        assert.ok(Math.abs(sparks.at(-1).z - build.doors.z) < 1e-5)
+      } else {
+        assert.ok(m.led, 'still in the landing crouch')
+        assert.equal(shot?.monster, m)
+        assert.deepEqual(punches, [m])
+        assert.ok(horde.hit(m, 500, 0, -1, 4))
+      }
     }
     return !guest.holds
   })
-  assert.ok(shot === 6 && !guest.holds && !horde.list.length && guest.crew.left === 0)
+  assert.equal(flying.size, truck.crew.length)
+  assert.ok(!guest.holds && !horde.list.length && guest.crew.left === 0)
   assert.ok(it.run(2, () => guest.phase === 'leaves'), 'nobody to wait for')
-  // None of them stays up there.
   it.run(1.5)
   const fallen = it.scene.children.filter(node => node.name === 'toy' && node.visible)
   assert.ok(fallen.length === 6 && fallen.every(({ position }) => position.y < 0.01))
+  guest.leave()
+})
+
+test('a full crew flanks through the gate, with at most two warned attacks at once', async () => {
+  const it = await visit({ laps: truck.laps.slice(-1), at: [-1.5, 15] })
+  const { guest, horde, cipe } = it
+  const actors = it.scene.children.filter(node => node.name === 'toy')
+  const sides = new Set(), warned = new Map()
+  let peak = 0, strikes = 0
+  guest.start()
+  it.until('opens')
+  it.run(30, () => {
+    const active = horde.list.filter(m => m.winding || m.impact)
+    peak = Math.max(peak, active.length)
+    assert.ok(active.length <= 2)
+    for (const m of active) {
+      const root = actors[guest.crew.out.indexOf(m)]
+      const paint = root.getObjectByName('head').material
+      if (m.winding) {
+        if (!warned.has(m)) {
+          warned.set(m, it.time)
+          const sound = it.heard.find(e => e.name === 'ratchet' && e.time === it.time && e.options.at === root.position)
+          assert.equal(sound?.options.speed, 1 / m.spec.windup)
+        }
+        assert.equal(paint.emissive.getHex(), truckChase.warning.color)
+        assert.ok(paint.emissiveIntensity >= truckChase.warning.glow)
+        if (Math.abs(m.x - cipe.x) > .5) sides.add(Math.sign(m.x - cipe.x))
+      } else if (m.impact === m.spec.windup) {
+        assert.ok(it.time - warned.get(m) >= m.spec.windup - 1e-6)
+        assert.equal(paint.emissiveIntensity, 0)
+        warned.delete(m)
+        strikes++
+      }
+    }
+  })
+  assert.equal(peak, 2)
+  assert.ok(strikes > 2 && it.hurts > 2)
+  assert.deepEqual(sides, new Set([-1, 1]))
+  guest.leave()
+})
+
+test('truck stats, healing and saved retry assistance are scoped to each lap', async () => {
+  for (const [type, spec] of Object.entries(truck.monsters)) {
+    const base = type === 'jack' ? clown.monsters.brute : clown.monsters.runner
+    assert.equal(spec.speed, base.speed * 1.12)
+    assert.equal(spec.damage, base.damage * 1.15)
+    assert.equal(spec.windup, type === 'jack' ? .85 : .6)
+  }
+  let data
+  const load = () => createSave({ getItem: () => data, setItem: (_, value) => { data = value } })
+  const previous = load()
+  for (const lap of [1, 2, 2, 3, 3, 3]) previous.lostTruckLap(lap)
+  const save = load()
+  const it = await encounter({ dt: 1 / 30, save }), { guest, horde, trip } = it
+  const heals = [], laps = new Set()
+  trip.heal = amount => {
+    assert.equal(guest.crew.left, 0)
+    heals.push([guest.lap, amount])
+  }
+  guest.start()
+  assert.ok(it.run(400, () => {
+    for (const m of [...horde.list]) {
+      if (m.led) continue
+      laps.add(guest.lap)
+      const base = truck.monsters[m.type], scale = [2, 3].includes(guest.lap) ? .9 : 1
+      assert.equal(m.spec.speed, base.speed * scale)
+      assert.equal(m.spec.damage, base.damage * scale)
+      assert.equal(m.spec.health, base.health)
+      horde.hit(m, 999, 1, 0, 0)
+    }
+    return guest.phase === 'gone'
+  }))
+  assert.deepEqual([...laps], [1, 2, 3, 4])
+  assert.deepEqual(heals, [[1, 10], [2, 10], [3, 10]])
+  assert.equal(load().truckDeaths(1), 0)
+  assert.equal(load().truckDeaths(2), 0)
+  assert.equal(load().truckDeaths(3), 0)
+  guest.leave()
 })
 
 test('a wave waits for whoever is still in the truck', () => {
@@ -665,7 +775,7 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
     return guest.phase === 'gone'
   }))
   assert.deepEqual(boarded, truck.laps.map(l => l.crew))
-  assert.deepEqual(boarded.map(list => list.length), [6, 7, 8, 9])
+  assert.deepEqual(boarded.map(list => list.length), [6, 9, 10, 11])
   assert.equal(stops.length, 4)
   assert.ok(stops.every(([x, z]) => Math.hypot(x - stops[0][0], z - stops[0][1]) < .01))
   assert.equal(it.count('burst'), 4)
