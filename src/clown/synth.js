@@ -1,3 +1,4 @@
+import { escape } from '../config.js'
 import { semitone } from '../guide/babble.js'
 import { guide } from '../guide/settings.js'
 import { createRandom } from '../world/random.js'
@@ -19,6 +20,7 @@ export const recipes = {
   pop: () => pop(),
   crack: () => pop(true),
   awful: () => awful(),
+  scream: () => scream(),
   squeal: [1, 2, 3, 4].map(n => () => squeal(n)),
   patter: () => patter(),
   birds: [5, 9].map(n => () => birds(n)),
@@ -170,6 +172,23 @@ export function awful() {
   air(out, 0.2, 0.32, 1.1, u => 420 + 260 * sin(u * 26), 2.4, u => (0.5 + 0.5 * sin(u * 41)) * (1 - u) ** 1.4, random)
   air(out, 0.17, 0.09, 1.2, () => 1500, 0.8, u => (1 - u) ** 3, random)
   return level(out, 0.9)
+}
+
+// A tearing open vowel, with a lower growl breaking through the pitch.
+function scream() {
+  const random = createRandom(773), seconds = escape.scare.duration, out = make(seconds)
+  const throat = wave([.8, 1, .65, .24, .38, .28, .12, .07])
+  const envelope = u => min(1, u * 80, (1 - u) * 5)
+  air(out, 0, seconds, .46, u => 1850 + 500 * sin(5 * u), 2, envelope, random)
+  let phase = 0, rasp = 0
+  for (let n = 0; n < out.length; n++) {
+    const t = n / rate, u = t / seconds
+    rasp = .94 * rasp + 13 * (random() - .5)
+    phase += (255 + 310 * (1 - exp(-32 * u)) - 240 * u ** 2 + 22 * sin(67 * t) + rasp) / rate
+    const voice = read(throat, phase) + .52 * read(throat, phase * .487)
+    out[n] = Math.tanh(out[n] + voice * (.8 + .25 * sin(223 * t)) * envelope(u))
+  }
+  return level(out, .86)
 }
 
 // A small clown giving out: a squeaker squashed flat.

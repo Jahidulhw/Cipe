@@ -936,7 +936,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
   function hurt(damage, monster) {
     const safe = w.dodge && w.dodge.time < staminaSpec.safe
-    if (safe || w.hurtSafe > 0 || busy()) return
+    if (safe || w.hurtSafe > 0 || busy() || w.story?.scare?.active) return
     w.health -= damage
     w.hurtSafe = combat.hurtSafe
     const dx = camera.position.x - monster.x, dz = camera.position.z - monster.z
@@ -1242,6 +1242,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       camera.rotation.x = clamp(camera.rotation.x - (keys.has('ArrowDown') - keys.has('ArrowUp')) * turnSpeed, -1.4, 1.4)
       if (body?.look) turnTo(body.look, dt)
 
+      if (w.story?.over && !body.still) w.story.scare.update(dt, camera.position, camera.rotation.y, doorFrame)
+
       // Home through the doorway.
       if (!run.locked && doorway.open && crossedIn(doorFrame, before, camera.position, -0.02)) {
         comeHome()
@@ -1393,6 +1395,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     camera.position.x += ahead * Math.sin(yaw)
     camera.position.z += ahead * Math.cos(yaw)
     if (frame !== 'room') built.finishFrame?.(frame === 'portal')
+    w.story?.drawScare?.(view.aspect)
   }
 
   // First person: the hands over the world, following the camera.

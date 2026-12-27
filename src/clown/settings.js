@@ -31,7 +31,7 @@ export const clown = {
   // fades past that.
   sounds: {
     squeak: [0.5, 2.5, 1], toy: [0.9, 3, 0.7], rubber: [0.35, 2, 1], pop: [0.8, 6, 0.6], crack: [1, 40, 0.3], awful: [1, 40, 0.3],
-    squeal: [0.45, 3, 0.8], patter: [0.5, 40, 0.3], birds: [0.5, 12, 0.5], waltz: [0.42, 7, 0.5], piano: [0.62, 40, 0.3],
+    scream: [1, 1, 1], squeal: [0.45, 3, 0.8], patter: [0.5, 40, 0.3], birds: [0.5, 12, 0.5], waltz: [0.42, 7, 0.5], piano: [0.62, 40, 0.3],
     ratchet: [0.75, 6, 0.4], whoosh: [0.6, 4, 0.6], thud: [0.95, 7, 0.4], chip: [0.6, 5, 0.5], tear: [0.9, 6, 0.5],
   },
   // His balloon: how wide, how long its string is, how hard it pulls up, how

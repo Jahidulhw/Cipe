@@ -341,6 +341,10 @@ export const journey = {
 // First trip back from Eco. Times in seconds, distances in metres.
 export const escape = {
   headline: 2.4, compassTop: 54,
+  scare: {
+    duration: 1, approach: 7.5, facing: .4, behind: -.45, // cosines relative to the door
+    fov: 60, belowEyes: .075, depth: [.59, .45], lunge: .19, tilt: [-.1, .16],
+  },
 }
 
 export const world = {

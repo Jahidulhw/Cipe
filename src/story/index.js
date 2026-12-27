@@ -15,6 +15,7 @@ import { createBody } from '../guide/tour.js'
 import { createFlower } from '../models/flower.js'
 import { createBloom } from './bloom.js'
 import { createChapters, starts } from './chapters.js'
+import { createCloseUp, createScare } from './scare.js'
 import { createProps } from './props.js'
 import { pebbleMesh } from './stones.js'
 
@@ -39,7 +40,7 @@ export function createStory({ sounds, save, search = '' }) {
   }
 
   // Her story, from the door or from a later part.
-  async function tell({ built, layout, sounds: soundtrack, pause, blood, stain, trip }) {
+  async function tell({ built, renderer, layout, sounds: soundtrack, pause, blood, stain, trip }) {
     const { scene } = built
     const body = createBody()
     const place = createPlace(layout)
@@ -55,9 +56,12 @@ export function createStory({ sounds, save, search = '' }) {
     props.her = visitor.rig
     body.hands = start?.hands ?? null
     const hints = createHints({ actor, eyes, body })
+    const scare = createScare(() => speaker.play('scream'))
+    const closeUp = renderer && createCloseUp(actor.rig, renderer)
     let over = false
     return {
-      body, visitor,
+      body, visitor, scare,
+      drawScare(aspect) { if (scare.active) closeUp(scare.progress, aspect) },
       get touring() { return visitor.touring },
       // The day has broken, so she is gone: from here on it has been told.
       get over() { return over },
