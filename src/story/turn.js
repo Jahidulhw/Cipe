@@ -33,28 +33,34 @@ export function createTurn(props) {
       }
       let held = props.held ?? 0
       stage.pin = () => rest.pin(held)
-      yield* wait(spec.still)
-
-      // His balloon creaks, and pops. That breaks the world.
-      sound('rubber', { at: actor.balloon.position })
-      const { x, y, z } = actor.balloon.position
-      const stare = { x, y, z, ease: 3.4 }
-      for (let t = 0; t < spec.creaks; t += stage.dt) {
-        body.look = stare
-        yield
+      let from
+      if (props.resume !== undefined) {
+        from = actor.burst()
+        held = 0
+        body.put = { ...at(-.44), look: { ...trip.door, y: floor } }
+      } else {
+        yield* wait(spec.still)
+        // His balloon creaks, and pops. That breaks the world.
+        sound('rubber', { at: actor.balloon.position })
+        const { x, y, z } = actor.balloon.position
+        const stare = { x, y, z, ease: 3.4 }
+        for (let t = 0; t < spec.creaks; t += stage.dt) {
+          body.look = stare
+          yield
+        }
+        from = actor.burst()
+        sound('pop', { at: from })
+        sound('crack')
+        blood.burst?.(from, { size: 1.15, count: 170 })
       }
-      const from = actor.burst()
-      sound('pop', { at: from })
-      sound('crack')
-      blood.burst?.(from, { size: 1.15, count: 170 })
       const toward = from.clone().sub(him).normalize()
       toward.y = max(0.22, toward.y + 0.16)
       trip.turn({ source: from, crack: toward.normalize() })
       // It rains for a little while.
-      let rain = sound('patter', { loop: true, rise: 1.4, delay: 1.2 })
+      let rain = !props.resume && sound('patter', { loop: true, rise: 1.4, delay: 1.2 })
 
       // He is there while the picture is torn, bloody up to his smile.
-      let t = 0, stalker = null, waltz = null, piano = null, open = false, up = false, next = spec.small.first, mix = 0
+      let t = props.resume ?? 0, stalker = null, waltz = null, piano = null, open = false, up = false, next = spec.small.first, mix = 0
       // The small ones come out from behind something beside his way home, or
       // up out of the grass in front of him. A few come after him.
       const more = () => {

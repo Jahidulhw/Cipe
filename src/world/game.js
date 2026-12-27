@@ -16,7 +16,7 @@ import { createSounds } from './audio.js'
 import { createRandom } from './random.js'
 import { createLink, crossedIn, front, local, opening, roomEnd, tryDoor } from './link.js'
 import { createPortalRenderer } from './portal.js'
-import { save } from './save.js'
+import { testJump, save } from './save.js'
 import { createGunState, gunSpec } from './guns.js'
 import { createShotEffects } from './weapons.js'
 import { createPose } from '../firearms/pose.js'
@@ -61,6 +61,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // Only while developing, the address can ask for her story again: ?tour,
   // or ?tour&part=bench. Players get it once.
   const story = createStory({ sounds, save, search: import.meta.env.DEV ? location.search : '' })
+  if (testJump === 'rain') story.next('turn')
+  let startingAway = Boolean(save.escape || ['rain', 'truck', 'finale'].includes(testJump))
   // Only the story fixes the next door. After the credits, resume rotation.
   function chooseChapter() {
     const visit = worlds.find(map => story.waiting(map.id))
@@ -135,7 +137,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       then()
     }
   }
-  const busy = () => afterFade !== null
+  const busy = () => afterFade !== null || startingAway
 
   // The body is still in the room during loading. Compile its shoulder-view
   // materials against the destination lights without moving it across the door.
@@ -352,6 +354,14 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function updateHome(dt, elapsed = dt) {
     stepFade(dt)
     if (space === 'world') return // straight there, while it was black
+    if (startingAway) {
+      if (dt && w) {
+        startingAway = false
+        standAt({ ...roomEnd, yaw: roomEnd.yaw + Math.PI })
+        enterWorld()
+      }
+      return
+    }
     hud.update(dt)
     homecoming.update(elapsed, w?.story?.finale, doorway)
     const { phase } = homecoming
@@ -445,6 +455,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   }
   function enterWorld() {
     homecoming.leave()
+    if (w.story?.finale) save.homeAt('')
+    if (w.guest) save.enterTruck()
     if (!w.entered) {
       w.entered = true
       rotation.entered(w.layout.map)
@@ -511,6 +523,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   function comeHome() {
     const alone = Boolean(w.story?.over)
     space = 'room'
+    if (alone) save.escapeAt('')
     const lastLap = finale.home()
     chooseChapter()
     w.sounds.pause?.(true)
@@ -575,6 +588,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     if (busy()) return
     fadeTo(1, () => {
       const alone = Boolean(w.story?.over)
+      if (alone) save.escapeAt('')
       if (w.story?.finale || (w.guest && save.chapter !== 'free')) {
         rotation.choose(w.layout.map)
         doorsOpened = w.level
@@ -1161,7 +1175,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     return throughDoor ? 'portal' : 'world'
   }
 
-  function update(dt) {
+  function update(dt, elapsed = dt) {
     stepFade(dt)
     // Blackout can finish here and unload the world during this frame.
     if (space === 'room') return
@@ -1258,7 +1272,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       camera.rotation.x = clamp(camera.rotation.x - (keys.has('ArrowDown') - keys.has('ArrowUp')) * turnSpeed, -1.4, 1.4)
       if (body?.look) turnTo(body.look, dt)
 
-      if (w.story?.over && !body.still) w.story.scare.update(dt, camera.position, camera.rotation.y, doorFrame)
+      if (w.story?.over && !body.still) w.story.scare.update(elapsed, camera.position, camera.rotation.y, doorFrame)
 
       // Home through the doorway.
       if (!run.locked && doorway.open && crossedIn(doorFrame, before, camera.position, -0.02)) {
@@ -1445,8 +1459,12 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     get holdingFlower() { return flower.held },
     drawFlower() { drawHands(null, null, viewModel.keepsakes.flower) },
     get busy() { return busy() },
+    get startingAway() { return startingAway },
     pause(paused) {
-      if (space !== 'world') return w?.guest?.pause(paused)
+      if (space !== 'world') {
+        if (!w?.entered) w?.guest?.pause(paused)
+        return
+      }
       w.sounds.pause?.(paused)
       w.story?.pause(paused)
       w.guest?.pause(paused)

@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { keepsake as carried } from '../config.js'
+import { bay, keepsake as carried } from '../config.js'
 import { createActor } from '../clown/actor.js'
 import { createBoss } from '../clown/boss.js'
 import { createBunch } from '../clown/bunch.js'
@@ -28,15 +28,15 @@ export function createStory({ sounds, save, search = '' }) {
   const { glow, hold, height, daylight } = carried
   const keepsake = createFlower({ toneMapped: false, height, daylight, bloody: true })
   let again = query.has('tour') // once more, whatever the save says
-  let from = query.get('part') // and from this part on
+  let from = save.escape ? 'turn' : query.get('part') // and from this part on
   let later = null // or a later trip, whatever the save says: all of it, or its last fight
   let ending = null // or a part of the last visit
   const here = id => id === settings.tour.map
   const waiting = id => here(id) && !later && (again || save.chapter === 'tour' || save.chapter === 'finale')
-  function finished(how) {
+  function finished() {
     again = false
     from = null
-    save.tell(how)
+    if (!save.escape) save.escapeAt('rain')
   }
 
   // Her story, from the door or from a later part.
@@ -49,6 +49,9 @@ export function createStory({ sounds, save, search = '' }) {
     const eyes = createEyes(layout)
     const props = createProps({ scene, sounds, place, palms: () => visitor.rig.palms, music: soundtrack, speaker, actor, eyes, blood, look: built.look, keepsake, stain })
     props.trip = trip
+    // Rebuild the chase without playing the loss, the pop or a second
+    // headline. A reload before the rain still gets the warning.
+    if (save.escape) props.resume = save.escape === 'rain' ? 0 : bay.corruption.rain[1]
     props.bunch = createBunch({ scene, ground: layout.terrain.elevation, blood, speaker })
     trip.targets.push(props.bunch)
     const start = starts[from]
@@ -56,7 +59,10 @@ export function createStory({ sounds, save, search = '' }) {
     props.her = visitor.rig
     body.hands = start?.hands ?? null
     const hints = createHints({ actor, eyes, body })
-    const scare = createScare(() => speaker.play('scream'))
+    const scare = createScare(() => {
+      save.escapeAt('scared')
+      speaker.play('scream')
+    }, save.escape === 'scared')
     const closeUp = renderer && createCloseUp(actor.rig, renderer)
     let over = false
     return {
@@ -82,8 +88,10 @@ export function createStory({ sounds, save, search = '' }) {
         const told = visitor.update(dt, seen)
         if (!over && tour.scene === 'turn') {
           over = true
-          finished('told')
+          finished()
+          if (props.resume) built.look.uniforms.elapsed.value = props.resume
         }
+        if (over && save.escape === 'rain' && built.look.uniforms.elapsed.value >= bay.corruption.rain[0]) save.escapeAt('run')
         if (dt > 0) hints.update(dt, { cipe, view, part: tour.part, scene: tour.scene })
         actor.update(dt, cipe)
         speaker.update(cipe, yaw)

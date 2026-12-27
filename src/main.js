@@ -17,7 +17,7 @@ import { loadCipe } from './cipe.js'
 import { createViews } from './views.js'
 import { createJourney } from './world/game.js'
 import { createFirearms } from './firearms/game.js'
-import { save } from './world/save.js'
+import { testJump, save } from './world/save.js'
 import { createHomecoming } from './story/homecoming.js'
 import { createReplay } from './story/replay.js'
 import './ending/visit.css'
@@ -71,7 +71,7 @@ addPillow(items, scene)
 addDecoy(items)
 scene.add(cipe.model)
 let journey, shared, intro, opening, prologue, task, homecoming
-const controls = createPlayer(camera, canvas, { surfaceAt, computer, waking: () => intro?.waking || homecoming?.directing, onPause(paused) {
+const controls = createPlayer(camera, canvas, { surfaceAt, computer, waking: () => intro?.waking || homecoming?.directing || journey?.startingAway, onPause(paused) {
   desktop.pause(paused || Boolean(homecoming?.locked))
   intro?.pause(paused)
   prologue?.pause(paused)
@@ -102,8 +102,14 @@ export function startGame({ session, alarm, third }) {
     task.dataset.label = lines.task
     task.hidden = true
     document.body.append(task)
-    intro = startMorning({ camera, controls, scene, ceilingLight, alarm, lit: opening.locked && opening.seen('light') })
-    homecoming = createHomecoming({ scene, camera, renderer, screen, screenMiddle, ceilingLight, controls, desktop })
+    homecoming = createHomecoming({ scene, camera, renderer, screen, screenMiddle, ceilingLight, controls, desktop, checkpoint: save.homeAt })
+    if (save.homecoming || save.escape || testJump) {
+      alarm?.cancel()
+      if (save.homecoming) homecoming.start(save.homecoming)
+      if (testJump === 'video') controls.sitDown(screenMiddle)
+    } else {
+      intro = startMorning({ camera, controls, scene, ceilingLight, alarm, lit: opening.locked && opening.seen('light') })
+    }
     journey = createJourney({ homecoming, prologue: opening, renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
     if (opening.locked) prologue = openingView({ opening, scene, camera, controls, computer, journey, doorway })
     // Home through the door with a gun in hand: it stays in hand.
@@ -221,7 +227,7 @@ function frameLoop(time) {
   const dt = Math.min((time - previousTime) / 1000, player.maxStepSeconds)
   const elapsed = Math.max(0, Math.min(.5, (time - previousTime) / 1000))
   previousTime = time
-  if (prologue && !intro.waking && controls.playing()) {
+  if (prologue && !intro?.waking && controls.playing()) {
     prologue.update(elapsed)
     if (opening.phase === 'done') prologue = null
   }
@@ -234,7 +240,7 @@ function frameLoop(time) {
   if (!needsRender && (!controls.playing() || (computer.focused && !items.moving))) return
   // Advance movement on just one side, then draw whichever side we reached.
   if (journey?.away) {
-    journey.update(controls.playing() ? dt : 0)
+    journey.update(controls.playing() ? dt : 0, controls.playing() ? elapsed : 0)
   } else {
     doorway.update(dt)
     if (computer.active) {
@@ -245,7 +251,10 @@ function frameLoop(time) {
     if (controls.playing()) intro?.update(dt)
     journey?.updateHome(controls.playing() ? dt : 0, controls.playing() ? elapsed : 0)
     if (task && !prologue) {
-      const text = homecoming.locked ? (homecoming.phase === 'mirror' ? lines.objects.mirror[0] : '') : roomTask(save, doorway.open)
+      let text = roomTask(save, doorway.open)
+      if (journey.startingAway || homecoming.phase === 'door') text = 'Loading…'
+      else if (journey.busy || homecoming.directing) text = ''
+      else if (homecoming.phase === 'mirror') text = lines.objects.mirror[0]
       if (task.textContent !== text) task.textContent = text
       task.hidden = !text
     }

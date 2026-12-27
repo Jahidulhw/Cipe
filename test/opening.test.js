@@ -94,6 +94,7 @@ for (const playable of [true, false]) test('the glitch hits once, ' + (playable 
   assert.deepEqual([flickers, glitches], [timing.flickers.length, 0])
   watch(.2)
   assert.deepEqual([opening.phase, glitches], ['glitch', 1])
+  assert.equal(createOpening(load()).phase, 'done', 'reloading during the glitch cannot replay it')
   assert.ok(opening.locked)
   // It ends on time even if he walks away or picks another video.
   opening.watch(clip)

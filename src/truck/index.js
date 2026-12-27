@@ -43,7 +43,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
   const ground = layout.terrain?.elevation ?? (() => 0)
   if (!speakers.has(sounds)) speakers.set(sounds, createSpeaker(sounds, recipes, truck.sounds, { rate }))
   const speaker = speakers.get(sounds)
-  const outside = doorSong(speaker)
+  const outside = doorSong(speaker, save)
   await speaker.prepare(pause)
   const eyes = max(...laps.map(({ crew }) => crew.length))
   const vehicle = await createVehicle({ scene, look, ground, eyes, pause, random })
@@ -439,7 +439,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
 
 // One pass of the same broken chime as the truck, muffled by the closed door.
 // Use the already prepared truck speaker, with the listener still in the room.
-export function doorSong(speaker) {
+export function doorSong(speaker, save) {
   const { volume, rise, speed, fade, depth } = truckChase.outside
   const at = { x: -room.width / 2 - depth, y: door.knobHeight, z: door.z }
   let song
@@ -448,8 +448,12 @@ export function doorSong(speaker) {
       if (song?.playing) song.stop(fade)
       return
     }
+    if (!song && save?.heardSong) return
     if (!song) speaker.pause(false)
     speaker.update(camera.position, camera.rotation.y)
-    song ??= speaker.play('tune', { at, volume, rise, speed, below: truck.tune.wall })
+    if (!song) {
+      song = speaker.play('tune', { at, volume, rise, speed, below: truck.tune.wall })
+      if (song) save?.hearSong()
+    }
   }
 }

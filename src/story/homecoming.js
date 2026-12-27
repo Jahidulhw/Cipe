@@ -55,7 +55,7 @@ function tieBalloon(scene) {
   }
 }
 
-export function createHomecoming({ scene, camera, renderer, screen, screenMiddle, ceilingLight, controls, desktop }) {
+export function createHomecoming({ scene, camera, renderer, screen, screenMiddle, ceilingLight, controls, desktop, checkpoint = () => {} }) {
   const stand = new Vector3(...spec.stand), beside = new Vector3(...mirror.besideChair)
   const glass = new Vector3(...mirror.stand), monitor = new Vector3(...screenMiddle)
   const close = monitor.clone()
@@ -70,6 +70,7 @@ export function createHomecoming({ scene, camera, renderer, screen, screenMiddle
     ghost.dispose()
     live = ghost = null
     screen.material.color.setScalar(0)
+    checkpoint('mirror')
   }
 
   function change(next) {
@@ -77,6 +78,7 @@ export function createHomecoming({ scene, camera, renderer, screen, screenMiddle
     time = gaze = 0
     start.copy(camera, false)
     if (phase === 'feed') {
+      checkpoint('feed')
       live = createFeed(renderer, scene, screen)
       screen.material.color.copy(tint)
       ghost = createClown()
@@ -92,7 +94,8 @@ export function createHomecoming({ scene, camera, renderer, screen, screenMiddle
       ghost = null
       ceilingLight.set(false)
     }
-    if (phase === 'balloon') {
+    if ((phase === 'balloon' || phase === 'door') && !red) {
+      checkpoint('door')
       ceilingLight.set(true)
       screen.material.color.copy(tint)
       red = tieBalloon(scene)
@@ -114,6 +117,8 @@ export function createHomecoming({ scene, camera, renderer, screen, screenMiddle
     camera.quaternion.slerpQuaternions(start.quaternion, aim.quaternion, step)
     if (step < 1) return
     if (!ghost) {
+      // Once he appears in the glass, a reload may go straight to lights up.
+      checkpoint('balloon')
       ghost = createClown()
       ghost.root.traverse(node => node.layers.set(mirror.layer))
       scene.add(ghost.root)
@@ -130,14 +135,21 @@ export function createHomecoming({ scene, camera, renderer, screen, screenMiddle
   return {
     get phase() { return phase },
     get locked() { return Boolean(phase && phase !== 'open') },
-    get directing() { return this.locked && phase !== 'mirror' },
-    start() {
+    get directing() { return this.locked && phase !== 'mirror' && phase !== 'door' },
+    start(from = 'quiet') {
       controls.stand()
       controls.resumeRoom(0, 0)
       desktop.pause(true)
       ceilingLight.set(true)
       screen.material.color.setScalar(0)
-      change('quiet')
+      // Resume the live monitor without replaying the camera move. Never
+      // restore a dark screen, a half-finished pose, or an open, empty portal.
+      if (from === 'feed' || from === 'mirror') {
+        camera.position.copy(stand)
+        camera.lookAt(monitor)
+        if (from === 'feed') change('feed')
+        change('mirror')
+      } else change(from)
     },
     update(dt, ready, doorway) {
       if (!phase || dt <= 0) return
@@ -165,7 +177,8 @@ export function createHomecoming({ scene, camera, renderer, screen, screenMiddle
       } else if (phase === 'lean') approachGlass(dt)
       else if (phase === 'dark' && time >= spec.dark) change('balloon')
       if (red) red.update(dt)
-      if (phase === 'balloon' && time >= balloon.reveal && ready) {
+      if (phase === 'balloon' && time >= balloon.reveal) change('door')
+      if (phase === 'door' && ready) {
         if (!doorway.open) doorway.toggle()
         change('open')
       }

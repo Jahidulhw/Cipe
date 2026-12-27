@@ -5,8 +5,8 @@ const spec = escape.scare
 
 // At the start he is still looking at the balloon, facing away from home.
 // Arm on the way out of that pose, once he has actually looked towards home.
-export function createScare(trigger) {
-  let headingHome = false, fired = false, left = 0
+export function createScare(trigger, fired = false) {
+  let headingHome = false, left = 0
   return {
     get active() { return left > 0 },
     get progress() { return 1 - left / spec.duration },

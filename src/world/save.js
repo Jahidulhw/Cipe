@@ -29,6 +29,10 @@ export function createSave(storage = null) {
   data.coins += refund
   if (!['told', 'skipped'].includes(data.story)) data.story = ''
   if (!['ready', 'complete'].includes(data.finale)) data.finale = ''
+  // Missing checkpoints in old saves mean the next chapter is already
+  // playable. Never insert a scene in front of a previously earned door.
+  if (data.story !== 'told' || data.finale || !['rain', 'run', 'scared'].includes(data.escape)) data.escape = ''
+  if (data.finale !== 'ready' || !['quiet', 'feed', 'mirror', 'balloon', 'door'].includes(data.homecoming)) data.homecoming = ''
   if (!data.story && !data.finale) {
     data.armory = false
     data.installAt = null
@@ -81,7 +85,29 @@ export function createSave(storage = null) {
     get chapter() {
       if (data.finale === 'complete') return 'free'
       if (data.finale === 'ready') return 'finale'
-      return data.story ? 'truck' : 'tour'
+      return data.story && !data.escape ? 'truck' : 'tour'
+    },
+    // The day has broken but he hasn't made it out of Eco yet.
+    get escape() { return data.escape },
+    escapeAt(step) {
+      if (step === data.escape) return
+      data.story = 'told'
+      data.escape = step
+      changed()
+    },
+    get heardSong() { return Boolean(data.heardSong || data.enteredTruck) },
+    hearSong() { data.heardSong = true; changed() },
+    get enteredTruck() { return Boolean(data.enteredTruck) },
+    enterTruck() {
+      if (save.chapter !== 'truck' || data.enteredTruck) return
+      data.enteredTruck = true
+      changed()
+    },
+    get homecoming() { return data.homecoming },
+    homeAt(step) {
+      if (data.finale !== 'ready' || step === data.homecoming) return
+      data.homecoming = step
+      changed()
     },
     // Pip's flower is on him from her story until the credits. After that it
     // grows where he planted it.
@@ -102,17 +128,21 @@ export function createSave(storage = null) {
     returnFromTruck() {
       if (data.finale) return false
       data.finale = 'ready'
+      data.homecoming = 'quiet'
       changed()
       return true
     },
     finishStory() {
       if (data.finale !== 'ready') return
       data.finale = 'complete'
+      data.homecoming = ''
       changed()
     },
     // For testing: the last visit is 'ready', 'complete', or '' and still to be earned.
     rewind(finale = '') {
       data.finale = finale
+      data.homecoming = data.escape = ''
+      data.heardSong = data.enteredTruck = false
       changed()
     },
     tell(how) {
@@ -177,12 +207,44 @@ export function createSave(storage = null) {
   return save
 }
 
-// The one save the game and the PC's shop share.
-// For testing: ?opening plays a new game kept only in this tab, so it survives
-// a reload and leaves the real save alone.
+// Development jumps each get a private tab save. Navigating to the link
+// starts a new trial. Reloading it exercises the normal resume path.
+export let testJump = ''
+export function trialStorage(tab, part, reload) {
+  const key = coins.storageKey + '.jump.' + part
+  const storage = { getItem: () => tab.getItem(key), setItem: (_, value) => tab.setItem(key, value) }
+  if (reload && storage.getItem()) return storage
+  const trial = blank()
+  if (part === 'video') trial.inspected = ['light', 'mirror', 'pillow']
+  else trial.opened = true
+  if (!['video', 'rain'].includes(part)) {
+    const [id] = coins.starterGuns
+    Object.assign(trial, { story: 'told', armory: true, owned: [id], equipped: [id], ammo: { [id]: gunSpec(id).start } })
+    if (!['song', 'truck'].includes(part)) {
+      trial.finale = 'ready'
+      trial.homecoming = { home: 'quiet', mirror: 'mirror', balloon: 'balloon' }[part] ?? ''
+    }
+  }
+  storage.setItem(null, JSON.stringify(trial))
+  return storage
+}
+
+// The one save the game and PC share. ?opening still starts at the alarm.
 function storage() {
   if (typeof window === 'undefined') return null
-  const trial = import.meta.env?.DEV && new URLSearchParams(window.location?.search).has('opening')
-  return trial ? window.sessionStorage : window.localStorage
+  try {
+    if (import.meta.env?.DEV) {
+      const query = new URLSearchParams(window.location.search)
+      const part = query.get('jump')
+      if (['video', 'rain', 'song', 'truck', 'home', 'mirror', 'balloon', 'finale'].includes(part)) {
+        const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload'
+        const trial = trialStorage(window.sessionStorage, part, reload)
+        if (!reload) testJump = part
+        return trial
+      }
+      if (query.has('opening')) return window.sessionStorage
+    }
+    return window.localStorage
+  } catch { return null }
 }
 export const save = createSave(storage())

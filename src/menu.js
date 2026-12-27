@@ -173,6 +173,7 @@ async function loadAlarm(volume) {
     source.connect(gain).connect(ctx.destination)
     source.loop = true
     return {
+      cancel: () => ctx.close(),
       start: () => source.start(),
       pause: paused => paused ? ctx.suspend() : ctx.resume(),
       stop() { source.stop(); ctx.close() },

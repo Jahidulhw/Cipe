@@ -2,9 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Texture } from 'three'
 import { homecoming as spec } from '../src/config.js'
+import { createSave } from '../src/world/save.js'
 import { createHomecoming } from '../src/story/homecoming.js'
 
-function bedroom() {
+function bedroom(save) {
   const camera = new PerspectiveCamera(), scene = new Scene(), leaf = new Group()
   leaf.name = 'doorLeaf'
   const desktopMap = new Texture()
@@ -27,7 +28,7 @@ function bedroom() {
     },
   }
   const controls = { stand() {}, resumeRoom() {} }
-  const home = createHomecoming({ camera, scene, renderer, controls, desktop, screen, screenMiddle: [1.8, 1.1, .05], ceilingLight })
+  const home = createHomecoming({ camera, scene, renderer, controls, desktop, screen, checkpoint: save?.homeAt, screenMiddle: [1.8, 1.1, .05], ceilingLight })
   return { home, camera, scene, doorway, ceilingLight, desktop, desktopMap, renderer, frames, screen, leaf }
 }
 
@@ -77,4 +78,51 @@ test('the rear feed is live, the room is empty, and only the mirror sees him lea
   home.leave()
   assert.ok(!leaf.getObjectByName('balloon'))
   assert.equal(screen.material.map, desktopMap)
+})
+
+test('a reload skips completed shots and a blackout always resumes in light', () => {
+  let text
+  const reload = () => createSave({ getItem: () => text, setItem: (_, next) => { text = next } })
+  let save = reload()
+  save.tell('told')
+  assert.ok(save.returnFromTruck())
+  function resume(expected) {
+    save = reload()
+    assert.equal(save.homecoming, expected)
+    const room = bedroom(save)
+    room.home.start(save.homecoming)
+    assert.ok(room.ceilingLight.on)
+    return room
+  }
+  let room = resume('quiet')
+  const tick = (seconds, ready = false) => room.home.update(seconds, ready, room.doorway)
+  tick(spec.quiet)
+  room = resume('feed')
+  assert.equal(room.home.phase, 'mirror', 'no second camera move')
+  room.home.cameraFor(room.camera)
+  assert.equal(room.frames.length, 1, 'the picture is still live')
+  room.camera.lookAt(-2, 1, 0)
+  tick(.1)
+  room = resume('mirror')
+  assert.ok(!room.scene.getObjectByName('clown'))
+  room.camera.lookAt(...spec.mirror.aim)
+  tick(spec.mirror.gaze)
+  tick(spec.mirror.step)
+  tick(spec.mirror.lean)
+  assert.equal(room.home.phase, 'dark')
+  room = resume('balloon')
+  assert.ok(room.leaf.getObjectByName('balloon'))
+  tick(spec.balloon.reveal)
+  room = resume('door')
+  assert.ok(!room.doorway.open && room.leaf.getObjectByName('balloon'))
+  tick(.01, true)
+  assert.ok(room.doorway.open && !room.home.locked)
+  room.home.leave()
+  save.homeAt('')
+  assert.equal(reload().homecoming, '')
+  assert.equal(reload().chapter, 'finale')
+  assert.equal(reload().returnFromTruck(), false)
+  save.finishStory()
+  assert.equal(reload().homecoming, '')
+  assert.equal(reload().chapter, 'free')
 })

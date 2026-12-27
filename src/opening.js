@@ -8,7 +8,7 @@ export function roomTask(save, doorOpen) {
   if (save.chapter === 'finale') return lines.finale
   if (save.chapter !== 'truck') return lines.door
   if (!save.armory) return lines.install
-  return save.needsGun ? lines.equip : lines.chase
+  return save.needsGun ? lines.equip : save.enteredTruck ? lines.door : lines.chase
 }
 
 const checks = Object.keys(lines.objects)
@@ -25,7 +25,6 @@ export function createOpening(save, multiplayer = false) {
   function finish() {
     phase = 'door'
     clip = null
-    save.finishOpening()
   }
   return {
     get phase() { return phase },
@@ -63,6 +62,8 @@ export function createOpening(save, multiplayer = false) {
         const left = playing ? timing.playing - played : timing.clicked - waited
         if (left <= 0) {
           phase = 'glitch'
+          // A reload during the interruption must not ask for another video.
+          save.finishOpening()
           clip.interrupt()
         } else if (left <= timing.flickers[flickers]) {
           flickers++
