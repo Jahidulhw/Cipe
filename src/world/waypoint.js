@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from 'three'
-import { world } from '../config.js'
+import { bay, escape, world } from '../config.js'
 import { local } from './link.js'
 
 const anchor = new Vector3()
@@ -38,4 +38,20 @@ export function homeMarker(view, player, door, width, height) {
   const blend = MathUtils.smoothstep(Math.abs(anchor.x), 1, 2)
   return { label, metres, angle, x: MathUtils.clamp(x, cx-right, cx+right),
     y: MathUtils.lerp(MathUtils.clamp(y, top, bottom), cy, blend) }
+}
+
+// During the first escape the instruction stays put, even on the threshold.
+// Rotate the arrow in the horizontal plane so pitch and shoulder offset
+// don't change which way he needs to run.
+export function escapeMarker(elapsed, view, player, door, width) {
+  const rain = elapsed - bay.corruption.rain[0]
+  if (rain < 0) return null
+  if (rain < escape.headline) return { headline: true }
+  const dx = door.x - player.x, dz = door.z - player.z
+  const { x, z } = view.getWorldDirection(anchor)
+  return {
+    label: 'Get back to the door', metres: Math.ceil(Math.hypot(dx, dz)),
+    x: width / 2, y: escape.compassTop,
+    angle: Math.atan2(x * dz - z * dx, x * dx + z * dz),
+  }
 }

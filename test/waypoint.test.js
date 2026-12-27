@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera } from 'three'
-import { homeMarker } from '../src/world/waypoint.js'
+import { bay, escape } from '../src/config.js'
+import { escapeMarker, homeMarker } from '../src/world/waypoint.js'
 
 const door = { x: 0, z: 0, yaw: 0 }
 const player = { x: 0, z: -10 }
@@ -32,4 +33,20 @@ test('the direction wraps around the lower edge and clears at the entrance', () 
   }
   assert.equal(pin({ x: 0, z: -1 }), null)
   assert.equal(pin({ x: 0, z: 1 }).label, 'Other side')
+})
+
+test('the first escape starts with the rain and points home all the way through the door', () => {
+  const view = new PerspectiveCamera()
+  const rain = bay.corruption.rain[0]
+  const pin = (t = escape.headline, p = player) => escapeMarker(rain + t, view, p, door, 1280)
+  assert.equal(pin(-.01), null)
+  assert.ok(pin(0).headline && pin(escape.headline - .01).headline)
+  assert.equal(pin().label, 'Get back to the door')
+  assert.equal(pin().metres, 10)
+  assert.equal(Math.abs(pin().angle), Math.PI)
+  view.rotation.set(.5, Math.PI, 0, 'YXZ')
+  assert.ok(Math.abs(pin().angle) < 1e-6)
+  assert.equal(pin(120, { x: 0, z: -.01 }).metres, 1)
+  view.rotation.set(0, 0, 0)
+  assert.equal(pin(120, { x: -2, z: 0 }).angle, Math.PI / 2)
 })

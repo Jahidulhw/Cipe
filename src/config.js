@@ -338,6 +338,11 @@ export const journey = {
   wake: { x: -0.55, z: 0.35, yaw: Math.PI / 2 },
 }
 
+// First trip back from Eco. Times in seconds, distances in metres.
+export const escape = {
+  headline: 2.4, compassTop: 54,
+}
+
 export const world = {
   size: 200,
   cell: 1.6, // navigation grid

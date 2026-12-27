@@ -20,6 +20,7 @@ export function createHud(root = document.body) {
       </div>
       <div class="run-bar run-boss"><i></i></div>
     </div>
+    <div class="run-alert" role="alert">RUN HOME</div>
     <div class="run-home">
       <svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M2 11 12 2l10 9M5 9v12h5v-7h4v7h5V9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
@@ -48,7 +49,7 @@ export function createHud(root = document.body) {
   root.append(hud)
   const $ = selector => hud.querySelector(selector)
   const parts = {
-    home: $('.run-home'), homeLabel: $('.run-home strong'), arrow: $('.run-arrow'), distance: $('.run-distance'),
+    alert: $('.run-alert'), home: $('.run-home'), homeLabel: $('.run-home strong'), arrow: $('.run-arrow'), distance: $('.run-distance'),
     wave: $('.run-wave'), title: $('.wave-heading strong'), progress: $('.wave-heading span'), boss: $('.run-boss i'),
     bars: $('.run-bars'), health: $('.run-health'), stamina: $('.run-stamina'),
     hp: $('.health b'), energy: $('.stamina b'),
@@ -124,8 +125,9 @@ export function createHud(root = document.body) {
       if (boss) set('bossHp', Math.max(0, boss.health) / boss.maxHealth, v => { parts.boss.style.width = `${v*100}%` })
     },
     homeward(marker) {
-      set('homeShown', !!marker, v => parts.home.classList.toggle('shown', v))
-      if (!marker) return
+      set('alert', Boolean(marker?.headline), v => parts.alert.classList.toggle('shown', v))
+      set('homeShown', Boolean(marker && !marker.headline), v => parts.home.classList.toggle('shown', v))
+      if (!marker || marker.headline) return
       const { x, y, angle, label, metres } = marker
       parts.home.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%)`
       set('edge', angle !== null, v => parts.home.classList.toggle('edge', v))

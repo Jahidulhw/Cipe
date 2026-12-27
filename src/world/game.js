@@ -11,7 +11,7 @@ import { combatAction, createStamina, punchTargets, rayMonsters, rewardKill } fr
 import { collide, rayBoxes } from './space.js'
 import { buildWorld, createMonsterBody } from './scene.js'
 import { createHud } from './hud.js'
-import { homeMarker } from './waypoint.js'
+import { escapeMarker, homeMarker } from './waypoint.js'
 import { createSounds } from './audio.js'
 import { createRandom } from './random.js'
 import { createLink, crossedIn, front, local, opening, roomEnd, tryDoor } from './link.js'
@@ -1374,7 +1374,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     }
     // While sealed the objective is the current wave. Afterward point home.
     hud.encounter(w.story?.encounter ?? (w.story?.touring ? { locked: false } : run), horde.list, horde.types)
-    hud.homeward(run.locked ? null : homeMarker(view, camera.position, layout.door, innerWidth, innerHeight))
+    hud.homeward(w.story?.over
+      ? escapeMarker(built.look.uniforms.elapsed.value, view, camera.position, layout.door, innerWidth)
+      : run.locked ? null : homeMarker(view, camera.position, layout.door, innerWidth, innerHeight))
     hud.bars(w.health / combat.health, stamina.value / staminaSpec.max)
     hud.weapons(armed() ? slots() : [], w.slot)
     hud.ammo(id, held ? held.loaded : null, held ? held.reserve : null, held ? held.reloadShare : 0)

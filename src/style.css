@@ -191,6 +191,12 @@ kbd:last-child {
 .run-info span, .run-prompt, .run-message {
   padding: 6px 12px; border-radius: 10px; background: #201b28d0; border: 1px solid #ffffff26;
 }
+.playing.in-world #run .run-alert.shown {
+  display: block; position: absolute; top: 28%; width: 100%; text-align: center;
+  font: 1000 clamp(42px, 8vw, 108px)/1 "Nunito Variable", sans-serif;
+  letter-spacing: .07em; color: #fff2e6;
+  text-shadow: 0 .045em 0 #941632, 0 .06em .14em #21000b, 0 0 .6em #510010;
+}
 .run-home {
   position: absolute; top: 0; left: 0; align-items: center; gap: 9px;
   padding: 8px 13px 8px 10px; border-radius: 12px; white-space: nowrap;
