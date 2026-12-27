@@ -4,6 +4,8 @@ import { PerspectiveCamera } from 'three'
 import { createOpening, lookingInMirror, roomTask } from '../src/opening.js'
 import { opening as timing } from '../src/config.js'
 import { createSave } from '../src/world/save.js'
+import { doorSong } from '../src/truck/index.js'
+import { door, room } from '../src/config.js'
 import { lines } from '../src/opening-lines.js'
 
 function archive(value) {
@@ -173,8 +175,29 @@ test('returning players see a room objective appropriate to their progress', () 
   save.updateArmory(10000)
   assert.equal(roomTask(save, false), lines.equip)
   save.buy('vale')
-  assert.equal(roomTask(save, false), lines.chase)
+  assert.equal(roomTask(save, false), 'Her song is playing outside...')
   assert.equal(roomTask(save, true), lines.enter)
   save.returnFromTruck()
   assert.equal(roomTask(save, false), lines.finale)
+})
+
+test('the truck chime comes through the shut door once and fades when it opens', () => {
+  const calls = [], camera = new PerspectiveCamera()
+  const outside = doorSong({
+    pause() {}, update() {},
+    play(name, options) {
+      calls.push({ name, ...options })
+      return { playing: true, stop() { this.playing = false; calls.push('stop') } }
+    },
+  })
+  outside(false)
+  outside(true, camera)
+  outside(true, camera)
+  const [song] = calls
+  assert.equal(song.name, 'tune')
+  assert.ok(song.at.x < -room.width / 2 && song.at.z === door.z)
+  assert.ok(song.volume < .5 && song.below > 0 && song.below < 1000)
+  outside(false)
+  outside(true, camera)
+  assert.deepEqual(calls, [song, 'stop'])
 })

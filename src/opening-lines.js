@@ -7,7 +7,7 @@ export const lines = {
   eco: 'Hold E at the door to enter Eco',
   install: 'Wait for the new app on your PC',
   equip: 'Get ready for the truck chase at your PC',
-  chase: 'Hold E at the door for the truck chase',
+  chase: 'Her song is playing outside...',
   finale: 'Take Pip’s flower back through the door',
   enter: 'Walk through the door',
   objects: {

@@ -455,6 +455,7 @@ export const yard = {
 // Only the truck's passengers. Speed and damage scale the clown's two
 // body types, before the usual door and elapsed-time speed multipliers.
 export const truckChase = {
+  outside: { volume: .26, rise: 1.1, speed: .92, fade: .35, depth: .4 },
   speed: 1.12, damage: 1.15,
   extra: ['puppet', 'balloon'], // before the last jack on every lap after the first
   extraEyes: [[-0.32, 1.68, 0.48], [0.32, 1.28, 0.58]],

@@ -358,6 +358,10 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     flower.update(dt, { on: save.carries })
     keep(flower.held ? 'flower' : null)
     if (doorway.angle > 0) w?.built.animate(dt)
+    if (dt && w?.guest && !w.entered) {
+      const outside = controls.active() && save.chapter === 'truck' && !save.needsGun && !doorway.open && !bare
+      w.guest.outside(outside, camera)
+    }
     shakeHandle(dt)
     const aimed = !prologue?.locked && controls.active() && !controls.resting() && doorway.inView(camera) && !busy()
     if (holding && aimed && keys.has('KeyE') && !doorway.open) {
@@ -1430,7 +1434,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     drawFlower() { drawHands(null, null, viewModel.keepsakes.flower) },
     get busy() { return busy() },
     pause(paused) {
-      if (space !== 'world') return
+      if (space !== 'world') return w?.guest?.pause(paused)
       w.sounds.pause?.(paused)
       w.story?.pause(paused)
       w.guest?.pause(paused)
