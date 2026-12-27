@@ -201,7 +201,7 @@ export const computer = {
 // The glitch that interrupts his YouTube video in the opening. All in seconds.
 export const opening = {
   playing: 6, // starts after this much of the video has actually played
-  clicked: 10, // or this long after he clicks it, even if it never plays
+  clicked: 10, // fallback from the click if the video is still loading or stalled
   flickers: [2, 0.8], // tiny warning flickers, this long before it starts
   flicker: 0.12, // how long each one shows
   glitch: 3, // how long it lasts. Pip's hum starts as it ends

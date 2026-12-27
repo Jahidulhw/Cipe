@@ -108,13 +108,27 @@ for (const playable of [true, false]) test('the glitch hits once, ' + (playable 
   assert.equal(opening.phase, 'done')
 })
 
-test('a video that starts late or stalls still glitches by the click limit', () => {
+test('a late start gets six seconds of playback even past ten seconds from the click', () => {
+  const opening = createOpening(archive()())
+  inspectAll(opening)
+  let playing = false
+  opening.watch({ running: () => true, playing: () => playing, flicker() {}, interrupt() {} })
+  const advance = seconds => opening.update(seconds, { focused: true })
+  advance(8)
+  playing = true
+  advance(5.99)
+  assert.equal(opening.phase, 'pc')
+  advance(.01)
+  assert.equal(opening.phase, 'glitch')
+})
+
+test('a video that stalls still glitches ten seconds after the click', () => {
   const opening = createOpening(archive()())
   inspectAll(opening)
   let time = 0
   opening.watch({ running: () => true, playing: () => time > 3 && time < 5, flicker() {}, interrupt() {}, restore() {} })
   while (opening.phase === 'pc' && time < 60) { time += .05; opening.update(.05, { focused: true }) }
-  assert.ok(Math.abs(time - timing.clicked) < .11)
+  assert.ok(Math.abs(time - 10) < .11)
 })
 
 test('the mirror must be nearby and in the reticle', () => {

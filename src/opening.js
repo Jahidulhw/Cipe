@@ -56,8 +56,11 @@ export function createOpening(save, multiplayer = false) {
       }
       if (phase === 'pc' && focused && clip?.running()) {
         waited += dt
-        if (clip.playing()) played += dt
-        const left = Math.min(timing.playing - played, timing.clicked - waited)
+        // A late start still gets six seconds of playback. Only use the
+        // click deadline while the player is waiting for video.
+        const playing = clip.playing()
+        if (playing) played += dt
+        const left = playing ? timing.playing - played : timing.clicked - waited
         if (left <= 0) {
           phase = 'glitch'
           clip.interrupt()
