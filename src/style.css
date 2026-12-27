@@ -193,7 +193,7 @@ kbd:last-child {
 }
 .playing.in-world #run .run-alert.shown {
   display: block; position: absolute; top: 28%; width: 100%; text-align: center;
-  font: 1000 clamp(42px, 8vw, 108px)/1 "Nunito Variable", sans-serif;
+  font: 1000 clamp(42px, 8vw, 108px)/1 Nunito, sans-serif;
   letter-spacing: .07em; color: #fff2e6;
   text-shadow: 0 .045em 0 #941632, 0 .06em .14em #21000b, 0 0 .6em #510010;
 }

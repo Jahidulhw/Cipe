@@ -22,3 +22,5 @@ body:not(.playing) #room-task, :is(.in-world,.waking,.bare,.at-pc) #room-task { 
 }
 body:not(.playing) #opening-reaction { display: none; }
 #opening .current { color: #ffdf4e; }
+
+.bare:not(.in-world) :is(#reticle, #look-hint) { display: none; }

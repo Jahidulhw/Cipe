@@ -3,7 +3,7 @@ import {
   SRGBColorSpace, UnsignedByteType, Vector2, Vector3,
 } from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
-import { furniture } from '../config.js'
+import { furniture, homecoming } from '../config.js'
 import { black, cylinder, group, metal, paint, place, sheet } from './kit.js'
 import { mirrorPrint } from './mirrorPrint.js'
 
@@ -115,6 +115,7 @@ export function createMirror() {
     reflected.layers.mask = camera.layers.mask
     reflected.layers.disable(spec.glassLayer)
     reflected.layers.enable(spec.bodyLayer)
+    reflected.layers.enable(homecoming.mirror.layer)
     render.call(this, renderer, scene, camera)
   }
   return mirror

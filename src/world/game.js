@@ -54,7 +54,7 @@ function createViewModel() {
 // background while Cipe is home. Holding E opens the door onto it, and he
 // walks through the doorway into it and back, with no cut: each side is
 // drawn through the opening of the other.
-export function createJourney({ renderer, roomScene, camera, cipe, controls, items, doorway, canvas, views, prologue }) {
+export function createJourney({ renderer, roomScene, camera, cipe, controls, items, doorway, canvas, views, prologue, homecoming }) {
   const hud = createHud()
   const sounds = createSounds()
   const rotation = createRotation(worlds)
@@ -340,7 +340,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // Home: E on the shut door, held, opens it onto the next world. Not
   // ready yet, the handle rattles. E on the open door shuts it again.
   function useDoor() {
-    if (space !== 'room' || busy() || prologue?.locked) return
+    if (space !== 'room' || busy() || prologue?.locked || homecoming.locked) return
     if (doorway.open) {
       if (!w?.entered) doorway.toggle()
       return
@@ -349,13 +349,18 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     hold = 0
   }
 
-  function updateHome(dt) {
+  function updateHome(dt, elapsed = dt) {
     stepFade(dt)
     if (space === 'world') return // straight there, while it was black
     hud.update(dt)
-    hud.bare((bare = Math.max(0, bare - dt)) > 0)
+    homecoming.update(elapsed, w?.story?.finale, doorway)
+    const { phase } = homecoming
+    const reveal = phase === 'balloon'
+    hud.bare((bare = Math.max(0, bare - dt)) > 0 || (homecoming.directing && !reveal))
+    if (phase === 'dark') hud.fade(1)
+    if (reveal && !flower.held) flower.handleKey('Digit6')
     if (items.selected >= 0) flower.stow()
-    flower.update(dt, { on: save.carries })
+    flower.update(dt, { on: save.carries, near: reveal ? 1 : 0 })
     keep(flower.held ? 'flower' : null)
     if (doorway.angle > 0) w?.built.animate(dt)
     if (dt && w?.guest && !w.entered) {
@@ -363,7 +368,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       w.guest.outside(outside, camera)
     }
     shakeHandle(dt)
-    const aimed = !prologue?.locked && controls.active() && !controls.resting() && doorway.inView(camera) && !busy()
+    const aimed = !homecoming.locked && !prologue?.locked && controls.active() && !controls.resting() && doorway.inView(camera) && !busy()
     if (holding && aimed && keys.has('KeyE') && !doorway.open) {
       hold = Math.min(1, hold + dt / journey.hold)
       if (hold >= 1) {
@@ -379,7 +384,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     setDoorway(Boolean(w) && doorway.angle > roomDoor.open * 0.85)
 
     // Through the doorway into the world.
-    if (w && doorway.open && crossedIn(roomEnd, lastEye, camera.position, -0.05)) {
+    if (w && !homecoming.locked && doorway.open && crossedIn(roomEnd, lastEye, camera.position, -0.05)) {
       enterWorld()
       lastEye.copy(camera.position)
       return
@@ -439,6 +444,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     w.guest = null
   }
   function enterWorld() {
+    homecoming.leave()
     if (!w.entered) {
       w.entered = true
       rotation.entered(w.layout.map)
@@ -526,10 +532,14 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     camera.fov = baseFov
     camera.updateProjectionMatrix()
     hud.world(false)
-    hud.say(alone ? '' : lastLap ? 'Open the door again. Take Pip’s flower back to her.' : 'Home safe.', lastLap ? 7 : 3.5)
+    hud.say(alone || lastLap ? '' : 'Home safe.', 3.5)
+    if (lastLap) {
+      flower.stow()
+      homecoming.start()
+    }
     if (alone) bare = guideSettings.home
     lastEye.copy(camera.position)
-    onHome(alone ? null : currentId())
+    onHome(alone || lastLap ? null : currentId())
   }
 
   // Out of the world without the door.
@@ -582,7 +592,8 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // For testing: straight to a part of her story, to a later trip there, or
   // home for the first time without her. What he carries is lost.
   function replay(part) {
-    if (busy()) return
+    if (busy() || homecoming.locked) return
+    homecoming.leave()
     holding = false
     fadeTo(1, () => {
       const map = worlds.find(({ id }) => id === guideSettings.tour.map), home = part === 'home', last = ['finale', 'grab', 'plant'].includes(part)
@@ -712,11 +723,12 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   // Input while beyond the door. The room's own handlers ignore these keys out here.
   document.addEventListener('keydown', event => {
     keys.add(event.code)
+    if (homecoming.locked) return
     if (import.meta.env.DEV && save.chapter !== 'tour' && controls.active() && !event.repeat) {
       if (event.code === 'KeyT') return finishChase()
       if (event.code === 'KeyK') return replay('finale')
     }
-    if (import.meta.env.DEV && save.chapter !== 'tour' && event.code === 'KeyM' && space === 'room' && controls.active() && !event.repeat && !busy()) {
+    if (import.meta.env.DEV && save.chapter !== 'tour' && event.code === 'KeyM' && !homecoming.phase && space === 'room' && controls.active() && !event.repeat && !busy()) {
       if (doorway.open || doorway.angle || w?.entered || holding) return hud.say('Close the door first.')
       const next = rotation.cycle()
       hud.say(`Next door · ${next.name}`)

@@ -18,6 +18,7 @@ import { createViews } from './views.js'
 import { createJourney } from './world/game.js'
 import { createFirearms } from './firearms/game.js'
 import { save } from './world/save.js'
+import { createHomecoming } from './story/homecoming.js'
 import { createReplay } from './story/replay.js'
 import './ending/visit.css'
 import { startMorning } from './morning.js'
@@ -69,9 +70,9 @@ const items = createItems({ scene, camera, renderer, grip: cipe.grip, heightMap:
 addPillow(items, scene)
 addDecoy(items)
 scene.add(cipe.model)
-let journey, shared, intro, opening, prologue, task
-const controls = createPlayer(camera, canvas, { surfaceAt, computer, waking: () => intro?.waking, onPause(paused) {
-  desktop.pause(paused)
+let journey, shared, intro, opening, prologue, task, homecoming
+const controls = createPlayer(camera, canvas, { surfaceAt, computer, waking: () => intro?.waking || homecoming?.directing, onPause(paused) {
+  desktop.pause(paused || Boolean(homecoming?.locked))
   intro?.pause(paused)
   prologue?.pause(paused)
   journey?.pause(paused)
@@ -102,20 +103,21 @@ export function startGame({ session, alarm, third }) {
     task.hidden = true
     document.body.append(task)
     intro = startMorning({ camera, controls, scene, ceilingLight, alarm, lit: opening.locked && opening.seen('light') })
-    journey = createJourney({ prologue: opening, renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
+    homecoming = createHomecoming({ scene, camera, renderer, screen, screenMiddle, ceilingLight, controls, desktop })
+    journey = createJourney({ homecoming, prologue: opening, renderer, roomScene: scene, camera, cipe, controls, items, doorway, canvas, views })
     if (opening.locked) prologue = openingView({ opening, scene, camera, controls, computer, journey, doorway })
     // Home through the door with a gun in hand: it stays in hand.
     journey.onHome(id => {
       syncGuns()
       if (id && id !== 'fist' && items.item(id)) items.equip(id)
     })
-    if (import.meta.env.DEV && save.chapter !== 'tour') createReplay({ active: controls.active, play: journey.replay })
+    if (import.meta.env.DEV && save.chapter !== 'tour') createReplay({ active: () => controls.active() && !homecoming.locked, play: journey.replay })
   }
   syncGuns()
   save.subscribe(syncGuns)
   controls.enter()
   // Lets automated checks place the camera without pointer lock.
-  if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, journey, intro, opening, session, render: () => { needsRender = true } }
+  if (import.meta.env.DEV) window.__room = { scene, camera, renderer, ceilingLight, items, controls, doorway, views, computer, journey, intro, opening, homecoming, session, render: () => { needsRender = true } }
   renderer.setAnimationLoop(frameLoop)
 }
 
@@ -137,7 +139,7 @@ document.addEventListener('keydown', event => {
   }
   if (event.repeat || !controls.active()) return
   // Beyond the door the journey handles the keys.
-  if (journey?.away || journey?.busy) return
+  if (journey?.away || journey?.busy || homecoming?.locked) return
   if (event.code === 'KeyV') return views.toggle()
   const slot = /^Digit([1-9])$/.exec(event.code)?.[1] - 1
   if (slot < hands.slots) items.select(slot)
@@ -181,7 +183,7 @@ document.addEventListener('keydown', event => {
   else if (controls.canLieDown()) controls.lieDown()
 })
 document.addEventListener('wheel', event => {
-  if (!journey?.away && controls.active() && event.deltaY) items.cycle(Math.sign(event.deltaY))
+  if (!journey?.away && !homecoming?.locked && controls.active() && event.deltaY) items.cycle(Math.sign(event.deltaY))
 }, { passive: true })
 let previousTime = performance.now()
 let landing = false
@@ -241,11 +243,11 @@ function frameLoop(time) {
       if (!computer.active) document.body.classList.remove('at-pc')
     } else controls.update(dt)
     if (controls.playing()) intro?.update(dt)
-    journey?.updateHome(controls.playing() ? dt : 0)
+    journey?.updateHome(controls.playing() ? dt : 0, controls.playing() ? elapsed : 0)
     if (task && !prologue) {
-      const text = roomTask(save, doorway.open)
+      const text = homecoming.locked ? (homecoming.phase === 'mirror' ? lines.objects.mirror[0] : '') : roomTask(save, doorway.open)
       if (task.textContent !== text) task.textContent = text
-      if (task.hidden) task.hidden = false
+      task.hidden = !text
     }
     if (journey?.away) journey.update(0)
   }
@@ -256,7 +258,7 @@ function frameLoop(time) {
   if (controls.playing()) ceilingLight.update(dt)
   const check = roomCheck()
   // The wake-up hint already labels the switch.
-  items.update(dt, { lightOn: ceilingLight.on, active: controls.active(), inspecting: Boolean(check),
+  items.update(dt, { lightOn: ceilingLight.on, active: controls.active() && !homecoming?.locked, inspecting: Boolean(check),
     prompt: check === 'light' ? '' : check ? lines.objects[opening.next][0] : roomPrompt() })
   // A thrown item that comes down by the head lifts it on top.
   if (landing && !items.moving) controls.settleHead()
@@ -264,7 +266,7 @@ function frameLoop(time) {
   // Zooming the lens onto the PC leaves the body where it was.
   if (!computer.active) cipe.update(camera, controls, dt, journey?.holdingFlower ? 'flower' : items.holding, { air: controls.air, asleep: intro?.asleep, gun: items.item(items.holding)?.action?.spec })
   const normal = views.cameraFor(controls, computer.active, dt, views.thirdPerson ? items.aimDistance() : undefined)
-  const view = intro?.cameraFor(normal) ?? normal
+  const view = homecoming?.locked ? homecoming.cameraFor(normal) : intro?.cameraFor(normal) ?? normal
   const frame = firearms.update(dt, view)
   shared?.update(dt, frame.view)
   renderer.render(scene, frame.view)

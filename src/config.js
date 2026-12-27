@@ -466,6 +466,24 @@ export const truckChase = {
   heal: 10, deaths: 2, retry: 0.9,
 }
 
+// The one return from the truck. Times in seconds, positions in room space.
+export const homecoming = {
+  quiet: 2.3, walk: 1.55, stand: [.08, player.eyeHeight, .26],
+  feed: {
+    seconds: 5.4, move: 1.3, distance: .52, fov: 46, size: [960, 441],
+    eye: [-1.72, 1.68, -.9], aim: [-.55, 1.43, .38], angle: 57,
+    corner: [-1.51, 1.02], scale: .76, layer: 4, lift: .25, glance: .45,
+  },
+  mirror: {
+    gaze: .2, step: 1.4, lean: 2.15, layer: 5, fov: 37,
+    besideChair: [.18, player.eyeHeight, -.56],
+    stand: [1.03, player.eyeHeight, -.56], aim: [1.16, 1.52, -1.32],
+    behind: [1.46, .24], yaw: Math.PI + .18, scale: .74, bend: .9, kneel: .34, tilt: -.28,
+  },
+  dark: 2,
+  balloon: { string: .58, wind: .12, gap: .18, reveal: 2.1, stand: [-.02, player.eyeHeight, .52], aim: [-2, 1.36, .47] },
+}
+
 export const stamina = {
   max: 100,
   regen: 28, // per second, after the delay
