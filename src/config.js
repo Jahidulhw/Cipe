@@ -518,6 +518,14 @@ export const truckChase = {
   extraEyes: [[-0.32, 1.68, 0.48], [0.32, 1.28, 0.58], [0.64, 1.55, 0.35]],
   // Signed sideways steering in open ground, capped in metres.
   flanks: [-1, 1, 0, -0.65, 0.65, 0], spread: 4, separation: 1.2,
+  // Only the first toy out of each delivery. Arc is a half-angle in radians.
+  leaders: {
+    balloon: { tell: 'Dive · Sidestep', range: 4, arc: .32, windup: 1.1, travel: .68, rise: .35, tint: 0xff658c },
+    rabbit: { tell: 'Pounce · Move', range: 4.5, landing: 1.4, windup: 1.25, travel: .35, rise: 1.15, tint: 0xa3ff80 },
+    puppet: { tell: 'Sweep · Get behind', range: 2.2, arc: 1.6, windup: .95, tint: 0x68cbff },
+    jack: { tell: 'Slam · Jump', range: 2.9, jump: .22, windup: 1.4, tint: 0xffb23e },
+  },
+  leaderPause: 1.35, leaderGlow: .14,
   attackers: 2, windup: { small: 0.6, jack: 0.85 },
   warning: { color: 0xffa000, glow: 0.55, peak: 1.2 },
   regen: { delay: 3, perSecond: 1 }, deaths: 2, retry: 0.9,

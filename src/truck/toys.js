@@ -2,7 +2,8 @@ import {
   CircleGeometry, Float32BufferAttribute, MathUtils, Mesh, MeshBasicMaterial, Raycaster, Vector3,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { combat, truckChase } from '../config.js'
+import { combat, player, truckChase } from '../config.js'
+import { createWarning } from '../clown/warning.js'
 import { createPaint } from '../clown/paint.js'
 import { clown } from '../clown/settings.js'
 import { truck } from './settings.js'
@@ -85,7 +86,7 @@ function pose(toy, m) {
 
 // One load per design and one independent set of moving parts per passenger.
 // The truck owns them through the jump, the fight and the fall.
-export async function createToys({ scene, speaker, blood, pause = async () => {}, loadToy = loadModel, crew = truck.crew }) {
+export async function createToys({ scene, speaker, blood, ground = () => 0, pause = async () => {}, loadToy = loadModel, crew = truck.crew }) {
   const models = new Map(), all = [], resources = new Set()
   for (const type of new Set(crew)) {
     const model = await loadToy(type)
@@ -135,6 +136,11 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
     })
   }
 
+  // Only one leader can be in play. Its target is locked at the first
+  // ratchet click, so the painted danger area always matches the hit.
+  const warningArea = createWarning({ scene, ground })
+  warningArea.hide()
+  resources.add(warningArea)
   const ray = new Raycaster()
   function makeBody(type) {
     const toy = all.find(one => one.type === type && !one.claimed)
@@ -152,6 +158,32 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
     }
     return {
       bleeds: true,
+      aim(m, target) {
+        if (!m.leader) return
+        const { range, arc, landing } = m.leader
+        const yaw = Math.atan2(target.x - m.x, target.z - m.z)
+        const centre = landing ? target : m
+        m.zone = { x: centre.x, z: centre.z, yaw, arc, reach: landing ?? range }
+        m.dive = { dx: target.x - m.x, dz: target.z - m.z, progress: 0 }
+        m.fixed = true
+        m.facing = yaw
+      },
+      advanceAttack(m, remaining) {
+        const { travel, rise } = m.leader
+        const u = smoothstep(1 - remaining / m.spec.windup, travel, 1)
+        m.x += (u - m.dive.progress) * m.dive.dx
+        m.z += (u - m.dive.progress) * m.dive.dz
+        m.up = remaining ? rise * sin(Math.PI * u) : 0
+        m.dive.progress = u
+      },
+      reaches(m, target) {
+        if (!m.leader) return true
+        const { x, z, yaw, arc, reach } = m.zone
+        const dx = target.x - x, dz = target.z - z
+        if (m.leader.jump && target.y - ground(target.x, target.z) > player.eyeHeight + m.leader.jump) return false
+        const d = Math.hypot(dx, dz)
+        return d <= reach && (!arc || dx * sin(yaw) + dz * cos(yaw) >= d * cos(arc))
+      },
       fade(amount) { paint.hide.opacity = paint.glow.opacity = amount },
       sync(m) {
         if (toy.fall) {
@@ -180,6 +212,19 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
           paint.flash(m.flash / combat.flash)
         }
         pose(toy, m)
+        if (m.leader) {
+          const { tint } = m.leader
+          if (!m.flash && !m.winding) {
+            paint.hide.emissive.setHex(tint)
+            paint.hide.emissiveIntensity = m.impact ? 0 : truckChase.leaderGlow
+          }
+          if (!m.zone) return
+          const wind = m.winding ? 1 - m.winding / m.spec.windup : 0
+          const strike = m.impact / m.spec.windup
+          warningArea.show({ ...m.zone, wind, strike })
+          if (!m.winding) m.fixed = false
+          if (!m.winding && !m.impact) m.zone = null
+        }
       },
       rayDistance: (origin, direction, limit) => first(origin, direction, limit)?.distance ?? Infinity,
       isHead(origin, direction) {
@@ -187,6 +232,7 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
         return hit === parts.head || hit?.parent === parts.head
       },
       remove(m) {
+        if (m.leader) warningArea.hide()
         shadow.visible = false
         paint.hide.emissive.setHex(hitColor)
         if (!m.dead || m.dismissed) { root.visible = false; return }

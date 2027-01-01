@@ -53,7 +53,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
   vehicle.show(true)
   await pause()
   const driver = createDriver({ vehicle, random }), bits = createBits({ scene, dusk: vehicle.uniforms.dusk, ground, random })
-  const bodies = await createToys({ scene, speaker, blood, pause, loadToy, crew: stockFor(laps) })
+  const bodies = await createToys({ scene, speaker, blood, ground, pause, loadToy, crew: stockFor(laps) })
   const hunt = createHunt({ renderer, trip, bodies, scene, layout, look, random, sounds, speaker, say })
   const statues = createStatues({ layout, bodies, speaker, trip, random })
   const voices = createVoices({ layout, look, scene, trip, hunt, sounds, random })
@@ -598,6 +598,11 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
       }
       if (phase === 'parks') return { title, status: 'Stand clear of the truck' }
       if (phase === 'stands') return { title, status: running ? 'The tune is slowing…' : 'Something’s inside' }
+      const leader = crew.out[0]
+      if (leader?.leader && !leader.dead && !leader.led && (phase !== 'opens' || leader.winding)) {
+        const left = crew.left + crew.inside.length
+        return { title: `${title} · ${leader.spec.name}`, status: leader.winding ? leader.leader.tell : `${left} ${left === 1 ? 'toy' : 'toys'} left` }
+      }
       if (phase === 'opens') {
         const emerging = crew.out.at(-1)
         if (emerging) return { title, status: truck.monsters[emerging.type].name }

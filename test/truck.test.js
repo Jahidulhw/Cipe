@@ -191,7 +191,8 @@ test('a delivery needs no map street, special lighting or native toy roster', as
       if (m.led) continue
       assert.ok(route.spots.some(([x, z]) => m.x === x && m.z === z))
       assert.equal(m.y, 3)
-      assert.equal(m.spec, truck.monsters[m.type])
+      if (m.leader) assert.equal(m.spec.windup, m.leader.windup)
+      else assert.equal(m.spec, truck.monsters[m.type])
       landed.add(m.type)
       horde.remove(m)
     }
@@ -709,7 +710,8 @@ test('Lap 1 has a single delivery, preceded by the chime, with no outdoor spawns
         assert.deepEqual(guest.vehicle.stares[next.i*2].color, truck.monsters[next.type].eyes)
       }
       const emerging = guest.crew.out.at(-1)
-      if (emerging) {
+      if (guest.crew.out[0]?.winding) assert.equal(run.objective.status, guest.crew.out[0].leader.tell)
+      else if (emerging) {
         assert.equal(run.objective.status, truck.monsters[emerging.type].name)
         orders.add(run.objective.status)
       }
@@ -1183,5 +1185,39 @@ test('two voices stay on reachable ground, reward Pip and grab only once for the
   }
   assert.deepEqual(heals, [combat.health])
   assert.deepEqual(hits, [20])
+  guest.leave()
+})
+
+test('one leader per wave, with a locked dive, pounce, sweep or jumpable slam', async () => {
+  const it = await encounter({ dt: 1/30 }), { guest, horde } = it
+  guest.start()
+  const leaders = []
+  it.run(400, () => {
+    for (const m of [...horde.list]) {
+      if (m.led) continue
+      assert.equal(Boolean(m.leader), guest.crew.out[0] === m)
+      if (m.leader) {
+        leaders.push(m.type)
+        const target = { x: m.x, z: m.z - 2, y: player.eyeHeight }
+        m.body.aim(m, target)
+        assert.ok(m.body.reaches(m, target))
+        const behind = { ...target, z: m.z + 1 }
+        const beside = { ...target, x: m.x + 1, z: m.z }
+        if (m.type === 'jack') {
+          assert.ok(m.body.reaches(m, behind))
+          assert.ok(!m.body.reaches(m, { ...target, y: target.y + .5 }))
+        } else if (m.type === 'rabbit') {
+          assert.ok(!m.body.reaches(m, beside))
+          assert.equal(m.zone.z, target.z)
+        } else {
+          assert.equal(m.body.reaches(m, beside), m.type === 'puppet')
+          assert.ok(!m.body.reaches(m, behind))
+        }
+      }
+      horde.hit(m, 999, 1, 0, 0)
+    }
+    return guest.phase === 'gone'
+  })
+  assert.deepEqual(leaders, ['balloon', 'rabbit', 'puppet', 'jack'])
   guest.leave()
 })
