@@ -1,7 +1,7 @@
 import { clown } from '../clown/settings.js'
 import { truckChase } from '../config.js'
 
-const first = ['balloon', 'puppet', 'rabbit', 'puppet', 'balloon', 'jack']
+const first = ['balloon', 'puppet', 'rabbit', 'puppet', 'balloon', ...truckChase.extra, 'jack']
 const passenger = (base, windup) => ({
   ...base, share: 0, speed: base.speed * truckChase.speed, damage: base.damage * truckChase.damage,
   windup, separation: truckChase.separation, spread: truckChase.spread,

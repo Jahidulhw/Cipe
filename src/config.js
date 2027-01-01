@@ -457,8 +457,8 @@ export const yard = {
 export const truckChase = {
   outside: { volume: .26, rise: 1.1, speed: .92, fade: .35, depth: .4 },
   speed: 1.12, damage: 1.15,
-  extra: ['puppet', 'balloon'], // before the last jack on every lap after the first
-  extraEyes: [[-0.32, 1.68, 0.48], [0.32, 1.28, 0.58]],
+  extra: ['puppet', 'balloon', 'rabbit'], // before the last jack on every lap
+  extraEyes: [[-0.32, 1.68, 0.48], [0.32, 1.28, 0.58], [0.64, 1.55, 0.35]],
   // Signed sideways steering in open ground, capped in metres.
   flanks: [-1, 1, 0, -0.65, 0.65, 0], spread: 4, separation: 1.2,
   attackers: 2, windup: { small: 0.6, jack: 0.85 },

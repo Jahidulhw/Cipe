@@ -246,7 +246,7 @@ test('lap 1: it circles the park once with its tune, stops at the gate, lets the
   assert.ok(muffled.some(({ behind }) => behind) && muffled.filter(({ behind, low }) => behind !== low).length < muffled.length * 0.04, 'and is dull behind the school')
   assert.deepEqual(it.said, ['The truck has stopped at the gate.'])
   for (const name of ['engine', 'brake', 'beep', 'horn', 'knock', 'bang', 'burst', 'note', 'cork', 'strain', 'land', 'ratchet', 'slam']) assert.ok(it.count(name), name)
-  assert.equal(it.count('note'), 6, 'a pair of eyes for each of them')
+  assert.equal(it.count('note'), truck.crew.length, 'a pair of eyes for each of them')
   // Afterwards there is nothing left of it: no truck, light, shadow or sound.
   const { guestLow, guestHigh, eyes, warm, tail } = it.look.uniforms
   assert.equal(vehicle.root.parent, null)
@@ -263,7 +263,7 @@ test('they hop out one by one onto free ground, and only then join the fight', a
   guest.start()
   it.until('opens')
   const { inside } = guest.crew
-  assert.ok(inside.length === 6 && guest.holds && guest.waiting === 6 && !horde.list.length)
+  assert.ok(inside.length === truck.crew.length && guest.holds && guest.waiting === truck.crew.length && !horde.list.length)
   assert.ok(guest.vehicle.door.goal === 1 && guest.vehicle.uniforms.cabin.value === 0, 'it is dark in there')
   let first = 0, last = 0, before = 0
   it.run(30, () => {
@@ -274,7 +274,7 @@ test('they hop out one by one onto free ground, and only then join the fight', a
       first ||= it.time
       last = it.time
     }
-    assert.equal(list.length + guest.waiting, 6, 'the count on the screen never jumps')
+    assert.equal(list.length + guest.waiting, truck.crew.length, 'the count on the screen never jumps')
     for (const m of list) {
       const flight = flights.get(m) ?? { high: 0, was: null, led: true }
       flights.set(m, flight)
@@ -291,7 +291,7 @@ test('they hop out one by one onto free ground, and only then join the fight', a
     }
     return !guest.holds
   })
-  assert.ok(!guest.holds && flights.size === 6 && [...flights.values()].every(({ high, led }) => !led && high > 0.8), 'all of them jumped')
+  assert.ok(!guest.holds && flights.size === truck.crew.length && [...flights.values()].every(({ high, led }) => !led && high > 0.8), 'all of them jumped')
   assert.deepEqual([...flights.keys()].map(m => m.type), truck.crew)
   assert.ok(last - first > 2 && last - first < 6, `${(last - first).toFixed(1)} s from the first to the last`)
   // They can get to him from there, even inside the park.
@@ -307,7 +307,7 @@ test('they hop out one by one onto free ground, and only then join the fight', a
   patient.until('opens')
   const from = patient.time
   patient.until('leaves', 60)
-  assert.ok(patient.guest.phase === 'leaves' && patient.time - from < 30 && patient.horde.list.length === 6)
+  assert.ok(patient.guest.phase === 'leaves' && patient.time - from < 30 && patient.horde.list.length === truck.crew.length)
 })
 
 test('cargo and airborne hits spark on the truck, but the first grounded frame is vulnerable', async () => {
@@ -357,7 +357,7 @@ test('cargo and airborne hits spark on the truck, but the first grounded frame i
   assert.ok(it.run(2, () => guest.phase === 'leaves'), 'nobody to wait for')
   it.run(1.5)
   const fallen = it.scene.children.filter(node => node.name === 'toy' && node.visible)
-  assert.ok(fallen.length === 6 && fallen.every(({ position }) => position.y < 0.01))
+  assert.ok(fallen.length === truck.crew.length && fallen.every(({ position }) => position.y < 0.01))
   guest.leave()
 })
 
@@ -598,8 +598,8 @@ test('leaving in the middle clears all of it, and the next visit starts over', a
   const sound = fakeSound(), first = await visit({ sound })
   first.guest.start()
   first.until('opens')
-  first.run(4)
-  assert.ok(first.horde.list.length > 2)
+  assert.ok(first.run(10, () => first.horde.list.length === 3))
+  assert.ok(first.guest.waiting > 0)
   first.horde.clear()
   first.guest.leave()
   assert.equal(first.scene.children.length, 0)
@@ -723,7 +723,7 @@ test('Lap 1 has a single delivery, preceded by the chime, with no outdoor spawns
   assert.deepEqual([...warnings], ['Pip’s tune… Watch the gate', 'He’s circling the yard', 'He’s coming back to the gate'])
   assert.deepEqual(orders, new Set(['Cold Nose', 'Loose Tooth', 'Lost Balloon', 'Last Scoop']))
   assert.deepEqual(events, ['wave'], 'the school bell and dusk still trigger once')
-  assert.equal(horde.list.length, 6)
+  assert.equal(horde.list.length, truck.crew.length)
   // Even if the truck drives off, the door waits for the last survivor.
   it.until('gone')
   while (horde.list.length) {
@@ -775,7 +775,8 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
     return guest.phase === 'gone'
   }))
   assert.deepEqual(boarded, truck.laps.map(l => l.crew))
-  assert.deepEqual(boarded.map(list => list.length), [6, 9, 10, 11])
+  assert.deepEqual(boarded.map(list => list.length), [9, 10, 11, 12])
+  assert.ok(truck.dens.length >= Math.max(...boarded.map(list => list.length)), 'each passenger has a spot in the truck')
   assert.equal(stops.length, 4)
   assert.ok(stops.every(([x, z]) => Math.hypot(x - stops[0][0], z - stops[0][1]) < .01))
   assert.equal(it.count('burst'), 4)
@@ -850,6 +851,9 @@ test('passengers share geometry but move and flash independently, can be shot, a
   const actors = scene.children.filter(node => node.name === 'toy')
   assert.deepEqual(actors.map(node => node.userData.type), truck.crew)
   assert.equal(actors[1].getObjectByName('jaw').geometry, actors[3].getObjectByName('jaw').geometry)
+  // The second puppet may already be glowing with an attack warning.
+  const other = actors[3].getObjectByName('head').material
+  const initialGlow = other.emissiveIntensity
   for (const [i, m] of horde.list.entries()) {
     const root = actors[i], head = root.getObjectByName('head')
     assert.equal(head.material.customProgramCacheKey(), 'clown')
@@ -861,7 +865,7 @@ test('passengers share geometry but move and flash independently, can be shot, a
     m.body.sync(m)
     assert.ok(head.quaternion.angleTo(rest) > .05, m.type)
     assert.ok(head.material.emissiveIntensity > 0)
-    if (i === 1) assert.equal(actors[3].getObjectByName('head').material.emissiveIntensity, 0)
+    if (i === 1) assert.equal(other.emissiveIntensity, initialGlow)
     root.updateMatrixWorld()
     const centre = new Box3().setFromObject(head, true).getCenter(new Vector3())
     const facing = new Vector3(Math.sin(m.facing), 0, Math.cos(m.facing))
