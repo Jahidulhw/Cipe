@@ -758,7 +758,7 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
       stops.push([it.spot.x, it.spot.z])
       if (guest.lap > 1) {
         ready = it.time
-        assert.ok(Math.abs(ready - dawn - 4) < .15)
+        assert.ok(Math.abs(ready - dawn - [4, 2, 2.5][guest.lap - 2]) < .15)
         assert.ok(guest.driver.seat.visible && guest.speaker.playing.includes('tune'))
         assert.equal(horde.list.length, 0)
       }
@@ -779,7 +779,7 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
       }
       if (guest.phase === 'return') {
         dawn = it.time
-        assert.ok(Math.abs(dawn - dark - 35) < .1)
+        assert.ok(Math.abs(dawn - dark - 25) < .1)
       }
     }
     if (guest.phase === 'hunt') {
@@ -788,7 +788,7 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
     }
     if (previous !== guest.phase && guest.phase === 'hunt') {
       dark = it.time
-      assert.ok(Math.abs(dark - click - 3) < .1)
+      assert.ok(Math.abs(dark - dim - [11, 2.4, 1.6][guest.lap - 1]) < .1)
       hunts.push(horde.list.length)
       assert.ok(horde.list.every(m => m.stray && m.goal && m.spec.health < truck.monsters[m.type].health))
     }
@@ -812,8 +812,8 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
     return guest.phase === 'gone'
   }))
   assert.deepEqual(hunts, [0, 2, 2])
-  assert.equal(it.count('giggle'), 3)
-  assert.equal(it.count('click'), 3)
+  assert.equal(it.count('giggle'), 1)
+  assert.equal(it.count('click'), 1)
   assert.equal(it.said.filter(line => line === "He's not in the truck").length, 1)
   assert.deepEqual(boarded, truck.laps.map(l => l.crew))
   assert.deepEqual(boarded.map(list => list.length), [9, 10, 11, 12])

@@ -454,7 +454,12 @@ export const yard = {
 
 // The three blackouts between deliveries. All times are in seconds.
 export const clownHunt = {
-  duration: 35, warning: 3, message: 4,
+  duration: 25, warning: 3, message: 4,
+  breaks: [
+    { id: 'hunt', title: 'HE GOT OUT' },
+    { id: 'statues', title: 'MUSICAL STATUES', dim: 2.4, restore: 2 },
+    { id: 'voices', title: 'TWO VOICES', dim: 1.6, restore: 2.5 },
+  ],
   transition: {
     dim: 8, grace: 3, restore: 4, darkAt: 6.8, giggleAt: 6.9, lampRise: .19,
     roll: 1.6, street: 5.8, empty: 1.45, cabLight: .7, sign: 3.4,

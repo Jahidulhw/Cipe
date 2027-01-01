@@ -234,7 +234,9 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
   // One continuous clock drives the road, lights and cues, including pause.
   function* blackout() {
     const h = clownHunt, t = h.transition
-    const begin = t.dim + t.grace, end = begin + h.duration, total = end + t.restore
+    const event = h.breaks[index]
+    const dim = event.dim ?? t.dim, restore = event.restore ?? t.restore
+    const begin = dim + (index ? 0 : t.grace), end = begin + h.duration, total = end + restore
     const streetStart = loop.south(park.off.to), streetEnd = loop.length + loop.south(park.from)
     const pull = total - h.pullPast - h.reverse, reverse = total - h.reverse
     const cruise = (streetEnd - streetStart) / (pull - t.street)
@@ -251,7 +253,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     // The spring has already run down when the back doors opened.
     // Keep its last refrain going from the final passenger into the fade.
     tune ??= speaker.play('tune', { at: horn, loop: true, rise: t.soundEase })
-    let elapsed = 0, giggled = false, extra = 0
+    let elapsed = 0, extra = 0
     while (elapsed < total) {
       const dt = yield
       const before = elapsed
@@ -277,23 +279,24 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
       speed = hypot(spot.x - x, spot.z - z) / dt
 
       if (elapsed < end) {
-        const darkness = smoothstep(elapsed, 0, t.darkAt)
-        look.blackout?.(darkness, elapsed)
-        vehicle.lights.power = power * (1 - smoothstep(elapsed, 0, t.sign))
-        vehicle.uniforms.cabin.value = t.cabLight * smoothstep(elapsed, 0, t.roll) * (1 - darkness)
-        driver.appear(1 - smoothstep(elapsed, 0, t.empty))
+        // Compress the lighting and sound cues independently of the route.
+        const cue = elapsed * t.dim / dim
+        const darkness = smoothstep(cue, 0, t.darkAt)
+        look.blackout?.(darkness, cue, event.id)
+        vehicle.lights.power = power * (1 - smoothstep(cue, 0, t.sign))
+        vehicle.uniforms.cabin.value = t.cabLight * smoothstep(cue, 0, t.roll) * (1 - darkness)
+        driver.appear(1 - smoothstep(cue, 0, t.empty))
         if (tune) {
-          const slow = smoothstep(elapsed, 0, t.windDown)
+          const slow = smoothstep(cue, 0, t.windDown)
           tune.bend(lerp(1, t.pitch, slow), t.soundEase)
           tune.to(1 - slow, t.soundEase)
           if (slow === 1) hush()
         }
         if (!index && before < t.street && elapsed >= t.street) say("He's not in the truck", h.message)
-        if (!giggled && elapsed >= t.giggleAt) {
+        if (!index && before < t.giggleAt && elapsed >= t.giggleAt) {
           from(vehicle.root.position, 'giggle', { speed: h.synth.giggleSpeed })
-          giggled = true
         }
-        if (before < t.dim && elapsed >= t.dim) {
+        if (!index && before < dim && elapsed >= dim) {
           phase = 'listening'
           hunt.click()
         }
@@ -306,13 +309,13 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
           phase = 'return'
           lamp = hunt.light ? 1 : 0
           hunt.stop()
-          tune = speaker.play('tune', { at: horn, loop: true, rise: t.restore, below: t.distant })
-          tune?.muffle(truck.tune.open, t.restore)
+          tune = speaker.play('tune', { at: horn, loop: true, rise: restore, below: t.distant })
+          tune?.muffle(truck.tune.open, restore)
           behind = false
         }
         if (lamp) lamp = 1 - smoothstep(elapsed - end, 0, t.lampFall)
         const dawn = smoothstep(elapsed, end, total)
-        look.blackout?.(1 - dawn)
+        look.blackout?.(1 - dawn, undefined, event.id)
         driver.appear(dawn)
         vehicle.lights.power = vehicle.uniforms.cabin.value = dawn
       }
@@ -560,9 +563,9 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     get waiting() { return phase === 'opens' ? crew.inside.length : 0 },
     get objective() {
       const title = laps.length === 1 ? 'Wind-Up Ices' : `Lap ${index + 1} / ${laps.length}`
-      if (phase === 'dimming') return { title, status: 'Listen…' }
+      if (phase === 'dimming') return { title: clownHunt.breaks[index].title, status: 'Listen…' }
       if (phase === 'return') return { title, status: 'He’s coming back' }
-      if (phase === 'hunt' || phase === 'listening') return { title: 'Clown Hunt', status: hunt.light ? 'F · Light off' : 'Walk quietly · F for light' }
+      if (phase === 'hunt' || phase === 'listening') return { title: clownHunt.breaks[index].title, status: hunt.light ? 'F · Light off' : 'Walk quietly · F for light' }
       if (warning && phase === 'stands') return { title, status: `Get ready · ${Math.ceil(warning)}` }
       if (phase === 'drives') {
         if (index || along >= loop.length + begins) return { title, status: cues.return ?? 'He’s coming back' }
