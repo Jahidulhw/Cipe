@@ -762,6 +762,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       event.preventDefault()
       jump()
     }
+    if (event.code === 'KeyF' && !event.shiftKey) w.guest?.hunt.toggle()
     if (event.code === 'KeyC') dodge()
     if (event.code === 'KeyV') w.third = !w.third
     if (event.code === 'KeyE') {
@@ -947,6 +948,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const kick = gun.spec.recoil * (w.aiming ? 0.6 : 1)
     camera.rotation.x = clamp(camera.rotation.x + kick, -1.4, 1.4)
     camera.rotation.y += (w.rng() - 0.5) * kick * 0.5
+    w.guest?.hunt.shot()
     w.shots++
     w.effects.flash(muzzle)
     sounds.shot(gun.spec.kick, gun.spec.mode === 'Bolt' || gun.spec.mode === 'Lever')
@@ -1258,6 +1260,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
           camera.position.z = last.z
         }
       }
+      w.sprinting = sprinting
       w.pace = Math.hypot(camera.position.x - before.x, camera.position.z - before.z) / dt
       // Up and down in a jump.
       if (w.air > 0 || w.rise > 0) {
@@ -1386,7 +1389,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     built.update(dt, run.locked)
     const told = busy() ? null : w.story?.update(dt, { cipe: camera.position, yaw: camera.rotation.y, view })
     if (w.story) hud.fade(Math.max(fade, w.story.body.dark))
-    w.guest?.update(busy() ? 0 : dt, { cipe: camera.position, yaw: camera.rotation.y })
+    w.guest?.update(busy() ? 0 : dt, {
+      cipe: camera.position, yaw: camera.rotation.y, view, sprinting: w.sprinting, pace: w.pace,
+    })
     w.blood?.update(dt, camera.position, w.pace, w.air)
     if (told === 'end') explain()
     if (told === 'finished') {

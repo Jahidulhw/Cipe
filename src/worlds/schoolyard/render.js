@@ -58,8 +58,11 @@ export function builder(scene, textures, low) {
   const uniforms = {
     sun: { value: new Vector3(...yard.sun).normalize() },
     shadow: { value: null }, lightView: { value: new Matrix4() }, texel: { value: 1 / size },
-    blackout: { value: 0 }, midnight: { value: new Color(clownHunt.sky) },
-    moon: { value: new Color(clownHunt.night) },
+    beamFrom: { value: new Vector3() }, beamAim: { value: new Vector4(0, 0, 0, 0) },
+    beamTint: { value: new Color(clownHunt.lamp.color) },
+    beamCone: { value: new Vector3(clownHunt.lamp.outer, clownHunt.lamp.inner, clownHunt.lamp.range) },
+    blackout: { value: 0 }, midnight: { value: new Color(clownHunt.sky).convertLinearToSRGB() },
+    moon: { value: new Color(clownHunt.night).convertLinearToSRGB() },
     dusk: { value: 0 }, lamps: { value: new Float32Array(yard.lamps.flat()) },
     stains: { value: null }, stainArea: { value: new Vector4() },
     // Something big that drives around here: from the world to it, the corners
@@ -195,6 +198,8 @@ const fragmentShader = `
   #include <clipping_planes_pars_fragment>
   varying vec3 P, N, tint;
   varying vec2 st;
+  uniform vec3 beamFrom, beamTint, beamCone;
+  uniform vec4 beamAim;
   uniform float blackout;
   uniform vec3 midnight, moon;
   uniform vec2 lamps[LAMP_COUNT];
@@ -309,6 +314,14 @@ const fragmentShader = `
       color = gl_FragColor.rgb;
     #endif
     color = hazed(color,v,dist);
-    gl_FragColor = vec4(mix(color,color*moon,blackout),1.);
+    color = mix(color,color*moon,blackout);
+    if (beamAim.w > 0.) {
+      vec3 ray = P - beamFrom;
+      float angle = dot(normalize(ray),beamAim.xyz);
+      float cone = smoothstep(beamCone.x,beamCone.y,angle);
+      float fade = max(0.,1.-length(ray)/beamCone.z);
+      color += base * beamTint * beamAim.w * cone * fade;
+    }
+    gl_FragColor = vec4(color,1.);
   }
 `

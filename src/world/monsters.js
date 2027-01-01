@@ -3,7 +3,7 @@ import { collide, createGrid, flowField, nextStep, segmentClear } from './space.
 
 // Wider creatures need routes with more clearance. Reuse one field per size,
 // and only refresh it when something actually needs to go around cover.
-function navigation(layout, solid, radius) {
+export function navigation(layout, solid, radius) {
   const { half, terrain, grid: base } = layout
   const pad = Math.max(radius, base.cell * 0.51)
   const grid = createGrid(solid, half * 2, base.cell, pad)

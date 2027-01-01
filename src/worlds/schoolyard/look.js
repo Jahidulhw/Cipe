@@ -1,4 +1,4 @@
-import { DirectionalLight, HemisphereLight, MathUtils } from 'three'
+import { DirectionalLight, HemisphereLight, MathUtils, SpotLight } from 'three'
 import { clownHunt, yard } from '../../config.js'
 import { builder, sunlight } from './render.js'
 import { paint, span } from './paint.js'
@@ -24,10 +24,27 @@ export async function buildLook(scene, layout, renderer, pause, low) {
   const ambient = new HemisphereLight(0xe8efff,0xc9b89f,1.65)
   const key = new DirectionalLight(0xffebcc,1.95)
   key.position.copy(b.uniforms.sun.value)
-  scene.add(ambient,key)
+  // One fixed light slot for the actors. The batched court uses the same
+  // origin and cone in its own material, without another shadow pass.
+  const beam = clownHunt.lamp
+  const torch = new SpotLight(beam.color, 0, beam.range, Math.acos(beam.outer))
+  torch.penumbra = 1 - Math.acos(beam.inner) / torch.angle
+  scene.add(ambient, key, torch, torch.target)
   let elapsed = 0, hunting = false
   return {
     uniforms: b.uniforms,
+    flashlight(eye, view, power) {
+      const { beamFrom, beamAim } = b.uniforms
+      torch.intensity = power * beam.lampPower
+      beamAim.value.w = power * beam.power
+      if (!power) return
+      torch.position.copy(eye)
+      beamFrom.value.copy(eye)
+      view.getWorldDirection(torch.target.position)
+      const { x, y, z } = torch.target.position
+      beamAim.value.set(x, y, z, power * beam.power)
+      torch.target.position.add(eye)
+    },
     blackout(amount) {
       b.uniforms.blackout.value = amount
       const t = b.uniforms.dusk.value

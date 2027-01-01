@@ -8,6 +8,7 @@ import { createBits } from './bits.js'
 import { createCrew } from './crew.js'
 import { createDamage } from './damage.js'
 import { createDriver } from './driver.js'
+import { createHunt } from './hunt.js'
 import { rayBall } from './hull.js'
 import { build } from './model.js'
 import { createCurve, createLoop } from './route.js'
@@ -51,6 +52,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
   await pause()
   const driver = createDriver({ vehicle, random }), bits = createBits({ scene, dusk: vehicle.uniforms.dusk, ground, random })
   const bodies = await createToys({ scene, speaker, blood, pause, loadToy, crew: stockFor(laps) })
+  const hunt = createHunt({ scene, layout, look, random })
   const balloon = createBalloon()
   scene.add(balloon.object)
 
@@ -138,7 +140,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
         from(vehicle.root.position, 'brake')
       }
       s = min(end, s + speed * dt)
-      if (phase === 'hunt') return { title: 'Clown Hunt', status: 'Stay quiet' }
+      if (phase === 'hunt') return { title: 'Clown Hunt', status: hunt.light ? 'F · Light off' : 'Walk quietly · F for light' }
       if (index && phase === 'stands') return { title, status: 'Get ready' }
       if (phase === 'drives') along = s
       Object.assign(spot, path.at(s))
@@ -216,6 +218,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
   function* blackout() {
     phase = 'hunt'
     const h = clownHunt
+    hunt.start(index, cipe)
     driver.seat.visible = false
     vehicle.uniforms.cabin.value = h.cabin
     vehicle.show(true)
@@ -241,6 +244,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     yield* travel(back, 0, back.length, h.reverse, true)
     speed = push = 0
     backwards = false
+    hunt.stop()
     look.blackout?.(0)
     driver.seat.visible = true
     vehicle.uniforms.cabin.value = 1
@@ -401,6 +405,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     })
     vehicle.world(rear.set(0, 1.3, -1.2), rear)
     if (phase === 'hunt') {
+      damage.update(dt, { speed: going, push, running })
       if (!burst) balloon.update(dt, vehicle.world(tie.fromArray(build.tie), tie))
       return
     }
@@ -420,7 +425,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
   vehicle.update(0, spot, {})
   driver.update(0, { cipe })
   return {
-    vehicle, driver, damage, bits, speaker, bodies, balloon, loop,
+    vehicle, driver, damage, bits, speaker, bodies, balloon, loop, hunt,
     get crew() { return crew },
     get lap() { return index + 1 },
     lapCount: laps.length,
@@ -450,14 +455,15 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     get phase() { return phase },
     get speed() { return speed },
     // How close the clown is, from 0 to 1. He is nowhere between laps.
-    get near() { return ['between', 'gone'].includes(phase) ? 0 : nearness(far) },
+    get near() { return phase === 'hunt' ? nearness(hunt.distance) : ['between', 'gone'].includes(phase) ? 0 : nearness(far) },
     outside,
     start() {
       outside(false)
       script ??= deliveriesRun()
     },
     // cipe is where Cipe's eyes are, and yaw the way he faces.
-    update(dt, { cipe: eyes, yaw }) {
+    update(dt, input) {
+      const { cipe: eyes, yaw } = input
       cipe.copy(eyes)
       if (fresh && !--fresh) for (const node of skipped) node.frustumCulled = true
       if (dt > 0) {
@@ -468,6 +474,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
           one[1]()
         }
       }
+      if (phase === 'hunt' && dt > 0) hunt.update(dt, input)
       crew.update(dt)
       if (phase !== 'gone' && phase !== 'between') moves(dt)
       bodies.update(dt)
@@ -476,6 +483,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     },
     pause(on) { speaker.pause(on) },
     leave() {
+      hunt.dispose()
       look.blackout?.(0)
       speaker.silence()
       bodies.dispose()

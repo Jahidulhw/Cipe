@@ -1,0 +1,122 @@
+import { MathUtils } from 'three'
+import { clownHunt as h } from '../config.js'
+import { createClown } from '../clown/rig.js'
+import { navigation } from '../world/monsters.js'
+import { collide, nextStep, segmentClear } from '../world/space.js'
+import { truck } from './settings.js'
+
+const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
+
+// Choose reachable ground, well inside the fence. If the random samples
+// miss (especially in a corner), keep the distance guarantee.
+export function site(layout, from, [near, far], random, avoid = []) {
+  const { grid, reach, terrain } = layout
+  function candidate(i) {
+    if (!Number.isFinite(reach[i])) return
+    const p = grid.centre(i), d = gap(p, from)
+    if (d >= near && d <= far && terrain.edge(p.x, p.z) >= h.edge &&
+        avoid.every(actor => gap(actor, p) >= h.edge)) return p
+  }
+  for (let n = 0; n < h.tries; n++) {
+    const p = candidate(Math.floor(random() * reach.length))
+    if (p) return p
+  }
+  for (let i = 0; i < reach.length; i++) {
+    const p = candidate(i)
+    if (p) return p
+  }
+}
+
+export function createHunt({ scene, layout, look, random }) {
+  const { boxes, terrain, half } = layout
+  const rig = createClown({ ground: terrain.elevation })
+  rig.root.visible = false
+  rig.paint.uniforms.blood.value = truck.seat.stained
+  scene.add(rig.root)
+  // He never occupies a collision slot or joins the damageable horde.
+  const state = { x: 0, z: 0, yaw: 0, speed: 0 }
+  let nav, index, time, goal, memory, rethink, light, shot, distance, retreat
+
+  function walk(dt, speed) {
+    let aim = goal
+    if (!segmentClear(boxes, state.x, state.z, goal.x, goal.z, h.radius)) {
+      const field = nav.route(goal, time)
+      if (field[nav.grid.index(state.x, state.z)] > 0) aim = nextStep(nav.grid, field, state.x, state.z) ?? goal
+    }
+    const dx = aim.x - state.x, dz = aim.z - state.z
+    const turn = Math.atan2(dx, dz) - state.yaw
+    state.yaw += MathUtils.damp(0, Math.atan2(Math.sin(turn), Math.cos(turn)), h.turn, dt)
+    const step = Math.min(1, speed * dt / (Math.hypot(dx, dz) || 1))
+    const { x, z } = state
+    state.x += step * dx
+    state.z += step * dz
+    collide(state, h.radius, boxes, half)
+    terrain.limit(state, h.radius)
+    state.speed = Math.hypot(state.x - x, state.z - z) / dt
+  }
+
+  function stop() {
+    rig.root.visible = false
+    light = shot = false
+    look.flashlight?.(null, null, 0)
+  }
+
+  return {
+    state, rig, stop,
+    get distance() { return distance },
+    get light() { return light },
+    get tracking() { return memory > 0 },
+    toggle() { if (rig.root.visible) light = !light },
+    shot() { if (rig.root.visible) shot = true },
+    start(lap, cipe) {
+      index = lap
+      time = memory = rethink = retreat = 0
+      light = shot = false
+      nav ??= navigation(layout, boxes, h.radius)
+      Object.assign(state, site(layout, cipe, h.spawn, random), { speed: 0 })
+      distance = gap(state, cipe)
+      state.yaw = Math.atan2(cipe.x - state.x, cipe.z - state.z)
+      rig.root.visible = true
+      rig.update(0, state)
+    },
+    update(dt, { cipe, view, pace = 0, sprinting }) {
+      time += dt
+      distance = gap(state, cipe)
+      const heard = shot || (sprinting && pace > h.moving && distance < h.hearing)
+      const seen = light && segmentClear(boxes, state.x, state.z, cipe.x, cipe.z, 0, cipe.y)
+      shot = false
+      look.flashlight?.(cipe, view, light ? 1 : 0)
+      retreat -= dt
+      if (!index && distance <= h.keepAway && retreat <= 0) {
+        // Keep the first encounter across the yard, even when baited.
+        retreat = h.rethink
+        memory = 0
+        goal = site(layout, cipe, h.spawn, random)
+      }
+      if (retreat > 0) {
+        walk(dt, h.chase[index])
+        rig.update(dt, state)
+        return
+      }
+      if (heard || seen) {
+        // Snapshot the cue. Walking away in the dark leaves it behind.
+        goal = { x: cipe.x, z: cipe.z }
+        rethink = memory = h.memory
+      } else {
+        memory -= dt
+        rethink -= dt
+      }
+      if (rethink <= 0 || gap(state, goal) < h.arrive) {
+        goal = site(layout, state, h.wander, random)
+        rethink = h.rethink
+        memory = 0
+      }
+      walk(dt, memory > 0 ? h.chase[index] : h.search[index])
+      rig.update(dt, state)
+    },
+    dispose() {
+      stop()
+      rig.dispose()
+    },
+  }
+}

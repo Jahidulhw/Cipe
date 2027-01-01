@@ -455,8 +455,12 @@ export const yard = {
 // The three blackouts between deliveries. All times are in seconds.
 export const clownHunt = {
   duration: 35, warning: 3, message: 4, fade: .65,
+  spawn: [22, 30], radius: .38, edge: 2.5, tries: 96, turn: 7,
+  search: [1.55, 2.25, 3.2], chase: [3.6, 5.3, 7.1], keepAway: 13,
+  wander: [9, 24], arrive: .65, rethink: 7, memory: 9, hearing: 34,
+  moving: .08, lamp: { range: 29, inner: .965, outer: .875, power: 1.1, lampPower: 65, color: 0xffebcd },
   pullPast: 2.1, reverse: 2.8, cabin: .34,
-  sky: 0x030512, night: 0x52608c, ambient: .33, key: .18,
+  sky: 0x030512, night: 0x424c70, ambient: .33, key: .18,
 }
 
 // Only the truck's passengers. Speed and damage scale the clown's two
