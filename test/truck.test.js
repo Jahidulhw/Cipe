@@ -420,6 +420,12 @@ test('truck stats, healing and saved retry assistance are scoped to each lap', a
   guest.start()
   assert.ok(it.run(520, () => {
     for (const m of [...horde.list]) {
+      if (m.stray) {
+        assert.equal(guest.phase, 'hunt')
+        assert.ok(m.spec.speed < truck.monsters[m.type].speed && m.spec.damage < truck.monsters[m.type].damage)
+        assert.ok(horde.hit(m, 10, 0, 1, 0))
+        continue
+      }
       if (m.led) continue
       laps.add(guest.lap)
       const base = truck.monsters[m.type], scale = [2, 3].includes(guest.lap) ? .9 : 1

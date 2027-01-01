@@ -84,7 +84,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
   const from = (at, name, options) => speaker.play(name, { at: { x: at.x, y: at.y, z: at.z }, ...options })
 
   const damage = createDamage({ vehicle, driver, bits, speaker, say, random, getCrew: () => crew, mocks() { answer = truck.hits.head + 0.25 } })
-  let index = 0
+  let index = 0, warning = 0
   const board = () => createCrew({
     vehicle, trip, bodies, speaker, bits, horn, random, spots, ground, crew: laps[index].crew,
     assisted: save?.truckDeaths(index + 1) >= truckChase.deaths,
@@ -251,14 +251,20 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     bodies.restock()
     crew = board()
     gap = null
+    tick = away = 0
     phase = 'stands'
+    warning = h.warning
+    vehicle.lights.chase = 1
     starts()
     say(laps[index].memory, h.warning)
     yield* rest(h.warning, share => {
+      warning = h.warning * (1 - share)
       const count = Math.floor(share * crew.inside.length)
       if (count && !crew.inside[count - 1].lit) crew.look()
+      if (warning <= stop.first && !vehicle.door.goal) flings()
     })
-    flings()
+    hush()
+    running = false
     phase = 'opens'
   }
 
@@ -403,12 +409,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
       thump: phase === 'hunt' ? null : tire => from(vehicle.root.position, 'flap', { plain: true, volume: 0.7, speed: 0.9 + 0.2 * random() + 0.05 * tire.side }),
     })
     vehicle.world(rear.set(0, 1.3, -1.2), rear)
-    if (phase === 'hunt') {
-      damage.update(dt, { speed: going, push, running })
-      if (!burst) balloon.update(dt, vehicle.world(tie.fromArray(build.tie), tie))
-      return
-    }
-    driver.update(dt, { cipe, near: smoothstep(-far, -26, -9), wound: motor })
+    if (driver.seat.visible) driver.update(dt, { cipe, near: warning > 0 ? 1 : smoothstep(-far, -26, -9), wound: motor })
     if (!burst) balloon.update(dt, vehicle.world(tie.fromArray(build.tie), tie))
     damage.update(dt, { speed: going, push, running })
     // The cold keeps coming while its doors are open.
@@ -416,9 +417,9 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
       cold = 0.14 + 0.2 * random()
       fog(0.7)
     }
-    if (dt <= 0) return
+    if (dt <= 0 || phase === 'hunt') return
     plays(dt)
-    if (!index || phase !== 'stands') greets(dt)
+    if (warning <= 0) greets(dt)
   }
 
   vehicle.update(0, spot, {})
@@ -434,7 +435,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     get objective() {
       const title = laps.length === 1 ? 'Wind-Up Ices' : `Lap ${index + 1} / ${laps.length}`
       if (phase === 'hunt') return { title: 'Clown Hunt', status: hunt.light ? 'F · Light off' : 'Walk quietly · F for light' }
-      if (index && phase === 'stands') return { title, status: 'Get ready' }
+      if (index && phase === 'stands') return { title, status: `Get ready · ${Math.ceil(warning)}` }
       if (phase === 'drives') {
         if (index || along >= loop.length + begins) return { title, status: cues.return ?? 'He’s coming back' }
         if (along >= loop.length + loop.south(park.from)) return { title, status: cues.lap ?? 'He’s circling around' }
@@ -453,7 +454,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     },
     get phase() { return phase },
     get speed() { return speed },
-    // How close the clown is, from 0 to 1. He is nowhere between laps.
+    // The flower follows the clown, even when he is away from the cab.
     get near() { return phase === 'hunt' ? nearness(hunt.distance) : ['between', 'gone'].includes(phase) ? 0 : nearness(far) },
     outside,
     start() {
