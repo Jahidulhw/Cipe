@@ -900,3 +900,96 @@ test('passengers share geometry but move and flash independently, can be shot, a
   guest.leave()
   assert.equal(scene.children.length, 0)
 })
+
+test('the hunt starts far from each corner, hears cues but loses a quiet walker', async () => {
+  const it = await encounter(), { guest, cipe, horde } = it, { hunt } = guest
+  const frame = (input = {}) => hunt.update(1/60, { cipe, yaw: 0, ...input })
+  for (const x of [-28, 22]) for (const z of [-33, 31]) {
+    cipe.set(x, player.eyeHeight, z)
+    hunt.start(1, cipe)
+    assert.ok(gap(hunt.state, cipe) >= 22)
+    assert.equal(horde.list.length, 2)
+    assert.ok(horde.list.every(m => gap(m, cipe) >= 8))
+    hunt.stop()
+    assert.equal(horde.list.length, 0)
+  }
+  cipe.set(-12, player.eyeHeight, 0)
+  hunt.start(1, cipe)
+  Object.assign(hunt.state, { x: -12, z: 12 })
+  frame({ pace: 3.6 })
+  assert.equal(hunt.tracking, false)
+  frame({ sprinting: true, pace: 0 })
+  assert.equal(hunt.tracking, false)
+  frame({ sprinting: true, pace: 6 })
+  assert.ok(hunt.tracking)
+  const x = hunt.state.x
+  for (let n = 0; n < 60; n++) {
+    cipe.x += .05
+    frame({ pace: 3 })
+  }
+  assert.ok(Math.abs(hunt.state.x - x) < .05, 'he follows the sound left behind')
+  hunt.stop()
+  hunt.start(1, cipe)
+  Object.assign(hunt.state, { x: -9, z: 16 })
+  hunt.toggle()
+  frame()
+  assert.ok(hunt.tracking)
+  hunt.stop()
+  assert.ok(!hunt.light)
+  guest.leave()
+  assert.equal(it.scene.children.length, 0)
+})
+
+test('the call, sniff, retreat and single catch end cleanly, even on a mid-hunt exit', async () => {
+  const it = await encounter({ at: [-12, 0] }), { guest, trip, cipe } = it, { hunt } = guest
+  const dt = 1/60
+  const run = seconds => {
+    for (let i = 0; i < seconds * 60; i++) {
+      it.sound.pass(dt)
+      hunt.update(dt, { cipe, yaw: 0 })
+    }
+  }
+  const hits = []
+  trip.caught = (...args) => hits.push(args)
+  hunt.start(0, cipe)
+  hunt.toggle()
+  run(7)
+  assert.ok(it.said.includes('Cipe? Over here...') && hunt.voice.caption)
+  const before = { ...hunt.state }
+  guest.pause(true)
+  hunt.update(0, { cipe, yaw: 0 })
+  assert.deepEqual(hunt.state, before)
+  guest.pause(false)
+  hunt.stop()
+  hunt.start(1, cipe)
+  Object.assign(hunt.state, { x: -12, z: 16 })
+  hunt.shot()
+  run(3.6)
+  assert.ok(hunt.inspecting && hunt.state.hunch > 0)
+  assert.ok(it.count('heartbeat') && it.count('breath'))
+  run(3)
+  assert.equal(it.count('sniff'), 1)
+  assert.ok(!hunt.inspecting && gap(hunt.state, cipe) > 2)
+  assert.deepEqual(hits, [])
+  hunt.stop()
+  hunt.start(2, cipe)
+  const messages = it.said.length, breaths = it.count('breath'), steps = it.count('boot')
+  run(7)
+  assert.equal(it.said.length, messages)
+  assert.equal(it.count('breath'), breaths)
+  assert.ok(it.count('boot') > steps)
+  Object.assign(hunt.state, { x: -12, z: 1 })
+  hunt.toggle()
+  run(.6)
+  assert.ok(hunt.scare > 0 && !hunt.rig.root.visible)
+  run(2)
+  assert.equal(hunt.scare, 0)
+  assert.equal(it.count('scream'), 1)
+  assert.equal(hits.length, 1)
+  assert.deepEqual(hits[0].slice(0, 2), [40, 1])
+  it.horde.clear()
+  guest.leave()
+  assert.ok(!hunt.light && !hunt.voice.speaking)
+  assert.deepEqual(guest.speaker.playing, [])
+  assert.equal(it.scene.children.length, 0)
+})
