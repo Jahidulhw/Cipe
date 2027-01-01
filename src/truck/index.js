@@ -249,7 +249,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     // If the last toy survived the drive, spend the spare time behind
     // the school instead of crawling along the visible part of the road.
     const cruise = Math.max(pace.speed, (end - fromStreet) / circuit)
-    const wait = Math.max(0, circuit - (end - fromStreet) / cruise)
+    const wait = circuit - (end - fromStreet) / pace.speed
     if (wait > 0) {
       yield* travel(loop, fromStreet, begins, (begins - fromStreet) / cruise)
       speed = 0

@@ -12,11 +12,13 @@ const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 
 // Choose reachable ground, well inside the fence. If the random samples
 // miss (especially in a corner), keep the distance guarantee.
-export function site(layout, from, [near, far], random, avoid = []) {
+function site(layout, from, [near, far], random, avoid = [], away = null) {
   const { grid, reach, terrain } = layout
   function candidate(i) {
     if (!Number.isFinite(reach[i])) return
     const p = grid.centre(i), d = gap(p, from)
+    // A retreat should not take him straight through the player.
+    if (away && (p.x - away.x) * (away.x - from.x) + (p.z - away.z) * (away.z - from.z) <= 0) return
     if (d >= near && d <= far && terrain.edge(p.x, p.z) >= h.edge &&
         avoid.every(actor => gap(actor, p) >= h.edge)) return p
   }
@@ -54,7 +56,8 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
   let active = false, scare = 0, exposed = 0
   // He never occupies a collision slot or joins the damageable horde.
   const state = { x: 0, z: 0, yaw: 0, speed: 0 }
-  let nav, index, time, goal, memory, rethink, light, shot, distance, retreat
+  let nav, index, time, goal, memory, rethink, light = false, shot, distance, retreat
+  const area = { x: 0, z: 0 }
 
   const strays = []
   function wander(cipe) {
@@ -135,7 +138,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
     state.hunch = state.kneel = leaning = memory = 0
     sniffed = false
     retreat = close.retreat
-    goal = site(layout, cipe, h.spawn, random)
+    goal = site(layout, cipe, h.spawn, random, [], state) ?? site(layout, cipe, h.spawn, random)
     rethink = h.rethink
   }
 
@@ -190,6 +193,10 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
       sniffed = false
       state.look = null
       time = memory = rethink = retreat = 0
+      // Sweep the area where the hunt began, then the last reported
+      // noise. Quiet movement never updates the search area.
+      area.x = cipe.x
+      area.z = cipe.z
       goal = null
       light = shot = false
       nav = navigation(layout, boxes, h.radius)
@@ -226,9 +233,8 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
       retreat -= dt
       if (!index && distance <= h.keepAway && retreat <= 0) {
         // Keep the first encounter across the yard, even when baited.
+        withdraw(cipe)
         retreat = h.rethink
-        memory = 0
-        goal = site(layout, cipe, h.spawn, random)
       }
       if (retreat > 0) {
         walk(dt, h.chase[index])
@@ -258,14 +264,16 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
       if (leaning) withdraw(cipe)
       if (heard || seen) {
         // Snapshot the cue. Walking away in the dark leaves it behind.
-        goal = { x: cipe.x, z: cipe.z }
+        area.x = cipe.x
+        area.z = cipe.z
+        goal = area
         rethink = memory = h.memory
       } else {
         memory -= dt
         rethink -= dt
       }
       if (rethink <= 0 || gap(state, goal) < h.arrive) {
-        goal = site(layout, state, h.wander, random)
+        goal = index ? site(layout, area, h.searchArea, random) : site(layout, state, h.wander, random)
         rethink = h.rethink
         memory = 0
       }

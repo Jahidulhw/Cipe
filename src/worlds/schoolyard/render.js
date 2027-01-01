@@ -281,7 +281,7 @@ const fragmentShader = `
     #ifdef GROUND
       for (int i=0; i<LAMP_COUNT; i++) {
         vec2 delta = P.xz - lamps[i];
-        evening += base * vec3(.86,.78,.58) * exp(-dot(delta,delta)*.012);
+        evening += (1.-blackout) * base * vec3(.86,.78,.58) * exp(-dot(delta,delta)*.012);
       }
     #endif
     if (visited) {
@@ -302,7 +302,7 @@ const fragmentShader = `
       evening += mix(glint*.29,vec3(.96,.59,.23),step(.28,base.r));
     #endif
     #ifdef BULB
-      evening = vec3(1.,.94,.73);
+      evening = mix(vec3(1.,.94,.73),base,blackout);
     #endif
     vec3 color = mix(day,evening,dusk);
     #ifdef GROUND
