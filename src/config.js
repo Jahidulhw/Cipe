@@ -467,6 +467,12 @@ export const clownHunt = {
     firstLamp: 1.1, lastLamp: 5.35, sputter: 1.05, extinguish: .64, lampDip: .74, unlit: .16,
     lampFall: 1.5, toyFade: .85, hands: .075,
   },
+  statues: {
+    types: ['balloon', 'rabbit', 'puppet', 'jack', 'rabbit'], range: [13, 18],
+    stops: 4, silence: 2.3, react: .5, lead: 2.5, tail: 1, jitter: 1.15,
+    turn: 13, rush: 8, burst: .7, touch: 1.25, damage: 10, stride: 1,
+    sky: 0x400309, moon: 0xff202d, key: 0xff3023, ambient: 0xff5a51, intensity: 1.4,
+  },
   approach: {
     radius: 10, cut: .5, fade: .18, behind: 2.8, side: .7, margin: .18,
     emerge: .85, vanish: .85, shade: .048, eyes: .17, rush: 10.5,

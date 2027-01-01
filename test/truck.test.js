@@ -786,10 +786,10 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
       assert.ok(!guest.driver.seat.visible && !guest.speaker.playing.includes('tune'))
       assert.equal(guest.vehicle.lights.power, 0)
     }
-    if (previous !== guest.phase && guest.phase === 'hunt') {
+    if (previous !== guest.phase && ['hunt', 'statues'].includes(guest.phase)) {
       dark = it.time
       assert.ok(Math.abs(dark - dim - [11, 2.4, 1.6][guest.lap - 1]) < .1)
-      hunts.push(horde.list.length)
+      hunts.push(guest.statues.actors.length + horde.list.length)
       assert.ok(horde.list.every(m => m.stray && m.goal && m.spec.health < truck.monsters[m.type].health))
     }
     previous = guest.phase
@@ -811,7 +811,7 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
     }
     return guest.phase === 'gone'
   }))
-  assert.deepEqual(hunts, [0, 2, 2])
+  assert.deepEqual(hunts, [0, 5, 2])
   assert.equal(it.count('giggle'), 1)
   assert.equal(it.count('click'), 1)
   assert.equal(it.said.filter(line => line === "He's not in the truck").length, 1)
@@ -1116,5 +1116,31 @@ test('leaving the beam on him slows the search but cannot freeze him forever', a
   run(2)
   assert.ok(hunt.distance < 10)
   assert.equal(it.count('giggle'), 0)
+  guest.leave()
+})
+
+test('statues turn four times, tolerate the first half second, then rush as a group', async () => {
+  const { guest, cipe } = await encounter({ at: [0, 0] })
+  const { statues, speaker } = guest
+  statues.start(cipe)
+  const actors = statues.actors
+  const radii = () => actors.map(m => gap(m, cipe))
+  const far = radii()
+  assert.equal(far.length, 5)
+  assert.ok(far.every(d => d >= 13))
+  let times = 0, frozen = 0, still = false
+  for (let i = 0; i < 25 * 60; i++) {
+    statues.update(1/60, { cipe, pace: times === 1 && frozen >= 28 ? 0 : 2 })
+    assert.equal(speaker.playing.includes('tune'), !statues.silent)
+    if (statues.silent && !still) { times++; frozen = 0 }
+    still = statues.silent
+    if (still) frozen++
+    if (times === 1 && frozen === 30) {
+      assert.deepEqual(radii(), far)
+      assert.ok(actors.every(m => Math.cos(m.facing - Math.atan2(-m.x, -m.z)) > .99))
+    }
+    if (times === 2 && frozen === 65) assert.ok(radii().every((r, j) => r < far[j]))
+  }
+  assert.equal(times, 4)
   guest.leave()
 })

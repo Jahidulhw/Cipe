@@ -275,6 +275,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       spawn: type => w.horde.spawn(camera.position, visibleFrom(viewNow()), type),
       place: (type, at, body, how) => w.horde.place(type, at, camera.position, body, how),
       dismiss(m) { w.horde.remove(m) },
+      hurt,
       caught(damage, floor) { takeHit(w, damage, floor) },
       heal(amount) { w.health = Math.min(combat.health, w.health + amount) },
       get alive() { return w.horde.list.filter(m => Number.isFinite(m.health)).length },
@@ -1408,7 +1409,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const told = busy() ? null : w.story?.update(dt, { cipe: camera.position, yaw: camera.rotation.y, view })
     if (w.story) hud.fade(Math.max(fade, w.story.body.dark))
     w.guest?.update(busy() ? 0 : dt, {
-      cipe: camera.position, yaw: camera.rotation.y, view, sprinting: w.sprinting, pace: w.pace,
+      cipe: camera.position, yaw: camera.rotation.y, view, sprinting: w.sprinting, pace: w.pace, airborne: w.air > 0,
     })
     w.blood?.update(dt, camera.position, w.pace, w.air)
     if (told === 'end') explain()

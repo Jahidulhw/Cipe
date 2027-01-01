@@ -30,7 +30,9 @@ export async function buildLook(scene, layout, renderer, pause, low) {
   const torch = new SpotLight(beam.color, 0, beam.range, Math.acos(beam.outer))
   torch.penumbra = 1 - Math.acos(beam.inner) / torch.angle
   scene.add(ambient, key, torch, torch.target)
-  const { transition: timing } = clownHunt
+  const { transition: timing, statues } = clownHunt
+  const skyLight = ambient.color.clone(), sunLight = key.color.clone()
+  const redSky = skyLight.clone().setHex(statues.ambient), redSun = sunLight.clone().setHex(statues.key)
   const order = yard.lamps.map((_, i) => i)
   const power = b.uniforms.power.value
   let elapsed = 0, hunting = false
@@ -54,7 +56,11 @@ export async function buildLook(scene, layout, renderer, pause, low) {
       const distance = i => Math.hypot(yard.lamps[i][0] - x, yard.lamps[i][1] - z)
       order.sort((a, b) => distance(b) - distance(a))
     },
-    blackout(amount, seconds) {
+    blackout(amount, seconds, event) {
+      const red = event === 'statues'
+      const { moon, midnight } = b.uniforms
+      moon.value.setHex(red ? statues.moon : clownHunt.night).convertLinearToSRGB()
+      midnight.value.setHex(red ? statues.sky : clownHunt.sky).convertLinearToSRGB()
       for (const [rank, i] of order.entries()) {
         if (seconds === undefined) {
           power[i] = 1 - amount
@@ -67,7 +73,9 @@ export async function buildLook(scene, layout, renderer, pause, low) {
       }
       b.uniforms.blackout.value = amount
       const t = b.uniforms.dusk.value
-      ambient.intensity = MathUtils.lerp(1.65 - .55*t, clownHunt.ambient, amount)
+      ambient.color.copy(skyLight).lerp(redSky, red ? amount : 0)
+      key.color.copy(sunLight).lerp(redSun, red ? amount : 0)
+      ambient.intensity = MathUtils.lerp(1.65 - .55*t, red ? statues.intensity : clownHunt.ambient, amount)
       key.intensity = MathUtils.lerp(1.95 - 1.51*t, clownHunt.key, amount)
     },
     dusk() { hunting = true },
@@ -79,6 +87,7 @@ export async function buildLook(scene, layout, renderer, pause, low) {
       ambient.intensity = 1.65 - .55*t
       key.intensity = 1.95 - 1.51*t
       key.color.setRGB(1-.46*t,.83-.25*t,.6+.4*t)
+      sunLight.copy(key.color)
     },
     dispose() {
       shade.dispose()

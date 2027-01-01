@@ -8,6 +8,7 @@ import { createBits } from './bits.js'
 import { createCrew } from './crew.js'
 import { createDamage } from './damage.js'
 import { createDriver } from './driver.js'
+import { createStatues } from './statues.js'
 import { createHunt } from './hunt.js'
 import { rayBall } from './hull.js'
 import { build } from './model.js'
@@ -53,6 +54,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
   const driver = createDriver({ vehicle, random }), bits = createBits({ scene, dusk: vehicle.uniforms.dusk, ground, random })
   const bodies = await createToys({ scene, speaker, blood, pause, loadToy, crew: stockFor(laps) })
   const hunt = createHunt({ renderer, trip, bodies, scene, layout, look, random, sounds, speaker, say })
+  const statues = createStatues({ layout, bodies, speaker, trip, random })
   if (laps.length > 1) await hunt.prepare(pause)
   const balloon = createBalloon()
   scene.add(balloon.object)
@@ -301,13 +303,19 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
           hunt.click()
         }
         if (before < begin && elapsed >= begin) {
-          phase = 'hunt'
-          hunt.start(index, cipe, hunt.light, facing)
+          if (event.id === 'statues') {
+            phase = event.id
+            statues.start(cipe)
+          } else {
+            phase = 'hunt'
+            hunt.start(index, cipe, hunt.light, facing)
+          }
         }
       } else {
         if (phase !== 'return') {
           phase = 'return'
           lamp = hunt.light ? 1 : 0
+          statues.stop()
           hunt.stop()
           tune = speaker.play('tune', { at: horn, loop: true, rise: restore, below: t.distant })
           tune?.muffle(truck.tune.open, restore)
@@ -359,6 +367,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
       m.dismissed = true
       trip.dismiss(m)
     }
+    statues.stop()
     hunt.stop()
     speaker.silence()
     tune = engine = steam = null
@@ -554,7 +563,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
   vehicle.update(0, spot, {})
   driver.update(0, { cipe })
   return {
-    vehicle, driver, damage, bits, speaker, bodies, balloon, loop, hunt,
+    vehicle, driver, damage, bits, speaker, bodies, balloon, loop, hunt, statues,
     get crew() { return crew },
     get lap() { return index + 1 },
     lapCount: laps.length,
@@ -563,6 +572,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     get waiting() { return phase === 'opens' ? crew.inside.length : 0 },
     get objective() {
       const title = laps.length === 1 ? 'Wind-Up Ices' : `Lap ${index + 1} / ${laps.length}`
+      if (phase === 'statues') return { title: statues.silent ? 'FREEZE' : clownHunt.breaks[index].title, status: 'Freeze when it stops' }
       if (phase === 'dimming') return { title: clownHunt.breaks[index].title, status: 'Listen…' }
       if (phase === 'return') return { title, status: 'He’s coming back' }
       if (phase === 'hunt' || phase === 'listening') return { title: clownHunt.breaks[index].title, status: hunt.light ? 'F · Light off' : 'Walk quietly · F for light' }
@@ -608,6 +618,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
       }
       if (phase === 'return') look.flashlight?.(cipe, input.view, lamp)
       if (phase === 'listening') hunt.illuminate(dt, input)
+      if (phase === 'statues' && dt > 0) statues.update(dt, input)
       if (phase === 'hunt' && dt > 0) hunt.update(dt, input)
       crew.update(dt)
       if (phase !== 'gone') moves(dt)
@@ -620,6 +631,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
       hunt.voice.pause(on)
     },
     leave() {
+      statues.stop()
       hunt.dispose()
       look.blackout?.(0)
       speaker.silence()
