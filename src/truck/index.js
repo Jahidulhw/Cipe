@@ -38,7 +38,7 @@ function stockFor(laps) {
 
 // A single truck keeps its dents, flats and broken lights for the whole run.
 // trip is what it can do to the fight, and say puts a line on the screen.
-export async function createGuest({ scene, look, layout, route = deliveries[layout.map?.id], laps = truck.laps, sounds, blood = null, trip, save, say = () => {}, pause = async () => {}, random = Math.random, loadToy }) {
+export async function createGuest({ renderer, scene, look, layout, route = deliveries[layout.map?.id], laps = truck.laps, sounds, blood = null, trip, save, say = () => {}, pause = async () => {}, random = Math.random, loadToy }) {
   const { drive: pace, stop, waves } = truck
   const { street, start, park, spots, cues = {} } = route
   const ground = layout.terrain?.elevation ?? (() => 0)
@@ -52,7 +52,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
   await pause()
   const driver = createDriver({ vehicle, random }), bits = createBits({ scene, dusk: vehicle.uniforms.dusk, ground, random })
   const bodies = await createToys({ scene, speaker, blood, pause, loadToy, crew: stockFor(laps) })
-  const hunt = createHunt({ scene, layout, look, random, sounds, speaker, say })
+  const hunt = createHunt({ renderer, trip, scene, layout, look, random, sounds, speaker, say })
   if (laps.length > 1) await hunt.prepare(pause)
   const balloon = createBalloon()
   scene.add(balloon.object)

@@ -22,7 +22,7 @@ function breathing(parts) {
 }
 
 export const recipes = {
-  boot: his.thud,
+  boot: his.thud, scream: his.scream,
   breath: () => breathing(synth.breath),
   sniff: () => breathing(synth.sniff),
   heartbeat() {

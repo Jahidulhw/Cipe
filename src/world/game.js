@@ -273,6 +273,10 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       },
       spawn: type => w.horde.spawn(camera.position, visibleFrom(viewNow()), type),
       place: (type, at, body, how) => w.horde.place(type, at, camera.position, body, how),
+      caught(damage, floor, safe) {
+        w.health = Math.max(floor, w.health - damage)
+        w.hurtSafe = safe
+      },
       heal(amount) { w.health = Math.min(combat.health, w.health + amount) },
       get alive() { return w.horde.list.filter(m => Number.isFinite(m.health)).length },
       get list() { return w.horde.list },
@@ -287,7 +291,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const tale = await story.join({ map, renderer, built, layout, sounds: soundtrack, pause, blood, trip, bodies: makeBody, stain(level) { stained.level = level && Math.max(stained.level, level) } })
     // Someone else may come by in this map.
     const visitor = tale?.finale ? null : await (map.loadGuest?.() ?? (deliveries[map.id] && import('../truck/index.js')))
-    const guest = await visitor?.createGuest({ scene: built.scene, look: built.look, layout, sounds, blood, trip, save, pause, say: hud.say })
+    const guest = await visitor?.createGuest({ renderer, scene: built.scene, look: built.look, layout, sounds, blood, trip, save, pause, say: hud.say })
     // Compile the world's shaders, plain and cut at the doorway, before it shows.
     await pause()
     await Promise.all([compileViews(built.scene, cut), built.look.compile?.(), blood && compileHands(), bothSides])
@@ -1431,6 +1435,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     camera.position.z += ahead * Math.cos(yaw)
     if (frame !== 'room') built.finishFrame?.(frame === 'portal')
     w.story?.drawScare?.(view.aspect)
+    w.guest?.hunt.draw(view.aspect)
   }
 
   // First person: the hands over the world, following the camera.

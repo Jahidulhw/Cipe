@@ -1,10 +1,11 @@
 import { MathUtils, Vector3 } from 'three'
-import { clownHunt as h } from '../config.js'
+import { clownHunt as h, combat, escape } from '../config.js'
 import { createClown } from '../clown/rig.js'
 import { navigation } from '../world/monsters.js'
 import { collide, nextStep, segmentClear } from '../world/space.js'
 import { createVoice } from '../guide/voice.js'
 import { guide } from '../guide/settings.js'
+import { createCloseUp } from '../story/scare.js'
 import { truck } from './settings.js'
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -29,7 +30,7 @@ export function site(layout, from, [near, far], random, avoid = []) {
   }
 }
 
-export function createHunt({ scene, layout, look, random, sounds, speaker, say }) {
+export function createHunt({ renderer, trip, scene, layout, look, random, sounds, speaker, say }) {
   const head = new Vector3()
   const line = 'clown-call'
   const voice = createVoice({ sounds, settings: {
@@ -49,6 +50,8 @@ export function createHunt({ scene, layout, look, random, sounds, speaker, say }
   rig.root.visible = false
   rig.paint.uniforms.blood.value = truck.seat.stained
   scene.add(rig.root)
+  const closeUp = renderer && createCloseUp(rig, renderer)
+  let active = false, scare = 0, exposed = 0
   // He never occupies a collision slot or joins the damageable horde.
   const state = { x: 0, z: 0, yaw: 0, speed: 0 }
   let nav, index, time, goal, memory, rethink, light, shot, distance, retreat
@@ -126,7 +129,21 @@ export function createHunt({ scene, layout, look, random, sounds, speaker, say }
     rethink = h.rethink
   }
 
+  function catchPlayer() {
+    voice.stop()
+    breathing?.stop()
+    say('')
+    rig.root.visible = false
+    distance = Infinity
+    memory = leaning = 0
+    scare = escape.scare.duration
+    speaker.play('scream', { volume: h.caught.scream })
+    trip.caught?.(combat.health * h.caught.loss, h.caught.floor, scare + h.caught.safety)
+  }
+
   function stop() {
+    active = false
+    scare = 0
     breathing?.stop()
     voice.stop()
     rig.root.visible = false
@@ -141,9 +158,15 @@ export function createHunt({ scene, layout, look, random, sounds, speaker, say }
     get light() { return light },
     get inspecting() { return leaning > 0 },
     get tracking() { return memory > 0 },
-    toggle() { if (rig.root.visible) light = !light },
+    get scare() { return scare },
+    draw(aspect) {
+      if (scare > 0) closeUp?.(1 - scare / escape.scare.duration, aspect)
+    },
+    toggle() { if (active) light = !light },
     shot() { if (rig.root.visible) shot = true },
     start(lap, cipe) {
+      active = true
+      exposed = scare = 0
       index = lap
       nextCall = index === h.search.length - 1 ? Infinity : h.call.first
       beat = breath = leaning = state.hunch = state.kneel = 0
@@ -159,7 +182,13 @@ export function createHunt({ scene, layout, look, random, sounds, speaker, say }
       rig.update(0, state)
     },
     update(dt, { cipe, yaw, view, pace = 0, sprinting }) {
+      if (!active || dt <= 0) return
       time += dt
+      if (!rig.root.visible) {
+        scare = Math.max(0, scare - dt)
+        look.flashlight?.(cipe, view, light ? 1 : 0)
+        return
+      }
       distance = gap(state, cipe)
       const heard = shot || (sprinting && pace > h.moving && distance < h.hearing)
       const seen = light && segmentClear(boxes, state.x, state.z, cipe.x, cipe.z, 0, cipe.y)
@@ -179,11 +208,24 @@ export function createHunt({ scene, layout, look, random, sounds, speaker, say }
       }
       const closeEnough = index && distance <= close.touch &&
         segmentClear(boxes, state.x, state.z, cipe.x, cipe.z)
-      if (closeEnough && !heard && !light && pace <= h.moving) {
-        inspect(dt, cipe)
+      // A short warning at arm's length gives time to freeze. A shot
+      // right under his nose is unmistakable. Never clip the last scream.
+      if (closeEnough) {
+        if (!heard && !light && pace <= h.moving) {
+          exposed = 0
+          inspect(dt, cipe)
+        } else {
+          exposed += dt
+          if ((heard || exposed >= h.caught.grace) && time < h.duration - escape.scare.duration) {
+            catchPlayer()
+            return
+          }
+          state.speed = 0
+        }
         pose(dt, cipe, yaw)
         return
       }
+      exposed = 0
       if (leaning) withdraw(cipe)
       if (heard || seen) {
         // Snapshot the cue. Walking away in the dark leaves it behind.
