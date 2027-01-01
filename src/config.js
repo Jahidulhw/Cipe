@@ -455,6 +455,8 @@ export const yard = {
 // The three blackouts between deliveries. All times are in seconds.
 export const clownHunt = {
   duration: 35, warning: 3, message: 4, fade: .65,
+  call: { first: 6, interval: 14, near: 6, fade: .48, volume: 1.4,
+    line: { says: 'Cipe? Over here...', mood: 'shy' } },
   spawn: [22, 30], radius: .38, edge: 2.5, tries: 96, turn: 7,
   search: [1.55, 2.25, 3.2], chase: [3.6, 5.3, 7.1], keepAway: 13,
   wander: [9, 24], arrive: .65, rethink: 7, memory: 9, hearing: 34,

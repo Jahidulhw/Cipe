@@ -52,7 +52,8 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
   await pause()
   const driver = createDriver({ vehicle, random }), bits = createBits({ scene, dusk: vehicle.uniforms.dusk, ground, random })
   const bodies = await createToys({ scene, speaker, blood, pause, loadToy, crew: stockFor(laps) })
-  const hunt = createHunt({ scene, layout, look, random })
+  const hunt = createHunt({ scene, layout, look, random, sounds, say })
+  if (laps.length > 1) await hunt.prepare(pause)
   const balloon = createBalloon()
   scene.add(balloon.object)
 
@@ -481,7 +482,10 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
       bits.update(dt)
       speaker.update(cipe, yaw)
     },
-    pause(on) { speaker.pause(on) },
+    pause(on) {
+      speaker.pause(on)
+      hunt.voice.pause(on)
+    },
     leave() {
       hunt.dispose()
       look.blackout?.(0)

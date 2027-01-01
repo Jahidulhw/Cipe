@@ -1,8 +1,10 @@
-import { MathUtils } from 'three'
+import { MathUtils, Vector3 } from 'three'
 import { clownHunt as h } from '../config.js'
 import { createClown } from '../clown/rig.js'
 import { navigation } from '../world/monsters.js'
 import { collide, nextStep, segmentClear } from '../world/space.js'
+import { createVoice } from '../guide/voice.js'
+import { guide } from '../guide/settings.js'
 import { truck } from './settings.js'
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -27,7 +29,14 @@ export function site(layout, from, [near, far], random, avoid = []) {
   }
 }
 
-export function createHunt({ scene, layout, look, random }) {
+export function createHunt({ scene, layout, look, random, sounds, say }) {
+  const head = new Vector3()
+  const line = 'clown-call'
+  const voice = createVoice({ sounds, settings: {
+    ...guide, voice: { ...guide.voice, ...h.call },
+    lines: { [line]: h.call.line }, sounds: {},
+  } })
+  let nextCall
   const { boxes, terrain, half } = layout
   const rig = createClown({ ground: terrain.elevation })
   rig.root.visible = false
@@ -55,14 +64,27 @@ export function createHunt({ scene, layout, look, random }) {
     state.speed = Math.hypot(state.x - x, state.z - z) / dt
   }
 
+  function pose(dt, cipe, yaw) {
+    rig.update(dt, state)
+    rig.eyes(head)
+    if (time >= nextCall) {
+      nextCall += h.call.interval
+      const seconds = voice.say(line)
+      say(voice.caption.says, seconds + guide.voice.hold)
+    }
+    voice.update(dt, head, cipe, yaw)
+  }
+
   function stop() {
+    voice.stop()
     rig.root.visible = false
     light = shot = false
     look.flashlight?.(null, null, 0)
   }
 
   return {
-    state, rig, stop,
+    state, rig, stop, voice,
+    prepare: pause => voice.prepare(pause, [line]),
     get distance() { return distance },
     get light() { return light },
     get tracking() { return memory > 0 },
@@ -70,6 +92,7 @@ export function createHunt({ scene, layout, look, random }) {
     shot() { if (rig.root.visible) shot = true },
     start(lap, cipe) {
       index = lap
+      nextCall = index === h.search.length - 1 ? Infinity : h.call.first
       time = memory = rethink = retreat = 0
       light = shot = false
       nav ??= navigation(layout, boxes, h.radius)
@@ -79,7 +102,7 @@ export function createHunt({ scene, layout, look, random }) {
       rig.root.visible = true
       rig.update(0, state)
     },
-    update(dt, { cipe, view, pace = 0, sprinting }) {
+    update(dt, { cipe, yaw, view, pace = 0, sprinting }) {
       time += dt
       distance = gap(state, cipe)
       const heard = shot || (sprinting && pace > h.moving && distance < h.hearing)
@@ -95,7 +118,7 @@ export function createHunt({ scene, layout, look, random }) {
       }
       if (retreat > 0) {
         walk(dt, h.chase[index])
-        rig.update(dt, state)
+        pose(dt, cipe, yaw)
         return
       }
       if (heard || seen) {
@@ -112,7 +135,7 @@ export function createHunt({ scene, layout, look, random }) {
         memory = 0
       }
       walk(dt, memory > 0 ? h.chase[index] : h.search[index])
-      rig.update(dt, state)
+      pose(dt, cipe, yaw)
     },
     dispose() {
       stop()
