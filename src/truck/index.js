@@ -130,6 +130,8 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     let s = start, braked = false
     backwards = tail
     while (s < end - 0.004) {
+      // A cleared delivery hands the moving truck straight to the hunt.
+      if (phase === 'leaves' && path === loop && holds && !crew.left) return s
       const dt = yield
       let goal = top(s) * (1 - pace.flat * damage.flats)
       if (halt) goal = min(goal, sqrt(1.4 * pace.slower * (end - s)) + 0.04)
@@ -197,7 +199,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
   function* deliveriesRun() {
     yield* rest(start.after)
     while (true) {
-      yield* lap()
+      const fromStreet = yield* lap()
       if (index === laps.length - 1) {
         phase = 'gone'
         return
@@ -208,13 +210,13 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
       while (crew.left) yield
       save?.clearTruckLap(index + 1)
       trip.heal?.(truckChase.heal)
-      yield* blackout()
+      yield* blackout(fromStreet)
     }
   }
 
   // One silent circuit on the same road, then the usual pull-past and
   // reverse. The clock owns this pass, even with four flat tires.
-  function* blackout() {
+  function* blackout(fromStreet) {
     phase = 'hunt'
     const h = clownHunt
     hunt.start(index, cipe)
@@ -224,6 +226,10 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     balloon.object.visible = !burst
     answer = 0
     speaker.silence()
+    tune = engine = steam = null
+    running = false
+    motor = push = 0
+    Object.assign(vehicle.lights, { power: 0, brake: 0 })
     if (!index) say("He's not in the truck", h.message)
     let elapsed = 0
     function* travel(path, from, to, seconds, reverse = false) {
@@ -238,7 +244,22 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
         Object.assign(spot, path.at(next))
       })
     }
-    yield* travel(loop, begins, 2 * loop.length + loop.south(park.from), h.duration - h.pullPast - h.reverse)
+    const end = loop.length + loop.south(park.from)
+    const circuit = h.duration - h.pullPast - h.reverse
+    // If the last toy survived the drive, spend the spare time behind
+    // the school instead of crawling along the visible part of the road.
+    const cruise = Math.max(pace.speed, (end - fromStreet) / circuit)
+    const wait = Math.max(0, circuit - (end - fromStreet) / cruise)
+    if (wait > 0) {
+      yield* travel(loop, fromStreet, begins, (begins - fromStreet) / cruise)
+      speed = 0
+      yield* rest(wait, (_, dt) => {
+        elapsed += dt
+        look.blackout?.(smoothstep(elapsed, 0, h.fade))
+      })
+      fromStreet = begins
+    }
+    yield* travel(loop, fromStreet, end, (end - fromStreet) / cruise)
     yield* travel(past, 0, past.length, h.pullPast)
     yield* travel(back, 0, back.length, h.reverse, true)
     speed = push = 0
@@ -332,7 +353,8 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     from(horn, 'horn')
     starts()
     yield* follow(off, { top: () => park.off.speed })
-    yield* follow(loop, { start: loop.south(park.off.to), end: begins, top: allowed, halt: true })
+    const handoff = yield* follow(loop, { start: loop.south(park.off.to), end: begins, top: allowed, halt: true })
+    if (handoff !== undefined) return handoff
     // Out of sight behind the school it runs down once more.
     yield* rest(stop.runs * 1.5, share => { motor = lerp(1, 0.3, share) })
     hush()
@@ -344,6 +366,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     Object.assign(vehicle.lights, { power: 0, brake: 0 })
     vehicle.update(0, spot, {})
     vehicle.show(false)
+    return begins
   }
 
   // Its tune, its engine and the steam, wherever it is. A bit lower as it

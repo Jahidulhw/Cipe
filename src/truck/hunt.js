@@ -37,7 +37,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
     ...guide, voice: { ...guide.voice, ...h.call },
     lines: { [line]: h.call.line }, sounds: {},
   } })
-  let nextCall
+  let nextCall, silent
   const { boxes, terrain, half } = layout
   const { close } = h
   let beat, breath, leaning, sniffed, breathing
@@ -87,7 +87,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
   function pose(dt, cipe, yaw) {
     rig.update(dt, state)
     rig.eyes(head)
-    if (!leaning && time >= nextCall) {
+    if (!leaning && time >= nextCall && time <= h.duration - voice.clip(line).length) {
       nextCall += h.call.interval
       const seconds = voice.say(line)
       say(voice.caption.says, seconds + guide.voice.hold)
@@ -107,7 +107,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
       speaker.play('heartbeat', { volume: near })
       beat = MathUtils.lerp(...close.beat, near)
     }
-    if (index < h.search.length - 1 && breath <= 0 && !leaning) {
+    if (!silent && breath <= 0 && !leaning) {
       breathing = speaker.play('breath', { at: head, volume: near })
       breath = close.breath
     }
@@ -125,7 +125,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
     if (!sniffed && leaning >= close.sniff) {
       sniffed = true
       breathing?.stop()
-      if (index < h.search.length - 1) speaker.play('sniff', { at: head })
+      if (!silent) speaker.play('sniff', { at: head })
     }
     if (leaning >= close.leave) withdraw(cipe)
   }
@@ -184,13 +184,15 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
       active = true
       exposed = scare = 0
       index = lap
-      nextCall = index === h.search.length - 1 ? Infinity : h.call.first
+      silent = index === h.search.length - 1
+      nextCall = silent ? Infinity : h.call.first
       beat = breath = leaning = state.hunch = state.kneel = 0
       sniffed = false
       state.look = null
       time = memory = rethink = retreat = 0
+      goal = null
       light = shot = false
-      nav ??= navigation(layout, boxes, h.radius)
+      nav = navigation(layout, boxes, h.radius)
       Object.assign(state, site(layout, cipe, h.spawn, random), { speed: 0 })
       distance = gap(state, cipe)
       state.yaw = Math.atan2(cipe.x - state.x, cipe.z - state.z)
