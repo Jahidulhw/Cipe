@@ -13,7 +13,6 @@ const large = passenger(clown.monsters.brute, truckChase.windup.jack)
 // radians. The loop starts on the east side and parks along the south side.
 export const deliveries = {
   schoolyard: {
-    boxes: truckChase.boxes,
     street: { west: -36, east: 39.5, north: -47, south: 40.7, corner: 6 },
     start: { z: 5, after: 2.2 },
     // Leave the loop at x = from, pull past the stop, reverse to unload,
@@ -96,7 +95,6 @@ export const truck = {
     [-0.62, 1.74, 0.3], [0.62, 1.2, 0.1], [-0.06, 2.12, 0.75],
     [0.03, 1.14, -0.32], [0.57, 1.97, 0.25], [-0.46, 2.08, 0.13],
     ...truckChase.extraEyes,
-    ...truckChase.boxes.eyes,
   ],
   exit: { inside: -0.15, edge: -1.02, stuck: -0.8 },
 
@@ -119,7 +117,6 @@ export const truck = {
   // Each sound: how loud, how near it is at full volume, and how fast it
   // fades past that.
   sounds: {
-    hum: truckChase.boxes.hum,
     tune: [0.6, 11, 0.42], note: [0.7, 9, 0.5], engine: [0.3, 5, 0.7], brake: [0.34, 7, 0.6], beep: [0.32, 7, 0.5], horn: [0.75, 10, 0.4],
     knock: [0.85, 8, 0.4], bang: [0.9, 9, 0.4], burst: [1, 11, 0.35], slam: [0.9, 9, 0.4], creak: [0.4, 6, 0.6],
     clang: [0.6, 7, 0.4], punch: [0.75, 5, 0.5], smash: [0.7, 8, 0.4], tink: [0.5, 7, 0.4], blowout: [1, 12, 0.35], flap: [0.5, 5, 0.6], splat: [0.6, 5, 0.6],

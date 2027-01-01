@@ -8,7 +8,6 @@ import { clown } from '../src/clown/settings.js'
 import { guide } from '../src/guide/settings.js'
 import { pitch } from '../src/clown/synth.js'
 import { createGuest } from '../src/truck/index.js'
-import { landingSites, passengers } from '../src/truck/hunt.js'
 import { strikeTruck } from '../src/truck/hull.js'
 import { build } from '../src/truck/model.js'
 import { createLoop } from '../src/truck/route.js'
@@ -83,7 +82,7 @@ function fakeSound() {
 // The yard with the truck in it, as the game runs it, but without a picture.
 // Isolate the original delivery for the single-lap timing and damage tests.
 async function visit(options = {}) {
-  return encounter({ route: { ...deliveries.schoolyard, boxes: null }, laps: truck.laps.slice(0, 1), ...options })
+  return encounter({ laps: truck.laps.slice(0, 1), ...options })
 }
 
 async function encounter({ seed = 4, at = [-1.5, 29], sound = fakeSound(), dt = 1 / 60, layout = createLayout(seed, 1, yard), route, lighting, laps, save } = {}) {
@@ -106,7 +105,7 @@ async function encounter({ seed = 4, at = [-1.5, 29], sound = fakeSound(), dt = 
         it.time += dt
         sound.pass(dt)
         horde.update(dt, { player: cipe, hurt() { it.hurts++ } })
-        guest.update(dt, { cipe, yaw: it.yaw ?? 0, holding: it.holding })
+        guest.update(dt, { cipe, yaw: 0 })
         if (each?.()) return true
       }
       return false
@@ -775,8 +774,8 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
     }
     return guest.phase === 'gone'
   }))
-  assert.deepEqual(boarded, truck.laps.map(l => passengers(l.crew, 0)))
-  assert.deepEqual(boarded.map(list => list.length), [12, 13, 14, 15])
+  assert.deepEqual(boarded, truck.laps.map(l => l.crew))
+  assert.deepEqual(boarded.map(list => list.length), [9, 10, 11, 12])
   assert.ok(truck.dens.length >= Math.max(...boarded.map(list => list.length)), 'each passenger has a spot in the truck')
   assert.equal(stops.length, 4)
   assert.ok(stops.every(([x, z]) => Math.hypot(x - stops[0][0], z - stops[0][1]) < .01))
@@ -800,7 +799,7 @@ test('a survivor holds the next truck offscreen and pause freezes the changeover
   guest.start()
   assert.ok(it.until('between'))
   assert.equal(guest.lap, 1)
-  assert.equal(horde.list.length, truck.crew.length + 3)
+  assert.equal(horde.list.length, truck.crew.length)
   assert.equal(guest.vehicle.root.parent, null)
   assert.equal(it.shoot([0, 1.6, 30], [39.5, 1.6, 5]), null)
   it.run(8)
@@ -878,112 +877,4 @@ test('passengers share geometry but move and flash independently, can be shot, a
   horde.clear()
   guest.leave()
   assert.equal(scene.children.length, 0)
-})
-
-test('the route offers three reachable throws with no repeated landing on consecutive laps', () => {
-  const layout = createLayout(6, 1, yard), rng = createRandom(9)
-  layout.seal(true)
-  let previous = []
-  for (let i = 0; i < 100; i++) {
-    const sites = landingSites(layout, previous, rng)
-    assert.equal(sites.length, 3)
-    for (const site of sites) {
-      assert.ok(Number.isFinite(layout.reach[layout.grid.index(site.x, site.z)]))
-      assert.ok(previous.every(p => gap(p, site) >= truckChase.boxes.apart))
-      assert.ok(segmentClear(layout.boxes, site.x, site.z, site.x, site.z, player.radius))
-    }
-    previous = sites
-  }
-  assert.deepEqual([0, 1, 2, 3].map(n => passengers(truck.crew, n).length), [12, 10, 8, 6])
-  assert.deepEqual(passengers(['rabbit', 'puppet', 'jack'], 3), ['rabbit', 'jack'])
-})
-
-test('shoot, hold, trap warning, landing, ammo, then clean up and start fresh', async () => {
-  const it = await encounter(), { guest, cipe, horde, trip } = it
-  const { hunt, speaker } = guest
-  let ammo = 0
-  trip.ammo = n => { ammo += n; return true }
-  guest.start()
-  assert.ok(it.run(30, () => hunt.boxes.every(b => b.live)))
-  assert.equal(guest.objective.status, 'Music boxes 0/3')
-  const trapped = hunt.boxes.find(b => b.trap)
-  const safe = hunt.boxes.filter(b => !b.trap)
-  assert.equal(safe.length, 2)
-  assert.equal(speaker.playing.filter(name => name === 'hum').length, 3)
-  assert.ok(it.shoot(cipe.toArray(), safe[0].site.toArray(), { target: safe[0].target }))
-  assert.equal(safe[0].target.hit(), false)
-  assert.equal(guest.objective.status, 'Music boxes 1/3')
-  Object.assign(cipe, { x: trapped.site.x, z: trapped.site.z + 1 })
-  it.run(.1)
-  assert.ok(!trapped.song.playing && it.count('ratchet') === 1)
-  assert.equal(horde.list.length, 0)
-  it.holding = true
-  it.run(.3)
-  assert.ok(hunt.prompt > 0 && hunt.prompt < 1)
-  it.holding = false
-  it.run(.05)
-  assert.equal(hunt.prompt, 0)
-  it.holding = true
-  it.run(.6)
-  assert.equal(hunt.count, 2)
-  assert.equal(ammo, 0)
-  assert.equal(horde.list.length, 1)
-  assert.ok(hunt.toy.shielded && hunt.toy.up > 0)
-  it.run(1)
-  assert.equal(horde.list.length, 1)
-  assert.ok(!hunt.toy.shielded && !hunt.toy.led)
-  assert.ok(safe[1].target.hit())
-  assert.equal(ammo, 6)
-  assert.ok(it.until('parks'))
-  assert.equal(guest.crew.inside.length, 6)
-  assert.ok(!hunt.active && !speaker.playing.includes('hum') && hunt.prompt === null)
-  assert.ok(hunt.boxes.every(b => !b.mesh.visible && !b.glow.visible))
-  horde.clear()
-  guest.leave()
-  assert.ok(hunt.boxes.every(b => !trip.targets.includes(b.target)))
-  const again = await encounter()
-  again.guest.start()
-  again.run(.1)
-  assert.equal(again.guest.hunt.count, 0)
-  assert.equal(again.guest.hunt.toy, null)
-  again.guest.leave()
-})
-
-test('one watcher, ten seconds of warning, three throws and a fresh count per delivery', async () => {
-  const it = await encounter(), { guest, horde } = it
-  const { hunt } = guest
-  let seen = false, gone = false, start = 0, previous = '', warning = 0
-  const waits = [], waves = []
-  guest.start()
-  assert.ok(it.run(400, () => {
-    if (hunt.watcher.root.visible) {
-      assert.ok(!gone)
-      seen = true
-      it.yaw = Math.PI
-    } else if (seen) {
-      gone = true
-      it.yaw = 0
-    }
-    if (guest.phase === 'leaves' && previous !== 'leaves') start = it.time
-    if (it.said.at(-1) === "It's coming back" && !warning) {
-      warning = it.time
-      assert.equal(hunt.boxes.filter(b => b.live).length, 3)
-      assert.equal(hunt.count, 0)
-      for (const b of hunt.boxes.slice(0, hunt.lap - 1)) b.target.hit()
-    }
-    if (guest.phase === 'parks' && previous !== 'parks') {
-      assert.ok(Math.abs(it.time - warning - 10) < .05)
-      waits.push(it.time - start)
-      waves.push(guest.crew.inside.length)
-      assert.ok(hunt.boxes.every(b => !b.live))
-    }
-    if (guest.phase === 'stands') warning = 0
-    previous = guest.phase
-    for (const m of [...horde.list]) if (!m.led) horde.hit(m, 999, 0, 1, 0)
-    return guest.phase === 'gone'
-  }))
-  assert.ok(seen && gone)
-  assert.deepEqual(waves, [12, 11, 10, 9])
-  assert.ok(waits.every(t => t <= 41), waits.join(', '))
-  guest.leave()
 })

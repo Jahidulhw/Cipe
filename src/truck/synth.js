@@ -1,6 +1,5 @@
 import { recipes as his, air, level, make, pitch, rate, read, ring, wave } from '../clown/synth.js'
 import { guide } from '../guide/settings.js'
-import { hum } from '../guide/babble.js'
 import { createRandom } from '../world/random.js'
 import { truck } from './settings.js'
 
@@ -11,7 +10,6 @@ const tau = 2 * PI
 const each = (count, sound) => Array.from({ length: count }, (_, i) => () => sound(i + 1))
 
 export const recipes = {
-  hum: () => level(hum(guide.tune.phrases[0], guide.tune.beat, guide.voice.moods[guide.tune.mood]), truck.sounds.hum[0]),
   tune: pause => tune(pause),
   note: () => note(),
   engine: () => engine(),

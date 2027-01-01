@@ -157,8 +157,6 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
           root.scale.setScalar(1)
         }
         root.visible = true
-        toy.alive = true
-        root.scale.setScalar(m.size ?? 1)
         root.position.set(m.x, m.y, m.z)
         root.rotation.y = m.facing
         shadow.visible = !m.up
@@ -186,7 +184,6 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
         return hit === parts.head || hit?.parent === parts.head
       },
       remove(m) {
-        toy.alive = false
         shadow.visible = false
         paint.hide.emissive.setHex(hitColor)
         if (!m.dead) { root.visible = false; return }
@@ -200,11 +197,11 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
     }
   }
 
-  // A box can spring its trap during the previous truck's departure.
+  // Only called between deliveries when the last passenger is dead.
   // The next sync resets the fall, and the jack pops up afresh.
   makeBody.restock = () => {
     for (const toy of all) {
-      toy.claimed = Boolean(toy.alive)
+      toy.claimed = false
       toy.released = null
     }
   }
