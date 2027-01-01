@@ -1,11 +1,12 @@
 import { MathUtils, Vector3 } from 'three'
 import { createBalloon } from '../clown/balloon.js'
-import { door, room, truckChase } from '../config.js'
+import { door, monsters, room, truckChase } from '../config.js'
 import { nearness } from '../keepsake.js'
 import { segmentClear } from '../world/space.js'
 import { createSpeaker } from '../world/speaker.js'
 import { createBits } from './bits.js'
-import { createCrew } from './crew.js'
+import { createCrew, springTrap } from './crew.js'
+import { createHunt, passengers } from './hunt.js'
 import { createDamage } from './damage.js'
 import { createDriver } from './driver.js'
 import { rayBall } from './hull.js'
@@ -45,12 +46,16 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
   const speaker = speakers.get(sounds)
   const outside = doorSong(speaker, save)
   await speaker.prepare(pause)
-  const eyes = max(...laps.map(({ crew }) => crew.length))
+  const loads = route.boxes ? laps.map(({ crew }) => ({ crew: passengers(crew, 0) })) : laps
+  const eyes = max(...loads.map(({ crew }) => crew.length))
   const vehicle = await createVehicle({ scene, look, ground, eyes, pause, random })
   vehicle.show(true)
   await pause()
   const driver = createDriver({ vehicle, random }), bits = createBits({ scene, dusk: vehicle.uniforms.dusk, ground, random })
-  const bodies = await createToys({ scene, speaker, blood, pause, loadToy, crew: stockFor(laps) })
+  const stock = stockFor(loads)
+  // A previous trap may still be alive when the next box opens.
+  if (route.boxes) stock.push(route.boxes.trap.type, route.boxes.trap.type)
+  const bodies = await createToys({ scene, speaker, blood, pause, loadToy, crew: stock })
   const balloon = createBalloon()
   scene.add(balloon.object)
 
@@ -81,12 +86,13 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
   const from = (at, name, options) => speaker.play(name, { at: { x: at.x, y: at.y, z: at.z }, ...options })
 
   const damage = createDamage({ vehicle, driver, bits, speaker, say, random, getCrew: () => crew, mocks() { answer = truck.hits.head + 0.25 } })
-  let index = 0
-  const board = () => createCrew({
-    vehicle, trip, bodies, speaker, bits, horn, random, spots, ground, crew: laps[index].crew,
+  let index = 0, warned = false, ambush = null
+  const board = (names = laps[index].crew) => createCrew({
+    vehicle, trip, bodies, speaker, bits, horn, random, spots, ground, crew: names,
     assisted: save?.truckDeaths(index + 1) >= truckChase.deaths,
   })
   let crew = board()
+  const left = () => crew.left + (ambush && !ambush.dead ? 1 : 0)
   trip.targets.push(damage.target)
   // His balloon is tied on at the back.
   trip.targets.push({
@@ -102,6 +108,14 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
       return true
     },
   })
+
+  const hunt = route.boxes && createHunt({
+    scene, layout, trip, vehicle, speaker, bits, random, say,
+    jump: (site, lap) => springTrap(site, {
+      trip, bodies, ground, speaker, assisted: save?.truckDeaths(lap) >= truckChase.deaths,
+    }),
+  })
+  const { wait } = truckChase
 
   // How fast it may go there: slower in time for a corner, and faster where
   // nobody sees it.
@@ -127,7 +141,14 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     let s = start, braked = false
     backwards = tail
     while (s < end - 0.004) {
-      const dt = yield
+      let dt = yield
+      if (hunt?.active && path === loop && hunt.hidden(spot)) {
+        const remaining = wait.target - wait.warning - hunt.elapsed - (halt ? stop.runs * wait.runDown : 0)
+        const budget = max(wait.step, remaining)
+        const needed = (end - s) / budget
+        const scale = needed / (pace.corner * (1 - pace.flat * damage.flats))
+        dt *= clamp(scale, 1, wait.boost)
+      }
       let goal = top(s) * (1 - pace.flat * damage.flats)
       if (halt) goal = min(goal, sqrt(1.4 * pace.slower * (end - s)) + 0.04)
       const before = speed
@@ -144,6 +165,41 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     if (!halt) return
     speed = push = 0
     backwards = false
+  }
+  // From behind the school to the gate. Sample the same corner and braking
+  // profile once, so a flat tire or a slow frame cannot move the warning.
+  function* approach() {
+    const end = loop.length + loop.south(park.from)
+    const road = [begins]
+    let v = speed
+    for (let s = begins; s < end;) {
+      const goal = allowed(s) * (1 - pace.flat * damage.flats)
+      v += clamp(goal - v, -pace.slower * wait.step, pace.faster * wait.step)
+      s = min(end, s + v * wait.step)
+      road.push(s)
+    }
+    warned = true
+    say("It's coming back", wait.warning)
+    tune?.to(wait.volume, wait.rise)
+    // Only compress the beginning behind the building. The last stretch
+    // plays at ordinary speed, including the effects of damaged tires.
+    const duration = (road.length - 1) * wait.step
+    const hidden = wait.warning - wait.coast
+    yield* rest(wait.warning, share => {
+      const t = share * wait.warning
+      const elapsed = t + (duration - wait.warning) * min(1, t / hidden)
+      const f = clamp(elapsed / wait.step, 0, road.length - 1), i = Math.floor(f)
+      const s = lerp(road[i], road[i + 1] ?? end, f - i)
+      // The final sample is clipped at the gate. Keep the incoming speed
+      // for the parking curve instead of treating that as sudden braking.
+      speed = i === road.length - 1 ? v : (road[i] - road[max(0, i - 1)]) / wait.step
+      along = s
+      Object.assign(spot, loop.at(s))
+    })
+    warned = false
+    tune?.to(1, wait.rise)
+    hunt.finish()
+    crew = board(passengers(laps[index].crew, hunt.count))
   }
   // The engine and the tune, with the lights.
   function starts() {
@@ -192,6 +248,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
   }
 
   function* deliveriesRun() {
+    hunt?.begin(1)
     yield* rest(start.after)
     while (true) {
       yield* lap()
@@ -202,10 +259,11 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
       // Wait off the road until every toy is accounted for. Never unlock
       // the bedroom during an empty stretch between two deliveries.
       phase = 'between'
-      while (crew.left) yield
+      while (left()) yield
       save?.clearTruckLap(index + 1)
       trip.heal?.(truckChase.heal)
       index++
+      ambush = null
       bodies.restock()
       crew = board()
       vehicle.show(true)
@@ -213,7 +271,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
       honked = false
       greeted = 0
       gap = null
-      say(laps[index].memory, 5)
+      if (!hunt) say(laps[index].memory, 5)
     }
   }
 
@@ -223,7 +281,11 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     starts()
     // On later laps the departure from the previous stop already covered
     // three sides of the loop. Go straight to the next stop.
-    yield* follow(loop, { start: begins, end: (index ? 1 : 2) * loop.length + loop.south(park.from), top: allowed })
+    if (hunt) {
+      if (!index) yield* follow(loop, { start: begins, end: begins + loop.length, top: allowed })
+      along = begins
+      yield* approach()
+    } else yield* follow(loop, { start: begins, end: (index ? 1 : 2) * loop.length + loop.south(park.from), top: allowed })
     // Past the gate, and back again with its doors to the yard.
     phase = 'parks'
     yield* follow(past, { top: () => park.past.speed, halt: true })
@@ -255,11 +317,13 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
       yield* rest(wait)
     }
     phase = 'opens'
+    ambush = hunt?.toy
     flings()
     yield* rest(stop.eyes.after)
     while (crew.look()) yield* rest(stop.eyes.every)
     yield* rest(stop.first)
     while (crew.inside.length) {
+      while (trip.list.length >= monsters.max) yield
       if (crew.inside.length === 1) yield* rest(stop.last)
       crew.send(cipe)
       yield* rest(laps[index].gaps?.[crew.out.length - 1] ?? stop.every)
@@ -267,9 +331,13 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     while (crew.out.some(m => m.led && !m.dead)) yield
     holds = index < laps.length - 1
     phase = 'waits'
-    for (let waited = 0; waited < stop.waits && crew.left > stop.left;) waited += yield
+    for (let waited = 0; waited < stop.waits && left() > stop.left;) waited += yield
     // He winds it up again.
     phase = 'leaves'
+    if (hunt && holds) {
+      hunt.begin(index + 2)
+      say(laps[index + 1].memory, 5)
+    }
     winding = 1
     from(vehicle.world(way.fromArray(build.key), way), 'ratchet')
     shuts()
@@ -281,7 +349,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     yield* follow(off, { top: () => park.off.speed })
     yield* follow(loop, { start: loop.south(park.off.to), end: begins, top: allowed, halt: true })
     // Out of sight behind the school it runs down once more.
-    yield* rest(stop.runs * 1.5, share => { motor = lerp(1, 0.3, share) })
+    yield* rest(stop.runs * wait.runDown, share => { motor = lerp(1, 0.3, share) })
     hush()
     engine?.stop(0.4)
     steam?.stop(0.5)
@@ -305,7 +373,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     tick = 0.07
     const hid = !segmentClear(walls, cipe.x, cipe.z, horn.x, horn.z)
     if (motor > 0 && !tune?.playing) {
-      tune = speaker.play('tune', { at: horn, loop: true, rise: 0.9, below: hid ? truck.tune.wall : truck.tune.open })
+      tune = speaker.play('tune', { at: horn, loop: true, rise: 0.9, volume: warned ? wait.volume : 1, below: hid ? truck.tune.wall : truck.tune.open })
       behind = hid
     }
     if (hid !== behind) {
@@ -372,7 +440,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
   vehicle.update(0, spot, {})
   driver.update(0, { cipe })
   return {
-    vehicle, driver, damage, bits, speaker, bodies, balloon, loop,
+    vehicle, driver, damage, bits, speaker, bodies, balloon, loop, hunt,
     get crew() { return crew },
     get lap() { return index + 1 },
     lapCount: laps.length,
@@ -380,6 +448,10 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     get holds() { return holds },
     get waiting() { return phase === 'opens' ? crew.inside.length : 0 },
     get objective() {
+      if (hunt?.active) return {
+        title: `Lap ${hunt.lap} / ${laps.length}`,
+        status: `Music boxes ${hunt.count}/${hunt.boxes.length}`,
+      }
       const title = laps.length === 1 ? 'Wind-Up Ices' : `Lap ${index + 1} / ${laps.length}`
       if (phase === 'drives') {
         if (index || along >= loop.length + begins) return { title, status: cues.return ?? 'He’s coming back' }
@@ -393,9 +465,9 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
         if (emerging) return { title, status: truck.monsters[emerging.type].name }
         return { title, status: crew.inside[0].lit ? 'Eyes in the dark' : 'Watch the doors' }
       }
-      const left = crew.left
-      if (!left && holds && phase === 'leaves') return { title, status: 'Lap clear · He’s circling back' }
-      return { title, status: left ? `${left} ${left === 1 ? 'toy' : 'toys'} left` : 'Listen…' }
+      const alive = left()
+      if (!alive && holds && phase === 'leaves') return { title, status: 'Lap clear · He’s circling back' }
+      return { title, status: alive ? `${alive} ${alive === 1 ? 'toy' : 'toys'} left` : 'Listen…' }
     },
     get phase() { return phase },
     get speed() { return speed },
@@ -407,8 +479,9 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
       script ??= deliveriesRun()
     },
     // cipe is where Cipe's eyes are, and yaw the way he faces.
-    update(dt, { cipe: eyes, yaw }) {
+    update(dt, { cipe: eyes, yaw, view, holding }) {
       cipe.copy(eyes)
+      hunt?.view(cipe, yaw, view)
       if (fresh && !--fresh) for (const node of skipped) node.frustumCulled = true
       if (dt > 0) {
         time += dt
@@ -420,12 +493,14 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
       }
       crew.update(dt)
       if (phase !== 'gone' && phase !== 'between') moves(dt)
+      hunt?.update(dt, spot, holding)
       bodies.update(dt)
       bits.update(dt)
       speaker.update(cipe, yaw)
     },
     pause(on) { speaker.pause(on) },
     leave() {
+      hunt?.dispose()
       speaker.silence()
       bodies.dispose()
       driver.dispose()

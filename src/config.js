@@ -455,6 +455,29 @@ export const yard = {
 // Only the truck's passengers. Speed and damage scale the clown's two
 // body types, before the usual door and elapsed-time speed multipliers.
 export const truckChase = {
+  // Time to the gate. Only advance the road clock faster outside the view.
+  wait: {
+    target: 40, warning: 10, volume: 2, rise: 1.2, boost: 10, margin: 4,
+    sight: 1.3, halfFov: 1.2, step: 1 / 60, coast: 7, runDown: 1.5,
+  },
+  boxes: {
+    // First pass and departure tosses start on the south side. The other
+    // two go over the west net. Each row lists alternative landing sites.
+    firstX: 9, nextX: -12, westZ: [18, -3],
+    sites: [
+      [[-10, 26], [-16, 27], [-6, 25], [-13, 23]],
+      [[-22, 17], [-17, 14], [-21, 11], [-14, 18]],
+      [[-18, -5], [-22, -1], [-15, -8], [-20, -10]],
+    ],
+    apart: 4, clear: 1.5, arc: 7, flight: 1.25, release: [0, 2.4, -1],
+    reach: 2, hold: .55, radius: [.56, .48, .49], centre: .39,
+    hum: [.68, 4, 1.3], tempo: .77, wobble: .047, drift: 1.7, bend: .1,
+    pulse: 3, glow: .45, flicker: .12, tint: 0xffb650, glowRadius: 1.32,
+    trap: { near: 4.6, delay: .65, leap: .58, height: 1.45, type: 'rabbit', start: .12, warning: 1.55 },
+    watch: { after: 8, near: 20, far: 38, height: 1.5, facing: .75, stride: 4, retry: .25 },
+    minimum: 2, missed: ['balloon', 'rabbit', 'puppet'], ammo: 6,
+    eyes: [[-.65, 1.12, .42], [.33, 1.9, .56], [-.12, 1.48, .12]],
+  },
   outside: { volume: .26, rise: 1.1, speed: .92, fade: .35, depth: .4 },
   speed: 1.12, damage: 1.15,
   extra: ['puppet', 'balloon', 'rabbit'], // before the last jack on every lap

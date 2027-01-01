@@ -8,21 +8,50 @@ const { atan2, hypot, max, sin } = Math
 // The first notes of the guide's tune, one for each.
 const notes = [-5, 0, 2, 4, 0, -3]
 
+// Box toys and passengers share the same limit on simultaneous blows.
+function canAttack(trip) {
+  let active = 0
+  for (const m of trip.list) if (!m.dead && (m.winding || m.impact)) active++
+  return active < truckChase.attackers
+}
+
+export function springTrap(site, { trip, bodies, ground, speaker, assisted }) {
+  const { trap } = truckChase.boxes
+  const spec = passengerStats(trap.type, assisted)
+  const floor = ground(site.x, site.z)
+  const m = trip.place(trap.type, site, bodies(trap.type), {
+    spec, shielded: true, size: trap.start, y: site.y, up: site.y - floor,
+    canAttack: () => canAttack(trip),
+  })
+  speaker.play('cork', { at: site })
+  m.led = () => {
+    const t = Math.min(1, m.age / trap.leap)
+    m.up = (1 - t) * (site.y - floor + 4 * trap.height * t)
+    m.y = floor + m.up
+    m.size = lerp(trap.start, 1, t)
+    m.raise = sin(Math.PI * t)
+    if (t < 1) return
+    m.shielded = false
+    m.led = null
+    m.cooldown = spec.windup
+    speaker.play('land', { at: site })
+  }
+  return m
+}
+
+function passengerStats(type, assisted) {
+  const base = truck.monsters[type], { retry } = truckChase
+  return assisted ? { ...base, speed: base.speed * retry, damage: base.damage * retry } : base
+}
+
 // Who is in the back of the truck: first their eyes, and then all of them,
 // one after another. trip puts them into the fight.
 export function createCrew({ vehicle, trip, bodies, speaker, bits, horn, spots, ground, crew, assisted = false, random = Math.random }) {
   const { hop, dens, exit, stop } = truck
-  const { attackers, flanks, retry } = truckChase
+  const { flanks } = truckChase
   const inside = crew.map((type, i) => ({ type, i, den: dens[i % dens.length], lit: 0, blink: 1 + 2 * random() })), out = []
   const edge = new Vector3(), deep = new Vector3(), here = new Vector3()
   const taken = []
-
-  // Reserve a place from the first warning through the end of the strike.
-  function canAttack() {
-    let active = 0
-    for (const m of out) if (!m.dead && (m.winding || m.impact)) active++
-    return active < attackers
-  }
 
   // The best place to land that nobody is standing on, and never on Cipe. The
   // ones that were used longest ago come first.
@@ -121,10 +150,9 @@ export function createCrew({ vehicle, trip, bodies, speaker, bits, horn, spots, 
       if (!one) return null
       const big = one.type === 'jack', spot = choose(player)
       const at = vehicle.world(here.set(one.den[0], hop.floor, exit.inside))
-      const base = truck.monsters[one.type]
-      const spec = assisted ? { ...base, speed: base.speed * retry, damage: base.damage * retry } : base
+      const spec = passengerStats(one.type, assisted)
       const m = trip.place(one.type, at, bodies(one.type), {
-        spec, shielded: true, canAttack, flank: flanks[one.i % flanks.length],
+        spec, shielded: true, canAttack: () => canAttack(trip), flank: flanks[one.i % flanks.length],
         age: 5, up: at.y - ground(at.x, at.z), y: at.y, shade: 0.03, den: one.den,
       })
       m.led = lead(m, spot, player, big)

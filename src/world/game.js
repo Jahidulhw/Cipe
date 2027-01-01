@@ -274,6 +274,10 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       spawn: type => w.horde.spawn(camera.position, visibleFrom(viewNow()), type),
       place: (type, at, body, how) => w.horde.place(type, at, camera.position, body, how),
       heal(amount) { w.health = Math.min(combat.health, w.health + amount) },
+      ammo(rounds) {
+        const id = currentId()
+        return save.addAmmo(save.isEquipped(id) ? id : save.loadout[0], rounds)
+      },
       get alive() { return w.horde.list.filter(m => Number.isFinite(m.health)).length },
       get list() { return w.horde.list },
       strike,
@@ -1386,7 +1390,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     built.update(dt, run.locked)
     const told = busy() ? null : w.story?.update(dt, { cipe: camera.position, yaw: camera.rotation.y, view })
     if (w.story) hud.fade(Math.max(fade, w.story.body.dark))
-    w.guest?.update(busy() ? 0 : dt, { cipe: camera.position, yaw: camera.rotation.y })
+    w.guest?.update(busy() ? 0 : dt, {
+      cipe: camera.position, yaw: camera.rotation.y, view, holding: controls.active() && keys.has('KeyE'),
+    })
     w.blood?.update(dt, camera.position, w.pace, w.air)
     if (told === 'end') explain()
     if (told === 'finished') {
@@ -1414,6 +1420,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     hud.ammo(id, held ? held.loaded : null, held ? held.reserve : null, held ? held.reloadShare : 0)
     const { ask = '', share = null, key = 'E', seat = null } = w.story?.body ?? {}
     if (!controls.active()) hud.prompt('')
+    else if (w.guest?.hunt?.prompt != null) hud.prompt('Hold to smash', w.guest.hunt.prompt, 'E', true)
     else if (ask) hud.prompt(ask, share, key, true)
     else if (seat && w.posture.sit === 1) hud.prompt('Get up', null, 'E', true)
     else hud.prompt('')

@@ -193,6 +193,12 @@ export function createSave(storage = null) {
       data.coins += Math.floor(amount)
       changed()
     },
+    addAmmo(id, rounds) {
+      if (!save.owns(id) || !Number.isInteger(rounds) || rounds <= 0) return false
+      data.ammo[id] = save.ammo(id) + rounds
+      changed()
+      return true
+    },
     useAmmo(id, rounds = 1) {
       if (!save.owns(id)) return
       data.ammo[id] = Math.max(0, save.ammo(id) - rounds)
