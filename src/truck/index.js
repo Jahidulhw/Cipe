@@ -215,6 +215,10 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
       return
     }
     yield* rest(start.after)
+    yield* remaining()
+  }
+
+  function* remaining() {
     while (true) {
       yield* lap()
       if (index === laps.length - 1) {
@@ -316,6 +320,11 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     crossing = backwards = false
     speed = push = 0
     index++
+    yield* ready()
+  }
+
+  function* ready() {
+    const h = clownHunt
     bodies.restock()
     crew = board()
     gap = null
@@ -324,7 +333,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     warning = h.warning
     vehicle.lights.chase = 1
     starts()
-    say(laps[index].memory, h.warning)
+    say(laps[index].memory ?? truck.monsters[laps[index].crew[0]].name, h.warning)
     yield* rest(h.warning, share => {
       warning = h.warning * (1 - share)
       const count = Math.floor(share * crew.inside.length)
@@ -334,6 +343,39 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     hush()
     running = false
     phase = 'opens'
+  }
+
+  // Reuse the loaded yard, vehicle and pool even if the truck already left.
+  function* retryWave() {
+    yield* ready()
+    yield* remaining()
+  }
+
+  function restart() {
+    for (const m of [...trip.list]) {
+      m.dismissed = true
+      trip.dismiss(m)
+    }
+    hunt.stop()
+    speaker.silence()
+    tune = engine = steam = null
+    later.length = 0
+    holds = true
+    crossing = backwards = false
+    speed = push = winding = lamp = answer = 0
+    look.blackout?.(0)
+    driver.appear(1)
+    vehicle.show(true)
+    balloon.object.visible = !burst
+    vehicle.uniforms.cabin.value = 1
+    vehicle.door.goal = 0
+    vehicle.door.open.fill(0)
+    vehicle.door.speed.fill(0)
+    for (const eye of vehicle.stares) eye.on = 0
+    Object.assign(spot, back.at(back.length))
+    vehicle.update(0, spot, {})
+    script = retryWave()
+    script.next()
   }
 
   function* arrival() {
@@ -379,7 +421,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
   }
 
   function* lap() {
-    if (!index) yield* arrival()
+    if (!index && phase !== 'opens') yield* arrival()
     while (crew.inside.length) {
       if (crew.inside.length === 1) yield* rest(stop.last)
       crew.send(cipe)
@@ -521,7 +563,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
       if (phase === 'dimming') return { title, status: 'Listen…' }
       if (phase === 'return') return { title, status: 'He’s coming back' }
       if (phase === 'hunt' || phase === 'listening') return { title: 'Clown Hunt', status: hunt.light ? 'F · Light off' : 'Walk quietly · F for light' }
-      if (index && phase === 'stands') return { title, status: `Get ready · ${Math.ceil(warning)}` }
+      if (warning && phase === 'stands') return { title, status: `Get ready · ${Math.ceil(warning)}` }
       if (phase === 'drives') {
         if (index || along >= loop.length + begins) return { title, status: cues.return ?? 'He’s coming back' }
         if (along >= loop.length + loop.south(park.from)) return { title, status: cues.lap ?? 'He’s circling around' }
@@ -542,7 +584,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     get speed() { return speed },
     // The flower follows the clown, even when he is away from the cab.
     get near() { return phase === 'hunt' ? nearness(hunt.distance) : ['between', 'gone'].includes(phase) ? 0 : nearness(far) },
-    outside,
+    outside, restart,
     start() {
       outside(false)
       script ??= deliveriesRun()

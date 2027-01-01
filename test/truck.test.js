@@ -869,6 +869,22 @@ test('a survivor holds the truck at the gate and pause freezes the changeover', 
   assert.equal(it.scene.children.length, 0)
 })
 
+test('retry restocks only the current delivery, even after the final departure', async () => {
+  const it = await encounter({ dt: 1/30 }), { guest, horde } = it
+  guest.start()
+  for (const [i, lap] of truck.laps.entries()) {
+    assert.ok(it.until(i === truck.laps.length - 1 ? 'gone' : 'between'))
+    guest.restart()
+    assert.equal(guest.lap, i + 1)
+    assert.equal(horde.list.length, 0)
+    assert.ok(guest.holds && guest.vehicle.root.parent)
+    assert.ok(it.run(20, () => horde.list.length === lap.crew.length && !horde.list.some(m => m.led)))
+    assert.deepEqual(horde.list.map(m => m.type), lap.crew)
+    for (const m of [...horde.list]) horde.hit(m, 999, 1, 0, 0)
+  }
+  guest.leave()
+})
+
 test('the four exported toys have painted, articulated geometry and match their combat height', async () => {
   for (const [type, spec] of Object.entries(truck.monsters)) {
     const model = await loadToy(type)

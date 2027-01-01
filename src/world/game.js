@@ -586,13 +586,28 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     lastEye.copy(camera.position)
   }
 
+  function restartWave() {
+    const { x, z, yaw } = w.layout.spawn
+    standAt({ x, z, yaw })
+    w.guest.restart()
+    w.health = combat.health
+    w.hurtSafe = w.push.x = w.push.z = w.air = w.rise = w.punchWait = w.dodgeWait = 0
+    w.dodge = w.punch = null
+    w.boomReady = w.trigger = false
+    for (const gun of w.guns.values()) gun.cancelBurst()
+    setAim(false)
+    stamina.reset()
+    fadeTo(0, null)
+  }
+
   // Wake up in bed with nothing he carried.
   function blackout() {
     if (busy()) return
+    if (w.guest) return fadeTo(1, restartWave)
     fadeTo(1, () => {
       const alone = Boolean(w.story?.over)
       if (alone) save.escapeAt('')
-      if (w.story?.finale || (w.guest && save.chapter !== 'free')) {
+      if (w.story?.finale) {
         rotation.choose(w.layout.map)
         doorsOpened = w.level
       } else chooseChapter()
