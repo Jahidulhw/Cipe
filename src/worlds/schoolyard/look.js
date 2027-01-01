@@ -38,6 +38,12 @@ export async function buildLook(scene, layout, renderer, pause, low) {
   let elapsed = 0, hunting = false
   return {
     uniforms: b.uniforms,
+    flower(eye, yaw, glow) {
+      const { hand, forward, power } = clownHunt.voices
+      const point = b.uniforms.petal.value
+      if (!glow) { point.w = 0; return }
+      point.set(eye.x - forward * Math.sin(yaw), eye.y - hand, eye.z - forward * Math.cos(yaw), glow * power)
+    },
     flashlight(eye, view, power) {
       const { beamFrom, beamAim } = b.uniforms
       torch.intensity = power * beam.lampPower
@@ -57,10 +63,10 @@ export async function buildLook(scene, layout, renderer, pause, low) {
       order.sort((a, b) => distance(b) - distance(a))
     },
     blackout(amount, seconds, event) {
-      const red = event === 'statues'
+      const red = event === 'statues', dark = event === 'voices'
       const { moon, midnight } = b.uniforms
-      moon.value.setHex(red ? statues.moon : clownHunt.night).convertLinearToSRGB()
-      midnight.value.setHex(red ? statues.sky : clownHunt.sky).convertLinearToSRGB()
+      moon.value.setHex(dark ? 0 : red ? statues.moon : clownHunt.night).convertLinearToSRGB()
+      midnight.value.setHex(dark ? 0 : red ? statues.sky : clownHunt.sky).convertLinearToSRGB()
       for (const [rank, i] of order.entries()) {
         if (seconds === undefined) {
           power[i] = 1 - amount
@@ -75,8 +81,8 @@ export async function buildLook(scene, layout, renderer, pause, low) {
       const t = b.uniforms.dusk.value
       ambient.color.copy(skyLight).lerp(redSky, red ? amount : 0)
       key.color.copy(sunLight).lerp(redSun, red ? amount : 0)
-      ambient.intensity = MathUtils.lerp(1.65 - .55*t, red ? statues.intensity : clownHunt.ambient, amount)
-      key.intensity = MathUtils.lerp(1.95 - 1.51*t, clownHunt.key, amount)
+      ambient.intensity = MathUtils.lerp(1.65 - .55*t, dark ? 0 : red ? statues.intensity : clownHunt.ambient, amount)
+      key.intensity = MathUtils.lerp(1.95 - 1.51*t, dark ? 0 : clownHunt.key, amount)
     },
     dusk() { hunting = true },
     update(dt) {

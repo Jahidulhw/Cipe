@@ -59,6 +59,9 @@ export function builder(scene, textures, low) {
     sun: { value: new Vector3(...yard.sun).normalize() },
     shadow: { value: null }, lightView: { value: new Matrix4() }, texel: { value: 1 / size },
     beamFrom: { value: new Vector3() }, beamAim: { value: new Vector4(0, 0, 0, 0) },
+    petal: { value: new Vector4(0, 0, 0, 0) },
+    petalTint: { value: new Color(clownHunt.voices.light).convertLinearToSRGB() },
+    petalRange: { value: clownHunt.voices.radius },
     beamTint: { value: new Color(clownHunt.lamp.color) },
     beamCone: { value: new Vector3(clownHunt.lamp.outer, clownHunt.lamp.inner, clownHunt.lamp.range) },
     power: { value: new Float32Array(yard.lamps.length).fill(1) },
@@ -201,7 +204,9 @@ const fragmentShader = `
   varying vec3 P, N, tint;
   varying vec2 st;
   uniform vec3 beamFrom, beamTint, beamCone;
-  uniform vec4 beamAim;
+  uniform vec4 beamAim, petal;
+  uniform vec3 petalTint;
+  uniform float petalRange;
   uniform float blackout, power[LAMP_COUNT], unlit;
   uniform vec3 midnight, moon;
   uniform vec2 lamps[LAMP_COUNT];
@@ -326,6 +331,10 @@ const fragmentShader = `
     #endif
     color = hazed(color,v,dist);
     color = mix(color,color*moon,blackout);
+    if (petal.w > 0.) {
+      float pool = max(0., 1.-distance(P,petal.xyz)/petalRange);
+      color += base * petalTint * petal.w * pool;
+    }
     if (beamAim.w > 0.) {
       vec3 ray = P - beamFrom;
       float angle = dot(normalize(ray),beamAim.xyz);

@@ -770,7 +770,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     }
     if (!controls.active() || event.repeat || busy()) return
     const still = space === 'world' && w.story?.body.still
-    if (!still && flower.handleKey(event.code)) {
+    if (!still && !w?.guest?.flower && flower.handleKey(event.code)) {
       if (space === 'room') {
         if (items.selected >= 0) items.select(items.selected)
       } else if (flower.held && !w.story?.body.hands) select(-1)
@@ -812,7 +812,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       if (event.button === 0) w.story.body.clicked = true
       return
     }
-    if (flower.held) return
+    if (flower.held || w.guest?.flower) return
     const action = combatAction(currentId(), event.button)
     if (action === 'punch') {
       select(0)
@@ -840,7 +840,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   }
 
   // Her story keeps his weapons away, and may put something else in his hands.
-  const armed = () => !w.story || (w.story.body.armed && !w.story.body.hands)
+  const armed = () => !w.guest?.flower && (!w.story || (w.story.body.armed && !w.story.body.hands))
   // Not while he sits, kneels or carries someone.
   const rooted = () => w.posture.busy || w.posture.low > 0.1 || w.story?.body.hands === 'her' || Boolean(w.story?.body.still)
   function dodge() {
@@ -1357,8 +1357,17 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
     // Empty hands use Cipe's relaxed pose.
     // The rig solves its gait on a local floor at zero, independent of altitude.
-    const scripted = w.story?.body.hands
-    flower.update(dt, { on: w.story?.carries ?? save.carries, inHand: scripted === 'flower', glow: w.story?.glow, near: w.guest?.near })
+    const glow = w.guest?.flower
+    if (glow && w.beforeFlower === undefined) {
+      w.beforeFlower = w.slot
+      select(-1)
+    } else if (!glow && w.beforeFlower !== undefined) {
+      select(w.beforeFlower)
+      delete w.beforeFlower
+    }
+    const scripted = glow ? 'flower' : w.story?.body.hands
+    flower.update(dt, { on: w.story?.carries ?? save.carries, inHand: scripted === 'flower',
+      glow: glow || w.story?.glow, near: glow ? 0 : w.guest?.near })
     let inHands = armed() ? null : scripted ?? 'none'
     if (flower.held) inHands = 'flower'
     else if (inHands === 'flower') inHands = 'none'
@@ -1411,6 +1420,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     w.guest?.update(busy() ? 0 : dt, {
       cipe: camera.position, yaw: camera.rotation.y, view, sprinting: w.sprinting, pace: w.pace, airborne: w.air > 0,
     })
+    if (w.guest) built.door.root.visible = !w.guest.flower
     w.blood?.update(dt, camera.position, w.pace, w.air)
     if (told === 'end') explain()
     if (told === 'finished') {

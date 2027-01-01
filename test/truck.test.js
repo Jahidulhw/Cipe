@@ -7,6 +7,8 @@ import { coins, combat, player, truckChase } from '../src/config.js'
 import { clown } from '../src/clown/settings.js'
 import { guide } from '../src/guide/settings.js'
 import { pitch } from '../src/clown/synth.js'
+import { flowerPower } from '../src/truck/voices.js'
+import { navigation } from '../src/world/monsters.js'
 import { createGuest } from '../src/truck/index.js'
 import { strikeTruck } from '../src/truck/hull.js'
 import { build } from '../src/truck/model.js'
@@ -786,7 +788,7 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
       assert.ok(!guest.driver.seat.visible && !guest.speaker.playing.includes('tune'))
       assert.equal(guest.vehicle.lights.power, 0)
     }
-    if (previous !== guest.phase && ['hunt', 'statues'].includes(guest.phase)) {
+    if (previous !== guest.phase && ['hunt', 'statues', 'voices'].includes(guest.phase)) {
       dark = it.time
       assert.ok(Math.abs(dark - dim - [11, 2.4, 1.6][guest.lap - 1]) < .1)
       hunts.push(guest.statues.actors.length + horde.list.length)
@@ -811,7 +813,7 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
     }
     return guest.phase === 'gone'
   }))
-  assert.deepEqual(hunts, [0, 5, 2])
+  assert.deepEqual(hunts, [0, 5, 0])
   assert.equal(it.count('giggle'), 1)
   assert.equal(it.count('click'), 1)
   assert.equal(it.said.filter(line => line === "He's not in the truck").length, 1)
@@ -1142,5 +1144,44 @@ test('statues turn four times, tolerate the first half second, then rush as a gr
     if (times === 2 && frozen === 65) assert.ok(radii().every((r, j) => r < far[j]))
   }
   assert.equal(times, 4)
+  guest.leave()
+})
+
+test('two voices stay on reachable ground, reward Pip and grab only once for the decoy', async () => {
+  const { guest, layout, cipe, trip } = await encounter()
+  layout.seal(true)
+  const { voices, hunt } = guest
+  const nav = navigation(layout, layout.boxes, player.radius)
+  let time = 0, heals = [], hits = []
+  trip.heal = amount => heals.push(amount)
+  trip.caught = amount => hits.push(amount)
+  for (const [x, z] of [[-28, -33], [22, -33], [22, 36], [-28, 36], [-18, -28], [-1.5, 34]]) {
+    cipe.set(x, player.eyeHeight, z)
+    const field = nav.route(cipe, ++time)
+    voices.start(cipe)
+    const { pip, decoy } = voices
+    for (const p of [pip, decoy]) {
+      assert.ok(Number.isFinite(field[nav.grid.index(p.x, p.z)]))
+      assert.ok(gap(cipe, p) >= 15)
+    }
+    const glow = p => flowerPower(cipe, Math.atan2(x - p.x, z - p.z), pip, decoy)
+    assert.ok(glow(pip) > glow(decoy))
+    voices.stop()
+  }
+  for (const choice of ['pip', 'decoy']) {
+    voices.start(cipe)
+    hunt.toggle()
+    assert.ok(!hunt.light)
+    const point = voices[choice]
+    cipe.set(point.x, player.eyeHeight, point.z)
+    const frame = () => voices.update(1/60, { cipe, yaw: 0 })
+    frame()
+    assert.ok(choice === 'pip' ? voices.light.level : hunt.scare)
+    for (let i = 0; i < 180; i++) frame()
+    assert.equal(hunt.scare + voices.light.level, 0)
+    voices.stop()
+  }
+  assert.deepEqual(heals, [combat.health])
+  assert.deepEqual(hits, [20])
   guest.leave()
 })

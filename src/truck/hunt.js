@@ -238,7 +238,8 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
   }
 
   return {
-    state, rig, stop, voice,
+    state, rig, stop, voice, catchPlayer,
+    tickScare(dt) { scare = Math.max(0, scare - dt) },
     prepare: pause => voice.prepare(pause, [line]),
     get distance() { return distance },
     get light() { return light },
