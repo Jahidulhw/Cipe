@@ -48,7 +48,8 @@ const vertexShader = `
 // or a baked shadow. Only sample a shadow if the host supplies one.
 const daylight = `
   uniform vec3 sun;
-  uniform float dusk, texel;
+  uniform float dusk, texel, blackout;
+  uniform vec3 moon;
   uniform sampler2D noise;
   #ifdef STREET_SHADOW
   uniform highp sampler2DShadow shadow;
@@ -79,7 +80,7 @@ const daylight = `
   vec3 hazed(vec3 color, vec3 v, float dist) {
     vec3 haze = mix(vec3(.78,.835,.91),vec3(.24,.25,.41),dusk);
     color = mix(color,haze,1.-exp(-dist*dist*(.000035+.000045*dusk)));
-    return color + vec3(.96,.74,.51) * (.22*pow(max(0.,dot(-v,sun)),7.)) * (1.-dusk);
+    return mix(color,color*moon,blackout) + vec3(.96,.74,.51) * (.22*pow(max(0.,dot(-v,sun)),7.)) * (1.-dusk);
   }
 `
 
@@ -335,6 +336,7 @@ export function createPaint(light = {}) {
   const shadow = light.shadow?.value?.compareFunction && light.lightView && light.texel
   const uniforms = {
     sun: light.sun ?? { value: new Vector3(-.6, .7, .3).normalize() },
+    blackout: light.blackout ?? { value: 0 }, moon: light.moon ?? { value: new Vector3(1, 1, 1) },
     dusk: light.dusk ?? { value: 0 }, noise: light.noise ?? { value: grimeTexture() },
     texel: light.texel ?? { value: 0 },
     ...(shadow && { shadow: light.shadow, lightView: light.lightView }),

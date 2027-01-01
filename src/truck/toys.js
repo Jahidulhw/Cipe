@@ -115,6 +115,7 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
     const eye = root.getObjectByName('eyes').getWorldPosition(new Vector3())
     const { height } = truck.monsters[type]
     const paint = createPaint({ height, eyes: eye.y, scale: eye.x / .057, sleeve: [0, height] })
+    paint.hide.alphaHash = paint.glow.alphaHash = true
     paint.uniforms.seed.value = i * .17
     resources.add(paint)
     root.traverse(node => {
@@ -138,6 +139,7 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
   function makeBody(type) {
     const toy = all.find(one => one.type === type && !one.claimed)
     const { root, paint, shadow, targets, parts } = toy
+    paint.hide.opacity = paint.glow.opacity = 1
     const { warning } = truckChase, hitColor = paint.hide.emissive.getHex()
     let winding = false
     toy.claimed = true
@@ -150,6 +152,7 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
     }
     return {
       bleeds: true,
+      fade(amount) { paint.hide.opacity = paint.glow.opacity = amount },
       sync(m) {
         if (toy.fall) {
           toy.fall = null

@@ -1,5 +1,6 @@
 import { recipes as his, air, level, make, pitch, rate, read, ring, wave } from '../clown/synth.js'
 import { clownHunt } from '../config.js'
+import { sound } from '../guide/babble.js'
 import { guide } from '../guide/settings.js'
 import { createRandom } from '../world/random.js'
 import { truck } from './settings.js'
@@ -22,6 +23,14 @@ function breathing(parts) {
 }
 
 export const recipes = {
+  giggle: () => level(sound('giggle', synth.giggle, guide.voice.moods.laugh, synth.seed), synth.peak),
+  click() {
+    const { length, gap, high, low, decay } = synth.click
+    const out = make(length)
+    ring(out, 0, high, 1, decay)
+    ring(out, gap, low, 1, decay)
+    return level(out, synth.peak)
+  },
   boot: his.thud, scream: his.scream,
   breath: () => breathing(synth.breath),
   sniff: () => breathing(synth.sniff),

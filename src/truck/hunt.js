@@ -39,7 +39,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
     ...guide, voice: { ...guide.voice, ...h.call },
     lines: { [line]: h.call.line }, sounds: {},
   } })
-  let nextCall, silent
+  let nextCall, silent, lampAge
   const { boxes, terrain, half } = layout
   const { close } = h
   let beat, breath, leaning, sniffed, breathing
@@ -64,6 +64,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
     const { notice, roam } = h.strays
     for (const m of strays) {
       if (m.dead) continue
+      m.body.fade(MathUtils.smoothstep(Math.min(time, h.duration - time), 0, h.transition.toyFade))
       if (gap(m, cipe) <= notice) m.goal = null // use the normal attack and windup
       else if (!m.goal || gap(m, m.goal) < h.arrive) m.goal = site(layout, m, roam, random)
     }
@@ -187,7 +188,16 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
     },
     toggle() { if (active) light = !light },
     shot() { if (rig.root.visible) shot = true },
-    start(lap, cipe) {
+    click() {
+      active = light = true
+      lampAge = 0
+      speaker.play('click')
+    },
+    illuminate(dt, { cipe, view }) {
+      lampAge += dt
+      look.flashlight?.(cipe, view, light ? MathUtils.smoothstep(lampAge, 0, h.transition.lampRise) : 0)
+    },
+    start(lap, cipe, lit = false) {
       active = true
       exposed = scare = 0
       index = lap
@@ -203,7 +213,8 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
       area.x = cipe.x
       area.z = cipe.z
       goal = null
-      light = shot = false
+      light = lit
+      shot = false
       nav ??= navigation(layout, boxes, h.radius)
       Object.assign(state, site(layout, cipe, h.spawn, random), { speed: 0 })
       distance = gap(state, cipe)

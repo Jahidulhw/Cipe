@@ -14,6 +14,7 @@ export function createDriver({ vehicle, seed = 5, random = Math.random }) {
   const { seat: spec } = truck
   const seat = new Group(), rig = createClown({ build: 'tall', seed }), rods = rodsOf(rig, clown.builds.tall)
   const [x, y, z] = build.seat, long = 0.74 // from his shoulder to his elbow
+  rig.paint.hide.alphaHash = rig.paint.glow.alphaHash = true
   seat.add(rig.root)
   vehicle.body.add(seat)
   // His legs are somewhere under the dashboard.
@@ -34,6 +35,10 @@ export function createDriver({ vehicle, seed = 5, random = Math.random }) {
 
   return {
     rig, seat, state,
+    appear(amount) {
+      seat.visible = amount > 0
+      rig.paint.hide.opacity = rig.paint.glow.opacity = amount
+    },
     get out() { return out },
     get knocked() { return knocked > 0 },
     // He waves for this long.

@@ -61,6 +61,8 @@ export function builder(scene, textures, low) {
     beamFrom: { value: new Vector3() }, beamAim: { value: new Vector4(0, 0, 0, 0) },
     beamTint: { value: new Color(clownHunt.lamp.color) },
     beamCone: { value: new Vector3(clownHunt.lamp.outer, clownHunt.lamp.inner, clownHunt.lamp.range) },
+    power: { value: new Float32Array(yard.lamps.length).fill(1) },
+    unlit: { value: clownHunt.transition.unlit },
     blackout: { value: 0 }, midnight: { value: new Color(clownHunt.sky).convertLinearToSRGB() },
     moon: { value: new Color(clownHunt.night).convertLinearToSRGB() },
     dusk: { value: 0 }, lamps: { value: new Float32Array(yard.lamps.flat()) },
@@ -200,7 +202,7 @@ const fragmentShader = `
   varying vec2 st;
   uniform vec3 beamFrom, beamTint, beamCone;
   uniform vec4 beamAim;
-  uniform float blackout;
+  uniform float blackout, power[LAMP_COUNT], unlit;
   uniform vec3 midnight, moon;
   uniform vec2 lamps[LAMP_COUNT];
   uniform sampler2D paving, leaf, brick, notice, stains;
@@ -278,10 +280,19 @@ const fragmentShader = `
       day += base * vec3(.16,.19,.07) * smoothstep(3.,10.,P.y);
     #endif
     vec3 evening = base * (vec3(.30,.385,.61) + .12*lit);
+    #if defined(GLASS) || defined(BULB)
+      // Match windows and fixtures to the nearest pool of light.
+      float circuit = 1., nearest = 1.e9;
+      for (int i=0; i<LAMP_COUNT; i++) {
+        vec2 offset = P.xz - lamps[i];
+        float d = dot(offset,offset);
+        if (d < nearest) { nearest = d; circuit = power[i]; }
+      }
+    #endif
     #ifdef GROUND
       for (int i=0; i<LAMP_COUNT; i++) {
         vec2 delta = P.xz - lamps[i];
-        evening += (1.-blackout) * base * vec3(.86,.78,.58) * exp(-dot(delta,delta)*.012);
+        evening += power[i] * base * vec3(.86,.78,.58) * exp(-dot(delta,delta)*.012);
       }
     #endif
     if (visited) {
@@ -299,10 +310,10 @@ const fragmentShader = `
       float trees = texture2D(noise,reflected.xz*.7).g*.23;
       glint *= mix(vec3(.31,.45,.36),vec3(.94,.98,1.),smoothstep(trees-.1,trees-.06,reflected.y));
       day = mix(day,glint,.31+.48*angle*angle);
-      evening += mix(glint*.29,vec3(.96,.59,.23),step(.28,base.r));
+      evening += mix(glint*.29,vec3(.96,.59,.23),step(.28,base.r)*circuit);
     #endif
     #ifdef BULB
-      evening = mix(vec3(1.,.94,.73),base,blackout);
+      evening = mix(base*unlit,vec3(1.,.94,.73),circuit);
     #endif
     vec3 color = mix(day,evening,dusk);
     #ifdef GROUND

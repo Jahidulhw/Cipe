@@ -84,7 +84,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
   const from = (at, name, options) => speaker.play(name, { at: { x: at.x, y: at.y, z: at.z }, ...options })
 
   const damage = createDamage({ vehicle, driver, bits, speaker, say, random, getCrew: () => crew, mocks() { answer = truck.hits.head + 0.25 } })
-  let index = 0, warning = 0
+  let index = 0, warning = 0, crossing = false, lamp = 0
   const board = () => createCrew({
     vehicle, trip, bodies, speaker, bits, horn, random, spots, ground, crew: laps[index].crew,
     assisted: save?.truckDeaths(index + 1) >= truckChase.deaths,
@@ -130,8 +130,6 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     let s = start, braked = false
     backwards = tail
     while (s < end - 0.004) {
-      // A cleared delivery hands the moving truck straight to the hunt.
-      if (phase === 'leaves' && path === loop && holds && !crew.left) return s
       const dt = yield
       let goal = top(s) * (1 - pace.flat * damage.flats)
       if (halt) goal = min(goal, sqrt(1.4 * pace.slower * (end - s)) + 0.04)
@@ -202,7 +200,8 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
       look.update(Infinity)
       index = Math.max(0, Math.min(laps.length - 2, Number(new URLSearchParams(location.search).get('hunts')) - 1 || 0))
       while (index < laps.length - 1) {
-        yield* blackout(loop.south(park.off.to))
+        Object.assign(spot, back.at(back.length))
+        yield* blackout()
         vehicle.door.goal = 0
         vehicle.door.open.fill(0)
         vehicle.door.speed.fill(0)
@@ -216,75 +215,105 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     }
     yield* rest(start.after)
     while (true) {
-      const fromStreet = yield* lap()
+      yield* lap()
       if (index === laps.length - 1) {
         phase = 'gone'
         return
       }
-      // Wait off the road until every toy is accounted for. Never unlock
-      // the bedroom during an empty stretch between two deliveries.
-      phase = 'between'
-      while (crew.left) yield
       save?.clearTruckLap(index + 1)
       trip.heal?.(truckChase.heal)
-      yield* blackout(fromStreet)
+      yield* blackout()
     }
   }
 
-  // One silent circuit on the same road, then the usual pull-past and
-  // reverse. The clock owns this pass, even with four flat tires.
-  function* blackout(fromStreet) {
-    phase = 'hunt'
-    const h = clownHunt
-    hunt.start(index, cipe)
-    driver.seat.visible = false
-    vehicle.uniforms.cabin.value = h.cabin
-    vehicle.show(true)
-    balloon.object.visible = !burst
-    answer = 0
-    speaker.silence()
-    tune = engine = steam = null
+  // The departure, circuit, pull-past and reverse use the original curves.
+  // One continuous clock drives the road, lights and cues, including pause.
+  function* blackout() {
+    const h = clownHunt, t = h.transition
+    const begin = t.dim + t.grace, end = begin + h.duration, total = end + t.restore
+    const streetStart = loop.south(park.off.to), streetEnd = loop.length + loop.south(park.from)
+    const pull = total - h.pullPast - h.reverse, reverse = total - h.reverse
+    const cruise = (streetEnd - streetStart) / (pull - t.street)
+    const power = vehicle.lights.power
+    crossing = true
+    phase = 'dimming'
+    answer = motor = push = 0
     running = false
-    motor = push = 0
-    Object.assign(vehicle.lights, { power: 0, brake: 0 })
-    if (!index) say("He's not in the truck", h.message)
-    let elapsed = 0
-    function* travel(path, from, to, seconds, reverse = false) {
-      backwards = reverse
-      let last = from
-      yield* rest(seconds, (share, dt) => {
-        elapsed += dt
-        look.blackout?.(smoothstep(elapsed, 0, h.fade))
-        const next = lerp(from, to, path === loop ? share : smoothstep(share, 0, 1))
-        speed = (next - last) / dt
-        last = next
-        Object.assign(spot, path.at(next))
-      })
+    engine?.stop(t.soundEase)
+    steam?.stop(t.soundEase)
+    engine = steam = null
+    vehicle.lights.brake = 0
+    vehicle.door.goal = 0
+    look.cutPower?.(cipe)
+    // The spring has already run down when the back doors opened.
+    // Keep its last refrain going from the final passenger into the fade.
+    tune ??= speaker.play('tune', { at: horn, loop: true, rise: t.soundEase })
+    let elapsed = 0, giggled = false
+    while (elapsed < total) {
+      const dt = yield
+      const before = elapsed
+      elapsed = min(total, elapsed + dt)
+      const x = spot.x, z = spot.z
+      backwards = elapsed >= reverse
+      if (elapsed < t.street) {
+        const u = clamp((elapsed - t.roll) / (t.street - t.roll), 0, 1)
+        // Match the speed at both joins with the street.
+        const s = off.length * smoothstep(u, 0, 1) - cruise * (t.street - t.roll) * u * u * (1 - u)
+        Object.assign(spot, off.at(s))
+      } else if (elapsed < pull) {
+        Object.assign(spot, loop.at(streetStart + cruise * (elapsed - t.street)))
+      } else if (elapsed < reverse) {
+        const u = (elapsed - pull) / h.pullPast
+        const s = past.length * smoothstep(u, 0, 1) + cruise * h.pullPast * u * (1 - u) ** 2
+        Object.assign(spot, past.at(s))
+      } else {
+        Object.assign(spot, back.at(back.length * smoothstep(elapsed, reverse, total)))
+      }
+      speed = hypot(spot.x - x, spot.z - z) / dt
+
+      if (elapsed < end) {
+        const darkness = smoothstep(elapsed, 0, t.darkAt)
+        look.blackout?.(darkness, elapsed)
+        vehicle.lights.power = power * (1 - smoothstep(elapsed, 0, t.sign))
+        vehicle.uniforms.cabin.value = t.cabLight * smoothstep(elapsed, 0, t.roll) * (1 - darkness)
+        driver.appear(1 - smoothstep(elapsed, 0, t.empty))
+        if (tune) {
+          const slow = smoothstep(elapsed, 0, t.windDown)
+          tune.bend(lerp(1, t.pitch, slow), t.soundEase)
+          tune.to(1 - slow, t.soundEase)
+          if (slow === 1) hush()
+        }
+        if (!index && before < t.street && elapsed >= t.street) say("He's not in the truck", h.message)
+        if (!giggled && elapsed >= t.giggleAt) {
+          from(vehicle.root.position, 'giggle', { speed: h.synth.giggleSpeed })
+          giggled = true
+        }
+        if (before < t.dim && elapsed >= t.dim) {
+          phase = 'listening'
+          hunt.click()
+        }
+        if (before < begin && elapsed >= begin) {
+          phase = 'hunt'
+          hunt.start(index, cipe, hunt.light)
+        }
+      } else {
+        if (phase !== 'return') {
+          phase = 'return'
+          lamp = hunt.light ? 1 : 0
+          hunt.stop()
+          tune = speaker.play('tune', { at: horn, loop: true, rise: t.restore, below: t.distant })
+          tune?.muffle(truck.tune.open, t.restore)
+          behind = false
+        }
+        if (lamp) lamp = 1 - smoothstep(elapsed - end, 0, t.lampFall)
+        const dawn = smoothstep(elapsed, end, total)
+        look.blackout?.(1 - dawn)
+        driver.appear(dawn)
+        vehicle.lights.power = vehicle.uniforms.cabin.value = dawn
+      }
     }
-    const end = loop.length + loop.south(park.from)
-    const circuit = h.duration - h.pullPast - h.reverse
-    // If the last toy survived the drive, spend the spare time behind
-    // the school instead of crawling along the visible part of the road.
-    const cruise = Math.max(pace.speed, (end - fromStreet) / circuit)
-    const wait = circuit - (end - fromStreet) / pace.speed
-    if (wait > 0) {
-      yield* travel(loop, fromStreet, begins, (begins - fromStreet) / cruise)
-      speed = 0
-      yield* rest(wait, (_, dt) => {
-        elapsed += dt
-        look.blackout?.(smoothstep(elapsed, 0, h.fade))
-      })
-      fromStreet = begins
-    }
-    yield* travel(loop, fromStreet, end, (end - fromStreet) / cruise)
-    yield* travel(past, 0, past.length, h.pullPast)
-    yield* travel(back, 0, back.length, h.reverse, true)
+    crossing = backwards = false
     speed = push = 0
-    backwards = false
-    hunt.stop()
-    look.blackout?.(0)
-    driver.seat.visible = true
-    vehicle.uniforms.cabin.value = 1
     index++
     bodies.restock()
     crew = board()
@@ -357,6 +386,17 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     }
     while (crew.out.some(m => m.led && !m.dead)) yield
     holds = index < laps.length - 1
+    if (holds) {
+      // Keep the empty pass in view even if the last kill takes a while.
+      phase = 'between'
+      while (crew.left) {
+        if (crew.left <= stop.left && !tune) {
+          tune = speaker.play('tune', { at: horn, loop: true, rise: clownHunt.transition.reprise })
+        }
+        yield
+      }
+      return
+    }
     phase = 'waits'
     for (let waited = 0; waited < stop.waits && crew.left > stop.left;) waited += yield
     // He winds it up again.
@@ -370,8 +410,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     from(horn, 'horn')
     starts()
     yield* follow(off, { top: () => park.off.speed })
-    const handoff = yield* follow(loop, { start: loop.south(park.off.to), end: begins, top: allowed, halt: true })
-    if (handoff !== undefined) return handoff
+    yield* follow(loop, { start: loop.south(park.off.to), end: begins, top: allowed, halt: true })
     // Out of sight behind the school it runs down once more.
     yield* rest(stop.runs * 1.5, share => { motor = lerp(1, 0.3, share) })
     hush()
@@ -383,7 +422,6 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     Object.assign(vehicle.lights, { power: 0, brake: 0 })
     vehicle.update(0, spot, {})
     vehicle.show(false)
-    return begins
   }
 
   // Its tune, its engine and the steam, wherever it is. A bit lower as it
@@ -407,7 +445,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     }
     const { drift } = truck.tune, sick = 1 + damage.wear / 450
     const wander = drift * sick * (0.5 * sin(0.83 * time) + 0.32 * sin(2.1 * time + 1) + 0.13 * sin(5.7 * time)) - 2.6 * damage.hurt + (damage.spun ? 3.5 : 0)
-    tune?.bend(max(0.2, motor * 2 ** (wander / 12) * 343 / (343 + 1.6 * away)), 0.07)
+    if (motor > 0) tune?.bend(max(0.2, motor * 2 ** (wander / 12) * 343 / (343 + 1.6 * away)), 0.07)
     if (running && !engine?.playing) engine = speaker.play('engine', { at: vehicle.root.position, loop: true, rise: 0.3, plain: true })
     if (!running && engine) {
       engine.stop(0.4)
@@ -446,7 +484,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     const going = backwards ? -speed : speed
     vehicle.update(dt, spot, {
       speed: going, push, shakes: running ? 1 : 0, turning: winding ? -truck.key.winds : truck.key.turn * motor * (damage.spun ? 7 : 1),
-      thump: phase === 'hunt' ? null : tire => from(vehicle.root.position, 'flap', { plain: true, volume: 0.7, speed: 0.9 + 0.2 * random() + 0.05 * tire.side }),
+      thump: crossing ? null : tire => from(vehicle.root.position, 'flap', { plain: true, volume: 0.7, speed: 0.9 + 0.2 * random() + 0.05 * tire.side }),
     })
     vehicle.world(rear.set(0, 1.3, -1.2), rear)
     if (driver.seat.visible) driver.update(dt, { cipe, near: warning > 0 ? 1 : smoothstep(-far, -26, -9), wound: motor })
@@ -457,7 +495,12 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
       cold = 0.14 + 0.2 * random()
       fog(0.7)
     }
-    if (dt <= 0 || phase === 'hunt') return
+    if (crossing) {
+      vehicle.world(horn.fromArray(build.horn), horn)
+      far = hypot(horn.x - cipe.x, horn.z - cipe.z)
+      return
+    }
+    if (dt <= 0) return
     plays(dt)
     if (warning <= 0) greets(dt)
   }
@@ -474,7 +517,9 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     get waiting() { return phase === 'opens' ? crew.inside.length : 0 },
     get objective() {
       const title = laps.length === 1 ? 'Wind-Up Ices' : `Lap ${index + 1} / ${laps.length}`
-      if (phase === 'hunt') return { title: 'Clown Hunt', status: hunt.light ? 'F · Light off' : 'Walk quietly · F for light' }
+      if (phase === 'dimming') return { title, status: 'Listen…' }
+      if (phase === 'return') return { title, status: 'He’s coming back' }
+      if (phase === 'hunt' || phase === 'listening') return { title: 'Clown Hunt', status: hunt.light ? 'F · Light off' : 'Walk quietly · F for light' }
       if (index && phase === 'stands') return { title, status: `Get ready · ${Math.ceil(warning)}` }
       if (phase === 'drives') {
         if (index || along >= loop.length + begins) return { title, status: cues.return ?? 'He’s coming back' }
@@ -514,9 +559,11 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
           one[1]()
         }
       }
+      if (phase === 'return') look.flashlight?.(cipe, input.view, lamp)
+      if (phase === 'listening') hunt.illuminate(dt, input)
       if (phase === 'hunt' && dt > 0) hunt.update(dt, input)
       crew.update(dt)
-      if (phase !== 'gone' && phase !== 'between') moves(dt)
+      if (phase !== 'gone') moves(dt)
       bodies.update(dt)
       bits.update(dt)
       speaker.update(cipe, yaw)

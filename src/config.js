@@ -454,16 +454,30 @@ export const yard = {
 
 // The three blackouts between deliveries. All times are in seconds.
 export const clownHunt = {
-  duration: 35, warning: 3, message: 4, fade: .65,
+  duration: 35, warning: 3, message: 4,
+  transition: {
+    dim: 8, grace: 3, restore: 4, darkAt: 6.8, giggleAt: 6.9, lampRise: .19,
+    roll: 1.6, street: 5.8, empty: 1.45, cabLight: .7, sign: 3.4,
+    windDown: 5.7, pitch: .19, reprise: .75, distant: 470, soundEase: .08,
+    firstLamp: 1.1, lastLamp: 5.35, sputter: 1.05, extinguish: .64, lampDip: .74, unlit: .16,
+    lampFall: 1.5, toyFade: .85,
+  },
+  approach: {
+    radius: 10, cut: .5, fade: .18, behind: 2.8, side: .7, margin: .18,
+    emerge: .85, vanish: .85, shade: .048, eyes: .17, rush: 10.5,
+    closing: .24, contact: 1.15, keepDistance: 14, retreatSpeed: 2.8,
+  },
   strays: { types: ['puppet', 'rabbit'], spawn: [8, 14], roam: [4, 10], notice: 4,
     speed: 1.05, health: 8, damage: 4, windup: .85 },
   caught: { loss: .4, floor: 1, grace: .38, safety: .75, scream: .76 },
   close: { near: 10, touch: 1.5, lean: .68, sniff: 1.15, leave: 2.35, retreat: 4,
     crouch: .48, dim: .55, flicker: 7, beat: [.91, .48], breath: 2.55, ease: .09, silence: 2 },
   audio: {
+    giggle: [.48, 6, .42], click: [.28, 1, 1],
     boot: [.38, 5, .55], heartbeat: [.44, 1, 1], breath: [.29, 2, .65], sniff: [.4, 2, .7],
   },
   synth: {
+    giggle: 2, giggleSpeed: .76, click: { length: .13, gap: .047, high: 1630, low: 750, decay: .009 },
     seed: 123, peak: .8, pulse: .46, beats: [[0, 63, 1], [.155, 79, .68]], decay: .07,
     breath: [[0, .87, 730, 1130], [1, 1.22, 610, 310]],
     sniff: [[0, .21, 920, 2080], [.3, .29, 1300, 2300]], resonance: 1.45,
@@ -474,7 +488,7 @@ export const clownHunt = {
   search: [1.55, 2.25, 3.2], chase: [3.6, 5.3, 7.1], keepAway: 13,
   searchArea: [3, 12], wander: [9, 24], arrive: .65, rethink: 7, memory: 9, hearing: 34,
   moving: .08, lamp: { range: 29, inner: .965, outer: .875, power: 1.1, lampPower: 65, color: 0xffebcd },
-  pullPast: 2.1, reverse: 2.8, cabin: .34,
+  pullPast: 2.1, reverse: 2.8,
   sky: 0x030512, night: 0x424c70, ambient: .33, key: .18,
 }
 

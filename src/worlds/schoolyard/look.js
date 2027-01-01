@@ -30,6 +30,9 @@ export async function buildLook(scene, layout, renderer, pause, low) {
   const torch = new SpotLight(beam.color, 0, beam.range, Math.acos(beam.outer))
   torch.penumbra = 1 - Math.acos(beam.inner) / torch.angle
   scene.add(ambient, key, torch, torch.target)
+  const { transition: timing } = clownHunt
+  const order = yard.lamps.map((_, i) => i)
+  const power = b.uniforms.power.value
   let elapsed = 0, hunting = false
   return {
     uniforms: b.uniforms,
@@ -45,7 +48,23 @@ export async function buildLook(scene, layout, renderer, pause, low) {
       beamAim.value.set(x, y, z, power * beam.power)
       torch.target.position.add(eye)
     },
-    blackout(amount) {
+    // Freeze the order at the last kill so turning or moving cannot
+    // relight a court that has already gone out.
+    cutPower({ x, z }) {
+      const distance = i => Math.hypot(yard.lamps[i][0] - x, yard.lamps[i][1] - z)
+      order.sort((a, b) => distance(b) - distance(a))
+    },
+    blackout(amount, seconds) {
+      for (const [rank, i] of order.entries()) {
+        if (seconds === undefined) {
+          power[i] = 1 - amount
+          continue
+        }
+        const at = MathUtils.lerp(timing.firstLamp, timing.lastLamp, rank / (order.length - 1))
+        const u = MathUtils.clamp((seconds - at) / timing.sputter, 0, 1)
+        const pulse = Math.sin(Math.PI * u)
+        power[i] = (1 - timing.lampDip * pulse * pulse) * (1 - MathUtils.smoothstep(u, timing.extinguish, 1))
+      }
       b.uniforms.blackout.value = amount
       const t = b.uniforms.dusk.value
       ambient.intensity = MathUtils.lerp(1.65 - .55*t, clownHunt.ambient, amount)
