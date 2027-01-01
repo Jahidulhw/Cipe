@@ -237,7 +237,7 @@ function storage() {
       const query = new URLSearchParams(window.location.search)
       const part = query.get('jump')
       if (['video', 'rain', 'song', 'truck', 'home', 'mirror', 'balloon', 'finale'].includes(part)) {
-        const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload'
+        const reload = !query.has('hunts') && performance.getEntriesByType('navigation')[0]?.type === 'reload'
         const trial = trialStorage(window.sessionStorage, part, reload)
         if (!reload) testJump = part
         return trial

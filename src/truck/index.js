@@ -197,6 +197,23 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
   }
 
   function* deliveriesRun() {
+    if (import.meta.env?.DEV && new URLSearchParams(location.search).get('jump') === 'truck' && location.search.includes('hunts')) {
+      look.dusk()
+      look.update(Infinity)
+      index = Math.max(0, Math.min(laps.length - 2, Number(new URLSearchParams(location.search).get('hunts')) - 1 || 0))
+      while (index < laps.length - 1) {
+        yield* blackout(loop.south(park.off.to))
+        vehicle.door.goal = 0
+        vehicle.door.open.fill(0)
+        vehicle.door.speed.fill(0)
+        for (const eye of vehicle.stares) eye.on = 0
+      }
+      holds = false
+      phase = 'gone'
+      vehicle.show(false)
+      balloon.object.visible = false
+      return
+    }
     yield* rest(start.after)
     while (true) {
       const fromStreet = yield* lap()

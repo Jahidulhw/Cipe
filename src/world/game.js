@@ -1291,6 +1291,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       const spawn = (type, fallback) => horde.spawn(camera.position, visibleFrom(viewNow()), type, fallback)
       // The first wave waits for the tour.
       for (const event of w.story?.touring ? [] : run.update(dt, horde.list.length, spawn)) {
+        if (import.meta.env.DEV && testJump === 'truck' && location.search.includes('hunts') && event === 'wave') continue
         if ((event === 'wave' || event === 'boss') && !w.broken) breakDay()
         if (event === 'boss') sounds.warn()
         if (event === 'clear') cleared()
