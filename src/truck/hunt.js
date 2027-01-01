@@ -29,7 +29,7 @@ export function site(layout, from, [near, far], random, avoid = []) {
   }
 }
 
-export function createHunt({ scene, layout, look, random, sounds, say }) {
+export function createHunt({ scene, layout, look, random, sounds, speaker, say }) {
   const head = new Vector3()
   const line = 'clown-call'
   const voice = createVoice({ sounds, settings: {
@@ -38,7 +38,14 @@ export function createHunt({ scene, layout, look, random, sounds, say }) {
   } })
   let nextCall
   const { boxes, terrain, half } = layout
-  const rig = createClown({ ground: terrain.elevation })
+  const { close } = h
+  let beat, breath, leaning, sniffed, breathing
+  const rig = createClown({
+    ground: terrain.elevation,
+    step(side, x, z) {
+      if (time > close.silence) speaker.play('boot', { at: { x, y: terrain.elevation(x, z), z } })
+    },
+  })
   rig.root.visible = false
   rig.paint.uniforms.blood.value = truck.seat.stained
   scene.add(rig.root)
@@ -67,7 +74,7 @@ export function createHunt({ scene, layout, look, random, sounds, say }) {
   function pose(dt, cipe, yaw) {
     rig.update(dt, state)
     rig.eyes(head)
-    if (time >= nextCall) {
+    if (!leaning && time >= nextCall) {
       nextCall += h.call.interval
       const seconds = voice.say(line)
       say(voice.caption.says, seconds + guide.voice.hold)
@@ -75,7 +82,52 @@ export function createHunt({ scene, layout, look, random, sounds, say }) {
     voice.update(dt, head, cipe, yaw)
   }
 
+  function proximity(dt, cipe, view) {
+    const near = 1 - MathUtils.smoothstep(distance, close.touch, close.near)
+    // A gradual sag and recovery, never switching the beam off.
+    const dip = close.dim * near * (1 + Math.sin(time * close.flicker)) / 2
+    look.flashlight?.(cipe, view, light ? 1 - dip : 0)
+    beat -= dt
+    breath -= dt
+    if (!near || time < close.silence) return
+    if (beat <= 0) {
+      speaker.play('heartbeat', { volume: near })
+      beat = MathUtils.lerp(...close.beat, near)
+    }
+    if (index < h.search.length - 1 && breath <= 0 && !leaning) {
+      breathing = speaker.play('breath', { at: head, volume: near })
+      breath = close.breath
+    }
+  }
+
+  function inspect(dt, cipe) {
+    leaning += dt
+    state.speed = 0
+    state.look = cipe
+    state.yaw = Math.atan2(cipe.x - state.x, cipe.z - state.z)
+    const bend = MathUtils.smoothstep(leaning, 0, close.lean) *
+      (1 - MathUtils.smoothstep(leaning, close.sniff, close.leave))
+    state.hunch = bend
+    state.kneel = close.crouch * bend
+    if (!sniffed && leaning >= close.sniff) {
+      sniffed = true
+      breathing?.stop()
+      if (index < h.search.length - 1) speaker.play('sniff', { at: head })
+    }
+    if (leaning >= close.leave) withdraw(cipe)
+  }
+
+  function withdraw(cipe) {
+    state.look = null
+    state.hunch = state.kneel = leaning = memory = 0
+    sniffed = false
+    retreat = close.retreat
+    goal = site(layout, cipe, h.spawn, random)
+    rethink = h.rethink
+  }
+
   function stop() {
+    breathing?.stop()
     voice.stop()
     rig.root.visible = false
     light = shot = false
@@ -87,12 +139,16 @@ export function createHunt({ scene, layout, look, random, sounds, say }) {
     prepare: pause => voice.prepare(pause, [line]),
     get distance() { return distance },
     get light() { return light },
+    get inspecting() { return leaning > 0 },
     get tracking() { return memory > 0 },
     toggle() { if (rig.root.visible) light = !light },
     shot() { if (rig.root.visible) shot = true },
     start(lap, cipe) {
       index = lap
       nextCall = index === h.search.length - 1 ? Infinity : h.call.first
+      beat = breath = leaning = state.hunch = state.kneel = 0
+      sniffed = false
+      state.look = null
       time = memory = rethink = retreat = 0
       light = shot = false
       nav ??= navigation(layout, boxes, h.radius)
@@ -108,7 +164,7 @@ export function createHunt({ scene, layout, look, random, sounds, say }) {
       const heard = shot || (sprinting && pace > h.moving && distance < h.hearing)
       const seen = light && segmentClear(boxes, state.x, state.z, cipe.x, cipe.z, 0, cipe.y)
       shot = false
-      look.flashlight?.(cipe, view, light ? 1 : 0)
+      proximity(dt, cipe, view)
       retreat -= dt
       if (!index && distance <= h.keepAway && retreat <= 0) {
         // Keep the first encounter across the yard, even when baited.
@@ -121,6 +177,14 @@ export function createHunt({ scene, layout, look, random, sounds, say }) {
         pose(dt, cipe, yaw)
         return
       }
+      const closeEnough = index && distance <= close.touch &&
+        segmentClear(boxes, state.x, state.z, cipe.x, cipe.z)
+      if (closeEnough && !heard && !light && pace <= h.moving) {
+        inspect(dt, cipe)
+        pose(dt, cipe, yaw)
+        return
+      }
+      if (leaning) withdraw(cipe)
       if (heard || seen) {
         // Snapshot the cue. Walking away in the dark leaves it behind.
         goal = { x: cipe.x, z: cipe.z }

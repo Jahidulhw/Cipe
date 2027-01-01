@@ -455,6 +455,16 @@ export const yard = {
 // The three blackouts between deliveries. All times are in seconds.
 export const clownHunt = {
   duration: 35, warning: 3, message: 4, fade: .65,
+  close: { near: 10, touch: 1.5, lean: .68, sniff: 1.15, leave: 2.35, retreat: 4,
+    crouch: .48, dim: .55, flicker: 7, beat: [.91, .48], breath: 2.55, silence: 2 },
+  audio: {
+    boot: [.38, 5, .55], heartbeat: [.44, 1, 1], breath: [.29, 2, .65], sniff: [.4, 2, .7],
+  },
+  synth: {
+    seed: 123, peak: .8, pulse: .46, beats: [[0, 63, 1], [.155, 79, .68]], decay: .07,
+    breath: [[0, .87, 730, 1130], [1, 1.22, 610, 310]],
+    sniff: [[0, .21, 920, 2080], [.3, .29, 1300, 2300]], resonance: 1.45,
+  },
   call: { first: 6, interval: 14, near: 6, fade: .48, volume: 1.4,
     line: { says: 'Cipe? Over here...', mood: 'shy' } },
   spawn: [22, 30], radius: .38, edge: 2.5, tries: 96, turn: 7,
