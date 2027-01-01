@@ -1,4 +1,6 @@
 import { recipes as his, air, level, make, pitch, rate, read, ring, wave } from '../clown/synth.js'
+import { clownHunt } from '../config.js'
+import { sound } from '../guide/babble.js'
 import { guide } from '../guide/settings.js'
 import { createRandom } from '../world/random.js'
 import { truck } from './settings.js'
@@ -9,7 +11,34 @@ const { abs, cos, exp, floor, max, min, PI, round, sin, tanh } = Math
 const tau = 2 * PI
 const each = (count, sound) => Array.from({ length: count }, (_, i) => () => sound(i + 1))
 
+const { synth } = clownHunt
+function breathing(parts) {
+  const random = createRandom(synth.seed)
+  const [start, duration] = parts.at(-1)
+  const out = make(start + duration)
+  for (const [at, length, from, to] of parts) {
+    air(out, at, length, 1, u => from + u * (to - from), synth.resonance, u => sin(PI * u), random)
+  }
+  return level(out, synth.peak)
+}
+
 export const recipes = {
+  giggle: () => level(sound('giggle', synth.giggle, guide.voice.moods.laugh, synth.seed), synth.peak),
+  click() {
+    const { length, gap, high, low, decay } = synth.click
+    const out = make(length)
+    ring(out, 0, high, 1, decay)
+    ring(out, gap, low, 1, decay)
+    return level(out, synth.peak)
+  },
+  boot: his.thud, scream: his.scream,
+  breath: () => breathing(synth.breath),
+  sniff: () => breathing(synth.sniff),
+  heartbeat() {
+    const out = make(synth.pulse)
+    for (const [at, hz, gain] of synth.beats) ring(out, at, hz, gain, synth.decay)
+    return level(out, synth.peak)
+  },
   tune: pause => tune(pause),
   note: () => note(),
   engine: () => engine(),

@@ -3,7 +3,7 @@ import { collide, createGrid, flowField, nextStep, segmentClear } from './space.
 
 // Wider creatures need routes with more clearance. Reuse one field per size,
 // and only refresh it when something actually needs to go around cover.
-function navigation(layout, solid, radius) {
+export function navigation(layout, solid, radius) {
   const { half, terrain, grid: base } = layout
   const pad = Math.max(radius, base.cell * 0.51)
   const grid = createGrid(solid, half * 2, base.cell, pad)
@@ -116,6 +116,11 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
       }
       // A scripted destination uses the same obstacle routing, without
       // directing the monster's ordinary blows at the player.
+      if (m.winding && m.leader?.travel) {
+        m.body.advanceAttack(m, Math.max(0, m.winding - dt))
+        collide(m, spec.radius, solid, half)
+        terrain?.limit(m, spec.radius)
+      }
       const goal = m.goal ?? player
       let dx = goal.x - m.x, dz = goal.z - m.z
       const distance = Math.hypot(dx, dz)
@@ -132,9 +137,10 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
         }
       } else if (clear && distance <= reach && m.cooldown <= 0 && (!m.canAttack || m.canAttack())) {
         m.winding = spec.windup
+        m.body?.aim?.(m, player)
       }
 
-      const recovering = spec.slam && m.impact > 0
+      const recovering = (spec.slam || m.leader) && m.impact > 0
       if (m.held > 0) m.held -= dt // told to wait where it is
       const moving = m.age >= monsters.spawn.rise && !m.winding && !recovering && !(m.held > 0) && (!clear || distance > reach * 0.8)
       if (moving && (!segmentClear(solid, m.x, m.z, goal.x, goal.z, spec.radius) ||
@@ -181,7 +187,7 @@ export function createHorde({ layout, rng, health = 1, makeBody = () => null }) 
       collide(m, spec.radius, solid, half)
       if (terrain) {
         terrain.limit(m, spec.radius)
-        m.y = terrain.elevation(m.x, m.z)
+        m.y = terrain.elevation(m.x, m.z) + (m.leader ? m.up : 0)
       }
       const step = Math.hypot(m.x - oldX, m.z - oldZ)
       m.stride += step * 2 * Math.PI / spec.stride

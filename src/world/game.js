@@ -1,5 +1,5 @@
 import { Box3, DirectionalLight, Frustum, Group, HemisphereLight, MathUtils, Matrix4, PerspectiveCamera, Plane, Quaternion, Scene, Vector3, Vector4 } from 'three'
-import { aiming, avatar, combat, door as roomDoor, journey, keepsake, player, portal, room, stamina as staminaSpec, world } from '../config.js'
+import { aiming, avatar, clownHunt, combat, door as roomDoor, journey, keepsake, player, portal, room, stamina as staminaSpec, world } from '../config.js'
 import { setGround } from '../gait.js'
 import { setDoorway } from '../player.js'
 import { lowGraphics, worlds } from '../worlds/index.js'
@@ -7,7 +7,7 @@ import { createRotation } from './rotation.js'
 import { createLayout, sightHeight } from './layout.js'
 import { createRun } from './run.js'
 import { createHorde, hiddenFrom } from './monsters.js'
-import { combatAction, createStamina, punchTargets, rayMonsters, rewardKill } from './combat.js'
+import { combatAction, recover, takeHit, createStamina, punchTargets, rayMonsters, rewardKill } from './combat.js'
 import { collide, rayBoxes } from './space.js'
 import { buildWorld, createMonsterBody } from './scene.js'
 import { createHud } from './hud.js'
@@ -42,12 +42,13 @@ function createViewModel() {
   const scene = new Scene()
   const key = new DirectionalLight(0xffeedd, 1.3)
   key.position.set(-0.4, 1, 0.6)
-  scene.add(new HemisphereLight(0xfff2e4, 0x3b3246, 1.7), key)
+  const ambient = new HemisphereLight(0xfff2e4, 0x3b3246, 1.7)
+  scene.add(ambient, key)
   const rig = new Group()
   scene.add(rig)
   const fists = createFists()
   rig.add(...fists)
-  return { scene, rig, fists, keepsakes: {} }
+  return { scene, rig, fists, keepsakes: {}, key, ambient, sun: key.intensity, sky: ambient.intensity }
 }
 
 // The trips through the bedroom door. The next world is made in the
@@ -273,6 +274,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       },
       spawn: type => w.horde.spawn(camera.position, visibleFrom(viewNow()), type),
       place: (type, at, body, how) => w.horde.place(type, at, camera.position, body, how),
+      dismiss(m) { w.horde.remove(m) },
+      hurt,
+      caught(damage, floor) { takeHit(w, damage, floor) },
       heal(amount) { w.health = Math.min(combat.health, w.health + amount) },
       get alive() { return w.horde.list.filter(m => Number.isFinite(m.health)).length },
       get list() { return w.horde.list },
@@ -287,7 +291,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const tale = await story.join({ map, renderer, built, layout, sounds: soundtrack, pause, blood, trip, bodies: makeBody, stain(level) { stained.level = level && Math.max(stained.level, level) } })
     // Someone else may come by in this map.
     const visitor = tale?.finale ? null : await (map.loadGuest?.() ?? (deliveries[map.id] && import('../truck/index.js')))
-    const guest = await visitor?.createGuest({ scene: built.scene, look: built.look, layout, sounds, blood, trip, save, pause, say: hud.say })
+    const guest = await visitor?.createGuest({ renderer, scene: built.scene, look: built.look, layout, sounds, blood, trip, save, pause, say: hud.say })
     // Compile the world's shaders, plain and cut at the doorway, before it shows.
     await pause()
     await Promise.all([compileViews(built.scene, cut), built.look.compile?.(), blood && compileHands(), bothSides])
@@ -583,13 +587,28 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     lastEye.copy(camera.position)
   }
 
+  function restartWave() {
+    const { x, z, yaw } = w.layout.spawn
+    standAt({ x, z, yaw })
+    w.guest.restart()
+    w.health = combat.health
+    w.hurtSafe = w.push.x = w.push.z = w.air = w.rise = w.punchWait = w.dodgeWait = 0
+    w.dodge = w.punch = null
+    w.boomReady = w.trigger = false
+    for (const gun of w.guns.values()) gun.cancelBurst()
+    setAim(false)
+    stamina.reset()
+    fadeTo(0, null)
+  }
+
   // Wake up in bed with nothing he carried.
   function blackout() {
     if (busy()) return
+    if (w.guest) return fadeTo(1, restartWave)
     fadeTo(1, () => {
       const alone = Boolean(w.story?.over)
       if (alone) save.escapeAt('')
-      if (w.story?.finale || (w.guest && save.chapter !== 'free')) {
+      if (w.story?.finale) {
         rotation.choose(w.layout.map)
         doorsOpened = w.level
       } else chooseChapter()
@@ -751,7 +770,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     }
     if (!controls.active() || event.repeat || busy()) return
     const still = space === 'world' && w.story?.body.still
-    if (!still && flower.handleKey(event.code)) {
+    if (!still && !w?.guest?.flower && flower.handleKey(event.code)) {
       if (space === 'room') {
         if (items.selected >= 0) items.select(items.selected)
       } else if (flower.held && !w.story?.body.hands) select(-1)
@@ -762,6 +781,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       event.preventDefault()
       jump()
     }
+    if (event.code === 'KeyF' && !event.shiftKey) w.guest?.hunt.toggle()
     if (event.code === 'KeyC') dodge()
     if (event.code === 'KeyV') w.third = !w.third
     if (event.code === 'KeyE') {
@@ -792,7 +812,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       if (event.button === 0) w.story.body.clicked = true
       return
     }
-    if (flower.held) return
+    if (flower.held || w.guest?.flower) return
     const action = combatAction(currentId(), event.button)
     if (action === 'punch') {
       select(0)
@@ -820,7 +840,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
   }
 
   // Her story keeps his weapons away, and may put something else in his hands.
-  const armed = () => !w.story || (w.story.body.armed && !w.story.body.hands)
+  const armed = () => !w.guest?.flower && (!w.story || (w.story.body.armed && !w.story.body.hands))
   // Not while he sits, kneels or carries someone.
   const rooted = () => w.posture.busy || w.posture.low > 0.1 || w.story?.body.hands === 'her' || Boolean(w.story?.body.still)
   function dodge() {
@@ -947,6 +967,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const kick = gun.spec.recoil * (w.aiming ? 0.6 : 1)
     camera.rotation.x = clamp(camera.rotation.x + kick, -1.4, 1.4)
     camera.rotation.y += (w.rng() - 0.5) * kick * 0.5
+    w.guest?.hunt.shot()
     w.shots++
     w.effects.flash(muzzle)
     sounds.shot(gun.spec.kick, gun.spec.mode === 'Bolt' || gun.spec.mode === 'Lever')
@@ -966,9 +987,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
   function hurt(damage, monster) {
     const safe = w.dodge && w.dodge.time < staminaSpec.safe
-    if (safe || w.hurtSafe > 0 || busy() || w.story?.scare?.active) return
-    w.health -= damage
-    w.hurtSafe = combat.hurtSafe
+    if (safe || busy() || w.story?.scare?.active || !takeHit(w, damage)) return
     const dx = camera.position.x - monster.x, dz = camera.position.z - monster.z
     const length = Math.hypot(dx, dz) || 1
     w.push.x += dx / length * combat.playerPush
@@ -1185,7 +1204,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const { elevation, limit, speedAt } = layout.terrain
     w.clock += dt
     if (!busy() && dt > 0) {
-      w.hurtSafe -= dt
+      recover(w, dt)
       w.punchWait -= dt
       w.dodgeWait -= dt
       // Moving: walk, sprint with Shift, or dash while dodging.
@@ -1251,6 +1270,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         const inOpening = !run.locked && Math.abs(at.ahead) < 0.6 && Math.abs(at.across) < opening.width / 2
         collide(camera.position, inOpening ? portal.squeeze : player.radius, layout.boxes, layout.half)
         limit(camera.position, player.radius)
+        if (w.guest?.hunt.blocks(last, camera.position)) camera.position.copy(last)
         // The back of the door is a solid panel: no way in from behind.
         const was = local(doorFrame, last), now = local(doorFrame, camera.position)
         if (!run.locked && was.ahead < 0 && now.ahead >= -0.15 && Math.abs(now.across) < opening.width / 2 + player.radius) {
@@ -1258,6 +1278,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
           camera.position.z = last.z
         }
       }
+      w.sprinting = sprinting
       w.pace = Math.hypot(camera.position.x - before.x, camera.position.z - before.z) / dt
       // Up and down in a jump.
       if (w.air > 0 || w.rise > 0) {
@@ -1283,6 +1304,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       const spawn = (type, fallback) => horde.spawn(camera.position, visibleFrom(viewNow()), type, fallback)
       // The first wave waits for the tour.
       for (const event of w.story?.touring ? [] : run.update(dt, horde.list.length, spawn)) {
+        if (import.meta.env.DEV && testJump === 'truck' && location.search.includes('hunts') && event === 'wave') continue
         if ((event === 'wave' || event === 'boss') && !w.broken) breakDay()
         if (event === 'boss') sounds.warn()
         if (event === 'clear') cleared()
@@ -1335,8 +1357,17 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
     // Empty hands use Cipe's relaxed pose.
     // The rig solves its gait on a local floor at zero, independent of altitude.
-    const scripted = w.story?.body.hands
-    flower.update(dt, { on: w.story?.carries ?? save.carries, inHand: scripted === 'flower', glow: w.story?.glow, near: w.guest?.near })
+    const glow = w.guest?.flower
+    if (glow && w.beforeFlower === undefined) {
+      w.beforeFlower = w.slot
+      select(-1)
+    } else if (!glow && w.beforeFlower !== undefined) {
+      select(w.beforeFlower)
+      delete w.beforeFlower
+    }
+    const scripted = glow ? 'flower' : w.story?.body.hands
+    flower.update(dt, { on: w.story?.carries ?? save.carries, inHand: scripted === 'flower',
+      glow: glow || w.story?.glow, near: glow ? 0 : w.guest?.near })
     let inHands = armed() ? null : scripted ?? 'none'
     if (flower.held) inHands = 'flower'
     else if (inHands === 'flower') inHands = 'none'
@@ -1386,7 +1417,9 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     built.update(dt, run.locked)
     const told = busy() ? null : w.story?.update(dt, { cipe: camera.position, yaw: camera.rotation.y, view })
     if (w.story) hud.fade(Math.max(fade, w.story.body.dark))
-    w.guest?.update(busy() ? 0 : dt, { cipe: camera.position, yaw: camera.rotation.y })
+    w.guest?.update(busy() ? 0 : dt, {
+      cipe: camera.position, yaw: camera.rotation.y, view, sprinting: w.sprinting, pace: w.pace, airborne: w.air > 0,
+    })
     w.blood?.update(dt, camera.position, w.pace, w.air)
     if (told === 'end') explain()
     if (told === 'finished') {
@@ -1426,6 +1459,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     camera.position.z += ahead * Math.cos(yaw)
     if (frame !== 'room') built.finishFrame?.(frame === 'portal')
     w.story?.drawScare?.(view.aspect)
+    w.guest?.hunt.draw(view.aspect)
   }
 
   // First person: the hands over the world, following the camera.
@@ -1441,7 +1475,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     camera.matrixWorld.decompose(viewModel.rig.position, viewModel.rig.quaternion, handScale)
     viewModel.rig.updateMatrixWorld(true)
     viewModel.scene.environment = roomScene.environment
-    viewModel.scene.environmentIntensity = roomScene.environmentIntensity
+    const dark = space === 'world' ? w.built.look.uniforms?.blackout?.value ?? 0 : 0
+    const power = lerp(1, clownHunt.transition.hands, dark)
+    viewModel.key.intensity = viewModel.sun * power
+    viewModel.ambient.intensity = viewModel.sky * power
+    viewModel.scene.environmentIntensity = roomScene.environmentIntensity * power
     const auto = renderer.autoClear
     renderer.autoClear = false
     renderer.clearDepth()

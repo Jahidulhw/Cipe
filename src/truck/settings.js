@@ -1,7 +1,7 @@
 import { clown } from '../clown/settings.js'
-import { truckChase } from '../config.js'
+import { clownHunt, truckChase } from '../config.js'
 
-const first = ['balloon', 'puppet', 'rabbit', 'puppet', 'balloon', 'jack']
+const first = ['balloon', 'puppet', 'rabbit', 'puppet', 'balloon', ...truckChase.extra, 'jack']
 const passenger = (base, windup) => ({
   ...base, share: 0, speed: base.speed * truckChase.speed, damage: base.damage * truckChase.damage,
   windup, separation: truckChase.separation, spread: truckChase.spread,
@@ -117,6 +117,7 @@ export const truck = {
   // Each sound: how loud, how near it is at full volume, and how fast it
   // fades past that.
   sounds: {
+    ...clownHunt.audio, scream: clown.sounds.scream,
     tune: [0.6, 11, 0.42], note: [0.7, 9, 0.5], engine: [0.3, 5, 0.7], brake: [0.34, 7, 0.6], beep: [0.32, 7, 0.5], horn: [0.75, 10, 0.4],
     knock: [0.85, 8, 0.4], bang: [0.9, 9, 0.4], burst: [1, 11, 0.35], slam: [0.9, 9, 0.4], creak: [0.4, 6, 0.6],
     clang: [0.6, 7, 0.4], punch: [0.75, 5, 0.5], smash: [0.7, 8, 0.4], tink: [0.5, 7, 0.4], blowout: [1, 12, 0.35], flap: [0.5, 5, 0.6], splat: [0.6, 5, 0.6],

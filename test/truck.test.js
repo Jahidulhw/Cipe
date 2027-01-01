@@ -7,6 +7,8 @@ import { coins, combat, player, truckChase } from '../src/config.js'
 import { clown } from '../src/clown/settings.js'
 import { guide } from '../src/guide/settings.js'
 import { pitch } from '../src/clown/synth.js'
+import { flowerPower } from '../src/truck/voices.js'
+import { navigation } from '../src/world/monsters.js'
 import { createGuest } from '../src/truck/index.js'
 import { strikeTruck } from '../src/truck/hull.js'
 import { build } from '../src/truck/model.js'
@@ -92,7 +94,7 @@ async function encounter({ seed = 4, at = [-1.5, 29], sound = fakeSound(), dt = 
     guest: value(new Matrix4()), guestLow: value(new Vector3()), guestHigh: value(new Vector3()), eyes: value([new Vector4(), new Vector4()]), warm: value(new Vector4()), tail: value(new Vector4()),
   } }
   const cipe = new Vector3(at[0], player.eyeHeight, at[1]), said = [], heard = [], bursts = [], horde = createHorde({ layout, rng: random })
-  const trip = { layout, targets: [], place: (type, spot, body, how) => horde.place(type, spot, cipe, body, how), get list() { return horde.list } }
+  const trip = { layout, targets: [], dismiss: horde.remove, place: (type, spot, body, how) => horde.place(type, spot, cipe, body, how), get list() { return horde.list } }
   const blood = { marks: { pool() {}, splash() {} }, spray: { burst() {} }, burst: spot => bursts.push({ ...spot }) }
   const guest = await createGuest({ scene, look, layout, route, laps, sounds: sound.sounds, blood, trip, save, say: text => said.push(text), random, loadToy })
   const it = {
@@ -189,7 +191,8 @@ test('a delivery needs no map street, special lighting or native toy roster', as
       if (m.led) continue
       assert.ok(route.spots.some(([x, z]) => m.x === x && m.z === z))
       assert.equal(m.y, 3)
-      assert.equal(m.spec, truck.monsters[m.type])
+      if (m.leader) assert.equal(m.spec.windup, m.leader.windup)
+      else assert.equal(m.spec, truck.monsters[m.type])
       landed.add(m.type)
       horde.remove(m)
     }
@@ -246,7 +249,7 @@ test('lap 1: it circles the park once with its tune, stops at the gate, lets the
   assert.ok(muffled.some(({ behind }) => behind) && muffled.filter(({ behind, low }) => behind !== low).length < muffled.length * 0.04, 'and is dull behind the school')
   assert.deepEqual(it.said, ['The truck has stopped at the gate.'])
   for (const name of ['engine', 'brake', 'beep', 'horn', 'knock', 'bang', 'burst', 'note', 'cork', 'strain', 'land', 'ratchet', 'slam']) assert.ok(it.count(name), name)
-  assert.equal(it.count('note'), 6, 'a pair of eyes for each of them')
+  assert.equal(it.count('note'), truck.crew.length, 'a pair of eyes for each of them')
   // Afterwards there is nothing left of it: no truck, light, shadow or sound.
   const { guestLow, guestHigh, eyes, warm, tail } = it.look.uniforms
   assert.equal(vehicle.root.parent, null)
@@ -263,7 +266,7 @@ test('they hop out one by one onto free ground, and only then join the fight', a
   guest.start()
   it.until('opens')
   const { inside } = guest.crew
-  assert.ok(inside.length === 6 && guest.holds && guest.waiting === 6 && !horde.list.length)
+  assert.ok(inside.length === truck.crew.length && guest.holds && guest.waiting === truck.crew.length && !horde.list.length)
   assert.ok(guest.vehicle.door.goal === 1 && guest.vehicle.uniforms.cabin.value === 0, 'it is dark in there')
   let first = 0, last = 0, before = 0
   it.run(30, () => {
@@ -274,7 +277,7 @@ test('they hop out one by one onto free ground, and only then join the fight', a
       first ||= it.time
       last = it.time
     }
-    assert.equal(list.length + guest.waiting, 6, 'the count on the screen never jumps')
+    assert.equal(list.length + guest.waiting, truck.crew.length, 'the count on the screen never jumps')
     for (const m of list) {
       const flight = flights.get(m) ?? { high: 0, was: null, led: true }
       flights.set(m, flight)
@@ -291,7 +294,7 @@ test('they hop out one by one onto free ground, and only then join the fight', a
     }
     return !guest.holds
   })
-  assert.ok(!guest.holds && flights.size === 6 && [...flights.values()].every(({ high, led }) => !led && high > 0.8), 'all of them jumped')
+  assert.ok(!guest.holds && flights.size === truck.crew.length && [...flights.values()].every(({ high, led }) => !led && high > 0.8), 'all of them jumped')
   assert.deepEqual([...flights.keys()].map(m => m.type), truck.crew)
   assert.ok(last - first > 2 && last - first < 6, `${(last - first).toFixed(1)} s from the first to the last`)
   // They can get to him from there, even inside the park.
@@ -307,7 +310,7 @@ test('they hop out one by one onto free ground, and only then join the fight', a
   patient.until('opens')
   const from = patient.time
   patient.until('leaves', 60)
-  assert.ok(patient.guest.phase === 'leaves' && patient.time - from < 30 && patient.horde.list.length === 6)
+  assert.ok(patient.guest.phase === 'leaves' && patient.time - from < 30 && patient.horde.list.length === truck.crew.length)
 })
 
 test('cargo and airborne hits spark on the truck, but the first grounded frame is vulnerable', async () => {
@@ -357,7 +360,7 @@ test('cargo and airborne hits spark on the truck, but the first grounded frame i
   assert.ok(it.run(2, () => guest.phase === 'leaves'), 'nobody to wait for')
   it.run(1.5)
   const fallen = it.scene.children.filter(node => node.name === 'toy' && node.visible)
-  assert.ok(fallen.length === 6 && fallen.every(({ position }) => position.y < 0.01))
+  assert.ok(fallen.length === truck.crew.length && fallen.every(({ position }) => position.y < 0.01))
   guest.leave()
 })
 
@@ -399,7 +402,7 @@ test('a full crew flanks through the gate, with at most two warned attacks at on
   guest.leave()
 })
 
-test('truck stats, healing and saved retry assistance are scoped to each lap', async () => {
+test('truck stats and saved retry assistance are scoped to each lap', async () => {
   for (const [type, spec] of Object.entries(truck.monsters)) {
     const base = type === 'jack' ? clown.monsters.brute : clown.monsters.runner
     assert.equal(spec.speed, base.speed * 1.12)
@@ -412,14 +415,16 @@ test('truck stats, healing and saved retry assistance are scoped to each lap', a
   for (const lap of [1, 2, 2, 3, 3, 3]) previous.lostTruckLap(lap)
   const save = load()
   const it = await encounter({ dt: 1 / 30, save }), { guest, horde, trip } = it
-  const heals = [], laps = new Set()
-  trip.heal = amount => {
-    assert.equal(guest.crew.left, 0)
-    heals.push([guest.lap, amount])
-  }
+  const laps = new Set()
   guest.start()
-  assert.ok(it.run(400, () => {
+  assert.ok(it.run(520, () => {
     for (const m of [...horde.list]) {
+      if (m.stray) {
+        assert.equal(guest.phase, 'hunt')
+        assert.ok(m.spec.speed < truck.monsters[m.type].speed && m.spec.damage < truck.monsters[m.type].damage)
+        assert.ok(horde.hit(m, 10, 0, 1, 0))
+        continue
+      }
       if (m.led) continue
       laps.add(guest.lap)
       const base = truck.monsters[m.type], scale = [2, 3].includes(guest.lap) ? .9 : 1
@@ -431,7 +436,6 @@ test('truck stats, healing and saved retry assistance are scoped to each lap', a
     return guest.phase === 'gone'
   }))
   assert.deepEqual([...laps], [1, 2, 3, 4])
-  assert.deepEqual(heals, [[1, 10], [2, 10], [3, 10]])
   assert.equal(load().truckDeaths(1), 0)
   assert.equal(load().truckDeaths(2), 0)
   assert.equal(load().truckDeaths(3), 0)
@@ -598,8 +602,8 @@ test('leaving in the middle clears all of it, and the next visit starts over', a
   const sound = fakeSound(), first = await visit({ sound })
   first.guest.start()
   first.until('opens')
-  first.run(4)
-  assert.ok(first.horde.list.length > 2)
+  assert.ok(first.run(10, () => first.horde.list.length === 3))
+  assert.ok(first.guest.waiting > 0)
   first.horde.clear()
   first.guest.leave()
   assert.equal(first.scene.children.length, 0)
@@ -706,7 +710,8 @@ test('Lap 1 has a single delivery, preceded by the chime, with no outdoor spawns
         assert.deepEqual(guest.vehicle.stares[next.i*2].color, truck.monsters[next.type].eyes)
       }
       const emerging = guest.crew.out.at(-1)
-      if (emerging) {
+      if (guest.crew.out[0]?.winding) assert.equal(run.objective.status, guest.crew.out[0].leader.tell)
+      else if (emerging) {
         assert.equal(run.objective.status, truck.monsters[emerging.type].name)
         orders.add(run.objective.status)
       }
@@ -723,7 +728,7 @@ test('Lap 1 has a single delivery, preceded by the chime, with no outdoor spawns
   assert.deepEqual([...warnings], ['Pip’s tune… Watch the gate', 'He’s circling the yard', 'He’s coming back to the gate'])
   assert.deepEqual(orders, new Set(['Cold Nose', 'Loose Tooth', 'Lost Balloon', 'Last Scoop']))
   assert.deepEqual(events, ['wave'], 'the school bell and dusk still trigger once')
-  assert.equal(horde.list.length, 6)
+  assert.equal(horde.list.length, truck.crew.length)
   // Even if the truck drives off, the door waits for the last survivor.
   it.until('gone')
   while (horde.list.length) {
@@ -747,20 +752,56 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
   const spawn = () => assert.fail('no extra spawns between laps')
   guest.start()
   let previous, wear, survivor
+  const hunts = []
+  let dim, click, dark, dawn, ready
   assert.ok(it.run(400, () => {
     assert.equal(run.wave, guest.lap)
     events.push(...run.update(dt, horde.list.length, spawn))
     assert.ok(run.locked)
     if (previous !== guest.phase && guest.phase === 'stands') {
       stops.push([it.spot.x, it.spot.z])
+      if (guest.lap > 1) {
+        ready = it.time
+        assert.ok(Math.abs(ready - dawn - [4, 2, 2.5][guest.lap - 2]) < .15)
+        assert.ok(guest.driver.seat.visible && guest.speaker.playing.includes('tune'))
+        assert.equal(horde.list.length, 0)
+      }
       if (guest.lap === 1) {
         assert.ok(it.hit([9, 1.6, 1.2], [1, 1.6, 1.2], { blunt: true, damage: 9 }))
         wear = guest.damage.wear
       }
       assert.equal(guest.damage.wear, wear)
     }
+    if (previous !== guest.phase && guest.phase === 'opens' && guest.lap > 1) {
+      assert.ok(Math.abs(it.time - ready - 3) < .1)
+    }
+    if (previous !== guest.phase) {
+      if (guest.phase === 'dimming') dim = it.time
+      if (guest.phase === 'listening') {
+        click = it.time
+        assert.ok(Math.abs(click - dim - 8) < .1 && guest.hunt.light)
+      }
+      if (guest.phase === 'return') {
+        dawn = it.time
+        assert.ok(Math.abs(dawn - dark - 25) < .1)
+      }
+    }
+    if (guest.phase === 'hunt') {
+      assert.ok(!guest.driver.seat.visible && !guest.speaker.playing.includes('tune'))
+      assert.equal(guest.vehicle.lights.power, 0)
+    }
+    if (previous !== guest.phase && ['hunt', 'statues', 'voices'].includes(guest.phase)) {
+      dark = it.time
+      assert.ok(Math.abs(dark - dim - [11, 2.4, 1.6][guest.lap - 1]) < .1)
+      hunts.push(guest.statues.actors.length + horde.list.length)
+      assert.ok(horde.list.every(m => m.stray && m.goal && m.spec.health < truck.monsters[m.type].health))
+    }
     previous = guest.phase
     for (const m of [...horde.list]) {
+      if (m.stray) {
+        assert.equal(guest.phase, 'hunt')
+        continue
+      }
       if (!seen.has(m)) {
         seen.add(m)
         ;(boarded[guest.lap - 1] ??= []).push(m.type)
@@ -774,8 +815,13 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
     }
     return guest.phase === 'gone'
   }))
+  assert.deepEqual(hunts, [0, 5, 0])
+  assert.equal(it.count('giggle'), 1)
+  assert.equal(it.count('click'), 1)
+  assert.equal(it.said.filter(line => line === "He's not in the truck").length, 1)
   assert.deepEqual(boarded, truck.laps.map(l => l.crew))
-  assert.deepEqual(boarded.map(list => list.length), [6, 9, 10, 11])
+  assert.deepEqual(boarded.map(list => list.length), [9, 10, 11, 12])
+  assert.ok(truck.dens.length >= Math.max(...boarded.map(list => list.length)), 'each passenger has a spot in the truck')
   assert.equal(stops.length, 4)
   assert.ok(stops.every(([x, z]) => Math.hypot(x - stops[0][0], z - stops[0][1]) < .01))
   assert.equal(it.count('burst'), 4)
@@ -793,26 +839,54 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
   assert.equal(scene.children.length, 0)
 })
 
-test('a survivor holds the next truck offscreen and pause freezes the changeover', async () => {
+test('a survivor holds the truck at the gate and pause freezes the changeover', async () => {
   const it = await encounter({ dt: 1/30 }), { guest, horde } = it
   guest.start()
   assert.ok(it.until('between'))
   assert.equal(guest.lap, 1)
   assert.equal(horde.list.length, truck.crew.length)
-  assert.equal(guest.vehicle.root.parent, null)
-  assert.equal(it.shoot([0, 1.6, 30], [39.5, 1.6, 5]), null)
+  assert.equal(guest.vehicle.root.parent, it.scene)
+  const parked = it.spot
   it.run(8)
+  assert.ok(gap(parked, it.spot) < .01)
   assert.equal(guest.phase, 'between')
   for (const m of [...horde.list]) horde.hit(m, 999, 1, 0, 0)
   guest.update(0, { cipe: it.cipe, yaw: 0 })
   assert.equal(guest.lap, 1)
   assert.ok(guest.holds)
   it.run(.2)
+  assert.equal(guest.phase, 'dimming')
+  assert.ok(it.until('listening', 8))
+  assert.ok(guest.hunt.light)
+  guest.hunt.toggle()
+  assert.ok(it.until('hunt', 3.1))
+  assert.ok(!guest.hunt.light)
+  assert.equal(guest.lap, 1)
+  assert.equal(guest.driver.seat.visible, false)
+  assert.ok(it.said.includes("He's not in the truck"))
+  assert.ok(!guest.speaker.playing.includes('tune'))
+  assert.ok(it.until('stands', 39.1))
+  assert.equal(guest.driver.seat.visible, true)
   assert.equal(guest.lap, 2)
-  assert.equal(guest.phase, 'drives')
   assert.equal(guest.crew.inside.length, truck.laps[1].crew.length)
   guest.leave()
   assert.equal(it.scene.children.length, 0)
+})
+
+test('retry restocks only the current delivery, even after the final departure', async () => {
+  const it = await encounter({ dt: 1/30 }), { guest, horde } = it
+  guest.start()
+  for (const [i, lap] of truck.laps.entries()) {
+    assert.ok(it.until(i === truck.laps.length - 1 ? 'gone' : 'between'))
+    guest.restart()
+    assert.equal(guest.lap, i + 1)
+    assert.equal(horde.list.length, 0)
+    assert.ok(guest.holds && guest.vehicle.root.parent)
+    assert.ok(it.run(20, () => horde.list.length === lap.crew.length && !horde.list.some(m => m.led)))
+    assert.deepEqual(horde.list.map(m => m.type), lap.crew)
+    for (const m of [...horde.list]) horde.hit(m, 999, 1, 0, 0)
+  }
+  guest.leave()
 })
 
 test('the four exported toys have painted, articulated geometry and match their combat height', async () => {
@@ -850,6 +924,9 @@ test('passengers share geometry but move and flash independently, can be shot, a
   const actors = scene.children.filter(node => node.name === 'toy')
   assert.deepEqual(actors.map(node => node.userData.type), truck.crew)
   assert.equal(actors[1].getObjectByName('jaw').geometry, actors[3].getObjectByName('jaw').geometry)
+  // The second puppet may already be glowing with an attack warning.
+  const other = actors[3].getObjectByName('head').material
+  const initialGlow = other.emissiveIntensity
   for (const [i, m] of horde.list.entries()) {
     const root = actors[i], head = root.getObjectByName('head')
     assert.equal(head.material.customProgramCacheKey(), 'clown')
@@ -861,7 +938,7 @@ test('passengers share geometry but move and flash independently, can be shot, a
     m.body.sync(m)
     assert.ok(head.quaternion.angleTo(rest) > .05, m.type)
     assert.ok(head.material.emissiveIntensity > 0)
-    if (i === 1) assert.equal(actors[3].getObjectByName('head').material.emissiveIntensity, 0)
+    if (i === 1) assert.equal(other.emissiveIntensity, initialGlow)
     root.updateMatrixWorld()
     const centre = new Box3().setFromObject(head, true).getCenter(new Vector3())
     const facing = new Vector3(Math.sin(m.facing), 0, Math.cos(m.facing))
@@ -873,4 +950,274 @@ test('passengers share geometry but move and flash independently, can be shot, a
   horde.clear()
   guest.leave()
   assert.equal(scene.children.length, 0)
+})
+
+test('the hunt starts far from each corner, hears cues but loses a quiet walker', async () => {
+  const it = await encounter(), { guest, cipe, horde } = it, { hunt } = guest
+  const frame = (input = {}) => hunt.update(1/60, { cipe, yaw: 0, ...input })
+  for (const x of [-28, 22]) for (const z of [-33, 31]) {
+    cipe.set(x, player.eyeHeight, z)
+    hunt.start(1, cipe)
+    assert.ok(gap(hunt.state, cipe) >= 22)
+    assert.equal(horde.list.length, 2)
+    assert.ok(horde.list.every(m => gap(m, cipe) >= 8))
+    hunt.stop()
+    assert.equal(horde.list.length, 0)
+  }
+  cipe.set(-12, player.eyeHeight, 0)
+  hunt.start(1, cipe)
+  Object.assign(hunt.state, { x: -12, z: 12 })
+  frame({ pace: 3.6 })
+  assert.equal(hunt.tracking, false)
+  frame({ sprinting: true, pace: 0 })
+  assert.equal(hunt.tracking, false)
+  frame({ sprinting: true, pace: 6 })
+  assert.ok(hunt.tracking)
+  const x = hunt.state.x
+  for (let n = 0; n < 60; n++) {
+    cipe.x += .05
+    frame({ pace: 3 })
+  }
+  assert.ok(Math.abs(hunt.state.x - x) < .05, 'he follows the sound left behind')
+  hunt.stop()
+  hunt.start(1, cipe)
+  Object.assign(hunt.state, { x: -9, z: 16 })
+  hunt.toggle()
+  frame()
+  assert.ok(hunt.tracking)
+  hunt.stop()
+  assert.ok(!hunt.light)
+  guest.leave()
+  assert.equal(it.scene.children.length, 0)
+})
+
+test('the call, sniff, retreat and single catch end cleanly, even on a mid-hunt exit', async () => {
+  const it = await encounter({ at: [-12, 0] }), { guest, trip, cipe } = it, { hunt } = guest
+  const dt = 1/60
+  const run = seconds => {
+    for (let i = 0; i < seconds * 60; i++) {
+      it.sound.pass(dt)
+      hunt.update(dt, { cipe, yaw: 0 })
+    }
+  }
+  const hits = []
+  trip.caught = (...args) => hits.push(args)
+  hunt.start(0, cipe)
+  hunt.toggle()
+  run(7)
+  assert.ok(it.said.includes('Cipe? Over here...') && hunt.voice.caption)
+  const before = { ...hunt.state }
+  guest.pause(true)
+  hunt.update(0, { cipe, yaw: 0 })
+  assert.deepEqual(hunt.state, before)
+  guest.pause(false)
+  hunt.stop()
+  hunt.start(1, cipe)
+  Object.assign(hunt.state, { x: -12, z: 16 })
+  hunt.shot()
+  run(3.6)
+  assert.ok(hunt.inspecting && hunt.state.hunch > 0)
+  assert.ok(it.count('heartbeat') && it.count('breath'))
+  run(3)
+  assert.equal(it.count('sniff'), 1)
+  assert.ok(!hunt.inspecting && gap(hunt.state, cipe) > 2)
+  assert.deepEqual(hits, [])
+  hunt.stop()
+  hunt.start(2, cipe)
+  const messages = it.said.length, breaths = it.count('breath'), steps = it.count('boot')
+  run(7)
+  assert.equal(it.said.length, messages)
+  assert.equal(it.count('breath'), breaths)
+  assert.ok(it.count('boot') > steps)
+  Object.assign(hunt.state, { x: -12, z: 1 })
+  hunt.toggle()
+  run(.6)
+  assert.ok(hunt.scare > 0 && !hunt.rig.root.visible)
+  run(2)
+  assert.equal(hunt.scare, 0)
+  assert.equal(it.count('scream'), 1)
+  assert.equal(hits.length, 1)
+  assert.deepEqual(hits[0].slice(0, 2), [20, 1])
+  it.horde.clear()
+  guest.leave()
+  assert.ok(!hunt.light && !hunt.voice.speaking)
+  assert.deepEqual(guest.speaker.playing, [])
+  assert.equal(it.scene.children.length, 0)
+})
+
+test('approach cuts the beam once, moves unseen, then turns into a single grab even on hunt one', async () => {
+  const it = await encounter({ at: [-12, 0] }), { cipe, guest, trip, look } = it
+  const { hunt } = guest, hits = []
+  trip.caught = (...args) => hits.push(args)
+  let beam
+  look.flashlight = (_, view, power) => { beam = power }
+  const step = (frames = 1) => {
+    for (let i = 0; i < frames; i++) hunt.update(1/60, { cipe, yaw: Math.PI })
+  }
+  hunt.start(0, cipe, true)
+  step(65)
+  const approach = () => {
+    Object.assign(hunt.state, { x: cipe.x, z: cipe.z + 10.01 })
+    cipe.z += .06
+    step()
+  }
+  approach()
+  assert.equal(it.count('giggle'), 1)
+  assert.ok(it.heard.find(e => e.name === 'giggle').options.at.z < cipe.z)
+  assert.ok(beam > 0 && beam < 1)
+  assert.ok(hunt.rig.paint.hide.opacity < 1)
+  step(14)
+  assert.equal(beam, 0)
+  assert.equal(hunt.rig.paint.hide.opacity, 0)
+  assert.ok(hunt.state.z < cipe.z && gap(cipe, hunt.state) >= 22)
+  step(16)
+  assert.equal(beam, 1)
+  step(60)
+  assert.equal(hunt.rig.paint.hide.opacity, 1)
+  approach()
+  hunt.toggle()
+  step(25)
+  assert.ok(hunt.distance < 7 && hunt.distance > 3)
+  step(40)
+  assert.ok(hunt.scare > 0 && !hunt.rig.root.visible)
+  assert.equal(it.count('giggle'), 1)
+  step(90)
+  assert.equal(hits.length, 1)
+  assert.deepEqual(hits[0].slice(0, 2), [20, 1])
+  hunt.stop()
+  hunt.start(1, cipe)
+  approach()
+  assert.equal(it.count('giggle'), 2, 'a new hunt resets the approach count')
+  guest.leave()
+  assert.equal(beam, 0)
+})
+
+test('his own approach does not count and the close encounter cannot be walked through', async () => {
+  const it = await encounter({ at: [-12, 0] }), { cipe, guest } = it, { hunt } = guest
+  hunt.start(1, cipe)
+  Object.assign(hunt.state, { x: -12, z: 11 })
+  hunt.shot()
+  for (let i = 0; i < 130; i++) hunt.update(1/60, { cipe, yaw: Math.PI })
+  assert.ok(hunt.inspecting)
+  assert.equal(it.count('giggle'), 0)
+  const rightByHim = { x: -12, z: hunt.state.z - .5 }
+  assert.ok(hunt.blocks(cipe, rightByHim))
+  assert.ok(!hunt.blocks(rightByHim, cipe))
+  hunt.stop()
+  assert.ok(!hunt.blocks(cipe, rightByHim))
+  guest.leave()
+})
+
+test('leaving the beam on him slows the search but cannot freeze him forever', async () => {
+  const it = await encounter({ at: [-12, 0] }), { cipe, guest } = it, { hunt } = guest
+  hunt.start(1, cipe, true, Math.PI)
+  Object.assign(hunt.state, { x: -12, z: 12 })
+  const run = seconds => {
+    for (let i = 0; i < seconds * 60; i++) hunt.update(1/60, { cipe, yaw: Math.PI })
+  }
+  run(3)
+  assert.equal(hunt.distance, 12)
+  run(2)
+  assert.ok(hunt.distance < 10)
+  assert.equal(it.count('giggle'), 0)
+  guest.leave()
+})
+
+test('statues turn four times, tolerate the first half second, then rush as a group', async () => {
+  const { guest, cipe } = await encounter({ at: [0, 0] })
+  const { statues, speaker } = guest
+  statues.start(cipe)
+  const actors = statues.actors
+  const radii = () => actors.map(m => gap(m, cipe))
+  const far = radii()
+  assert.equal(far.length, 5)
+  assert.ok(far.every(d => d >= 13))
+  let times = 0, frozen = 0, still = false
+  for (let i = 0; i < 25 * 60; i++) {
+    statues.update(1/60, { cipe, pace: times === 1 && frozen >= 28 ? 0 : 2 })
+    assert.equal(speaker.playing.includes('tune'), !statues.silent)
+    if (statues.silent && !still) { times++; frozen = 0 }
+    still = statues.silent
+    if (still) frozen++
+    if (times === 1 && frozen === 30) {
+      assert.deepEqual(radii(), far)
+      assert.ok(actors.every(m => Math.cos(m.facing - Math.atan2(-m.x, -m.z)) > .99))
+    }
+    if (times === 2 && frozen === 65) assert.ok(radii().every((r, j) => r < far[j]))
+  }
+  assert.equal(times, 4)
+  guest.leave()
+})
+
+test('two voices stay on reachable ground, reward Pip and grab only once for the decoy', async () => {
+  const { guest, layout, cipe, trip } = await encounter()
+  layout.seal(true)
+  const { voices, hunt } = guest
+  const nav = navigation(layout, layout.boxes, player.radius)
+  let time = 0, heals = [], hits = []
+  trip.heal = amount => heals.push(amount)
+  trip.caught = amount => hits.push(amount)
+  for (const [x, z] of [[-28, -33], [22, -33], [22, 36], [-28, 36], [-18, -28], [-1.5, 34]]) {
+    cipe.set(x, player.eyeHeight, z)
+    const field = nav.route(cipe, ++time)
+    voices.start(cipe)
+    const { pip, decoy } = voices
+    for (const p of [pip, decoy]) {
+      assert.ok(Number.isFinite(field[nav.grid.index(p.x, p.z)]))
+      assert.ok(gap(cipe, p) >= 15)
+    }
+    const glow = p => flowerPower(cipe, Math.atan2(x - p.x, z - p.z), pip, decoy)
+    assert.ok(glow(pip) > glow(decoy))
+    voices.stop()
+  }
+  for (const choice of ['pip', 'decoy']) {
+    voices.start(cipe)
+    hunt.toggle()
+    assert.ok(!hunt.light)
+    const point = voices[choice]
+    cipe.set(point.x, player.eyeHeight, point.z)
+    const frame = () => voices.update(1/60, { cipe, yaw: 0 })
+    frame()
+    assert.ok(choice === 'pip' ? voices.light.level : hunt.scare)
+    for (let i = 0; i < 180; i++) frame()
+    assert.equal(hunt.scare + voices.light.level, 0)
+    voices.stop()
+  }
+  assert.deepEqual(heals, [combat.health])
+  assert.deepEqual(hits, [20])
+  guest.leave()
+})
+
+test('one leader per wave, with a locked dive, pounce, sweep or jumpable slam', async () => {
+  const it = await encounter({ dt: 1/30 }), { guest, horde } = it
+  guest.start()
+  const leaders = []
+  it.run(400, () => {
+    for (const m of [...horde.list]) {
+      if (m.led) continue
+      assert.equal(Boolean(m.leader), guest.crew.out[0] === m)
+      if (m.leader) {
+        leaders.push(m.type)
+        const target = { x: m.x, z: m.z - 2, y: player.eyeHeight }
+        m.body.aim(m, target)
+        assert.ok(m.body.reaches(m, target))
+        const behind = { ...target, z: m.z + 1 }
+        const beside = { ...target, x: m.x + 1, z: m.z }
+        if (m.type === 'jack') {
+          assert.ok(m.body.reaches(m, behind))
+          assert.ok(!m.body.reaches(m, { ...target, y: target.y + .5 }))
+        } else if (m.type === 'rabbit') {
+          assert.ok(!m.body.reaches(m, beside))
+          assert.equal(m.zone.z, target.z)
+        } else {
+          assert.equal(m.body.reaches(m, beside), m.type === 'puppet')
+          assert.ok(!m.body.reaches(m, behind))
+        }
+      }
+      horde.hit(m, 999, 1, 0, 0)
+    }
+    return guest.phase === 'gone'
+  })
+  assert.deepEqual(leaders, ['balloon', 'rabbit', 'puppet', 'jack'])
+  guest.leave()
 })

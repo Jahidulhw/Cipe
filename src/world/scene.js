@@ -39,7 +39,7 @@ export async function buildWorld(layout, renderer, pause) {
     update(dt, locked) {
       time += dt
       animate(dt)
-      door.update(time, locked)
+      door.update(time, locked, look.doorPower)
     },
     dispose() {
       look.dispose()
@@ -138,10 +138,12 @@ function createWorldDoor({ x, z, yaw }) {
 
   return {
     root,
-    update(time, locked) {
+    update(time, locked, power = 1) {
       const pulse = 0.85 + 0.15 * Math.sin(time * 3)
       seal.visible = locked
-      glowMaterial.color.set(locked ? world.door.seal : glow).multiplyScalar(pulse)
+      // Keep the point light in the scene. Removing it changes shader
+      // variants on every lit material mid-frame.
+      glowMaterial.color.set(locked ? world.door.seal : glow).multiplyScalar(pulse * power)
       aura.root.visible = !locked
       aura.paint.opacity = pulse * 0.72
       light.color.copy(glowMaterial.color)

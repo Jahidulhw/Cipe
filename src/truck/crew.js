@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from 'three'
-import { truckChase } from '../config.js'
+import { player as playerSpec, truckChase } from '../config.js'
 import { truck } from './settings.js'
 
 const { clamp, lerp, smoothstep } = MathUtils
@@ -122,9 +122,19 @@ export function createCrew({ vehicle, trip, bodies, speaker, bits, horn, spots, 
       const big = one.type === 'jack', spot = choose(player)
       const at = vehicle.world(here.set(one.den[0], hop.floor, exit.inside))
       const base = truck.monsters[one.type]
-      const spec = assisted ? { ...base, speed: base.speed * retry, damage: base.damage * retry } : base
+      const leader = one.i === 0 ? truckChase.leaders[one.type] : null
+      const spec = leader || assisted ? { ...base } : base
+      if (assisted) {
+        spec.speed *= retry
+        spec.damage *= retry
+      }
+      if (leader) {
+        spec.windup = leader.windup
+        spec.reach = leader.range - spec.radius - playerSpec.radius
+        spec.cooldown += truckChase.leaderPause
+      }
       const m = trip.place(one.type, at, bodies(one.type), {
-        spec, shielded: true, canAttack, flank: flanks[one.i % flanks.length],
+        spec, leader, shielded: true, canAttack, flank: flanks[one.i % flanks.length],
         age: 5, up: at.y - ground(at.x, at.z), y: at.y, shade: 0.03, den: one.den,
       })
       m.led = lead(m, spot, player, big)

@@ -14,6 +14,7 @@ export function createDriver({ vehicle, seed = 5, random = Math.random }) {
   const { seat: spec } = truck
   const seat = new Group(), rig = createClown({ build: 'tall', seed }), rods = rodsOf(rig, clown.builds.tall)
   const [x, y, z] = build.seat, long = 0.74 // from his shoulder to his elbow
+  rig.paint.hide.alphaHash = rig.paint.glow.alphaHash = true
   seat.add(rig.root)
   vehicle.body.add(seat)
   // His legs are somewhere under the dashboard.
@@ -34,6 +35,10 @@ export function createDriver({ vehicle, seed = 5, random = Math.random }) {
 
   return {
     rig, seat, state,
+    appear(amount) {
+      seat.visible = amount > 0
+      rig.paint.hide.opacity = rig.paint.glow.opacity = amount
+    },
     get out() { return out },
     get knocked() { return knocked > 0 },
     // He waves for this long.
@@ -46,7 +51,7 @@ export function createDriver({ vehicle, seed = 5, random = Math.random }) {
       state.knock = [-0.35 - 0.3 * random(), side * lerp(0.5, 0.9, random()), side * lerp(0.35, 0.7, random())]
       rig.startle()
     },
-    rayDistance: (origin, direction, limit) => rayRods(rods, origin, direction, limit),
+    rayDistance: (origin, direction, limit) => seat.visible ? rayRods(rods, origin, direction, limit) : Infinity,
     isHead: (origin, direction) => onHead(rods, origin, direction),
     // cipe is where Cipe's eyes are, and near how close he is to him, from 0
     // to 1: he leans out further to see.

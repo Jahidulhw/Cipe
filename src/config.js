@@ -452,18 +452,83 @@ export const yard = {
   low: { pixelRatio: 1, paintSize: 2048, shadowSize: 2048 },
 }
 
+// The three blackouts between deliveries. All times are in seconds.
+export const clownHunt = {
+  duration: 25, warning: 3, message: 4,
+  breaks: [
+    { id: 'hunt', title: 'HE GOT OUT' },
+    { id: 'statues', title: 'MUSICAL STATUES', dim: 2.4, restore: 2 },
+    { id: 'voices', title: 'TWO VOICES', dim: 1.6, restore: 2.5 },
+  ],
+  transition: {
+    dim: 8, grace: 3, restore: 4, darkAt: 6.8, giggleAt: 6.9, lampRise: .19,
+    roll: 1.6, street: 5.8, empty: 1.45, cabLight: .7, sign: 3.4,
+    windDown: 5.7, pitch: .19, reprise: .75, distant: 470, soundEase: .08,
+    firstLamp: 1.1, lastLamp: 5.35, sputter: 1.05, extinguish: .64, lampDip: .74, unlit: .16,
+    lampFall: 1.5, toyFade: .85, hands: .075,
+  },
+  voices: {
+    range: [15, 22], reach: 1.6, height: 1.25, echo: 1.15, glimpse: 2.4,
+    voice: { hum: .9, near: 5, fade: .7 },
+    focus: 5, dim: .13, bright: 1.8, rest: .54, light: 0x75eaff, radius: 6, power: .8,
+    hand: .45, forward: .5,
+  },
+  statues: {
+    types: ['balloon', 'rabbit', 'puppet', 'jack', 'rabbit'], range: [13, 18],
+    stops: 4, silence: 2.3, react: .5, lead: 2.5, tail: 1, jitter: 1.15,
+    turn: 13, rush: 8, burst: .7, touch: 1.25, damage: 10, stride: 1,
+    sky: 0x400309, moon: 0xff202d, key: 0xff3023, ambient: 0xff5a51, intensity: 1.4,
+  },
+  approach: {
+    radius: 10, cut: .5, fade: .18, behind: 2.8, side: .7, margin: .18,
+    emerge: .85, vanish: .85, shade: .048, eyes: .17, rush: 10.5,
+    closing: .24, retreatSpeed: 1.8, edge: .76, retry: .35, clearance: .95, extra: 3, watch: 4,
+  },
+  strays: { types: ['puppet', 'rabbit'], spawn: [8, 14], roam: [4, 10], notice: 4,
+    speed: 1.05, health: 8, damage: 4, windup: .85 },
+  caught: { loss: .2, floor: 1, grace: .38, scream: .76 },
+  close: { near: 10, touch: 1.5, lean: .68, sniff: 1.15, leave: 2.35, retreat: 4,
+    crouch: .48, dim: .55, flicker: 7, beat: [.91, .48], breath: 2.55, ease: .09, silence: 2 },
+  audio: {
+    giggle: [.48, 6, .42], click: [.28, 1, 1],
+    boot: [.38, 5, .55], heartbeat: [.44, 1, 1], breath: [.29, 2, .65], sniff: [.4, 2, .7],
+  },
+  synth: {
+    giggle: 2, giggleSpeed: .76, click: { length: .13, gap: .047, high: 1630, low: 750, decay: .009 },
+    seed: 123, peak: .8, pulse: .46, beats: [[0, 63, 1], [.155, 79, .68]], decay: .07,
+    breath: [[0, .87, 730, 1130], [1, 1.22, 610, 310]],
+    sniff: [[0, .21, 920, 2080], [.3, .29, 1300, 2300]], resonance: 1.45,
+  },
+  call: { first: 6, interval: 14, near: 6, fade: .48, volume: 1.4,
+    line: { says: 'Cipe? Over here...', mood: 'shy' } },
+  spawn: [22, 30], radius: .38, edge: 2.5, tries: 96, turn: 7,
+  search: [1.55, 2.25, 3.2], chase: [3.6, 5.3, 7.1], keepAway: 13,
+  searchArea: [3, 12], wander: [9, 24], arrive: .65, rethink: 7, memory: 9, hearing: 34,
+  moving: .08, lamp: { range: 29, inner: .965, outer: .875, power: 1.1, lampPower: 65, color: 0xffebcd },
+  pullPast: 2.1, reverse: 2.8,
+  sky: 0x030512, night: 0x424c70, ambient: .33, key: .18,
+}
+
 // Only the truck's passengers. Speed and damage scale the clown's two
 // body types, before the usual door and elapsed-time speed multipliers.
 export const truckChase = {
   outside: { volume: .26, rise: 1.1, speed: .92, fade: .35, depth: .4 },
   speed: 1.12, damage: 1.15,
-  extra: ['puppet', 'balloon'], // before the last jack on every lap after the first
-  extraEyes: [[-0.32, 1.68, 0.48], [0.32, 1.28, 0.58]],
+  extra: ['puppet', 'balloon', 'rabbit'], // before the last jack on every lap
+  extraEyes: [[-0.32, 1.68, 0.48], [0.32, 1.28, 0.58], [0.64, 1.55, 0.35]],
   // Signed sideways steering in open ground, capped in metres.
   flanks: [-1, 1, 0, -0.65, 0.65, 0], spread: 4, separation: 1.2,
+  // Only the first toy out of each delivery. Arc is a half-angle in radians.
+  leaders: {
+    balloon: { tell: 'Dive · Sidestep', range: 4, arc: .32, windup: 1.1, travel: .68, rise: .35, tint: 0xff658c },
+    rabbit: { tell: 'Pounce · Move', range: 4.5, landing: 1.4, windup: 1.25, travel: .35, rise: 1.15, tint: 0xa3ff80 },
+    puppet: { tell: 'Sweep · Get behind', range: 2.2, arc: 1.6, windup: .95, tint: 0x68cbff },
+    jack: { tell: 'Slam · Jump', range: 2.9, jump: .22, windup: 1.4, tint: 0xffb23e },
+  },
+  leaderPause: 1.35, leaderGlow: .14,
   attackers: 2, windup: { small: 0.6, jack: 0.85 },
   warning: { color: 0xffa000, glow: 0.55, peak: 1.2 },
-  heal: 10, deaths: 2, retry: 0.9,
+  regen: { delay: 3, perSecond: 1 }, deaths: 2, retry: 0.9,
 }
 
 // The one return from the truck. Times in seconds, positions in room space.
@@ -497,7 +562,7 @@ export const stamina = {
 export const combat = {
   health: 100,
   lowHealth: 0.3,
-  hurtSafe: 0.6, // seconds without damage after being hit
+  hurtSafe: 1, // seconds without damage after being hit
   playerPush: 4, // m/s knockback on the player when hit
   // Slot 1: bare fists, left and right in turn. Close range, quick, always free.
   punch: { time: 0.34, hitAt: 0.1, cooldown: 0.36, range: 1.7, arc: 90, damage: 18, push: 5 },

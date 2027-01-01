@@ -4,7 +4,7 @@ import {
   PlaneGeometry, Quaternion, RepeatWrapping, ShaderMaterial, SphereGeometry, Vector3, Vector4, WebGLRenderTarget,
 } from 'three'
 import { bleeding } from '../../blood/stains.js'
-import { yard } from '../../config.js'
+import { clownHunt, yard } from '../../config.js'
 
 export function canvas(w, h = w) {
   const image = document.createElement('canvas')
@@ -58,6 +58,16 @@ export function builder(scene, textures, low) {
   const uniforms = {
     sun: { value: new Vector3(...yard.sun).normalize() },
     shadow: { value: null }, lightView: { value: new Matrix4() }, texel: { value: 1 / size },
+    beamFrom: { value: new Vector3() }, beamAim: { value: new Vector4(0, 0, 0, 0) },
+    petal: { value: new Vector4(0, 0, 0, 0) },
+    petalTint: { value: new Color(clownHunt.voices.light).convertLinearToSRGB() },
+    petalRange: { value: clownHunt.voices.radius },
+    beamTint: { value: new Color(clownHunt.lamp.color) },
+    beamCone: { value: new Vector3(clownHunt.lamp.outer, clownHunt.lamp.inner, clownHunt.lamp.range) },
+    power: { value: new Float32Array(yard.lamps.length).fill(1) },
+    unlit: { value: clownHunt.transition.unlit },
+    blackout: { value: 0 }, midnight: { value: new Color(clownHunt.sky).convertLinearToSRGB() },
+    moon: { value: new Color(clownHunt.night).convertLinearToSRGB() },
     dusk: { value: 0 }, lamps: { value: new Float32Array(yard.lamps.flat()) },
     stains: { value: null }, stainArea: { value: new Vector4() },
     // Something big that drives around here: from the world to it, the corners
@@ -193,6 +203,12 @@ const fragmentShader = `
   #include <clipping_planes_pars_fragment>
   varying vec3 P, N, tint;
   varying vec2 st;
+  uniform vec3 beamFrom, beamTint, beamCone;
+  uniform vec4 beamAim, petal;
+  uniform vec3 petalTint;
+  uniform float petalRange;
+  uniform float blackout, power[LAMP_COUNT], unlit;
+  uniform vec3 midnight, moon;
   uniform vec2 lamps[LAMP_COUNT];
   uniform sampler2D paving, leaf, brick, notice, stains;
   uniform vec4 stainArea, eyes[2], warm, tail;
@@ -226,7 +242,7 @@ const fragmentShader = `
     float dist = length(eye);
     vec3 v = eye/dist;
     #ifdef SKY
-      gl_FragColor = vec4(skyColor(-v),1.);
+      gl_FragColor = vec4(mix(skyColor(-v),midnight,blackout),1.);
       return;
     #endif
     vec3 n = normalize(N);
@@ -269,10 +285,19 @@ const fragmentShader = `
       day += base * vec3(.16,.19,.07) * smoothstep(3.,10.,P.y);
     #endif
     vec3 evening = base * (vec3(.30,.385,.61) + .12*lit);
+    #if defined(GLASS) || defined(BULB)
+      // Match windows and fixtures to the nearest pool of light.
+      float circuit = 1., nearest = 1.e9;
+      for (int i=0; i<LAMP_COUNT; i++) {
+        vec2 offset = P.xz - lamps[i];
+        float d = dot(offset,offset);
+        if (d < nearest) { nearest = d; circuit = power[i]; }
+      }
+    #endif
     #ifdef GROUND
       for (int i=0; i<LAMP_COUNT; i++) {
         vec2 delta = P.xz - lamps[i];
-        evening += base * vec3(.86,.78,.58) * exp(-dot(delta,delta)*.012);
+        evening += power[i] * base * vec3(.86,.78,.58) * exp(-dot(delta,delta)*.012);
       }
     #endif
     if (visited) {
@@ -290,10 +315,10 @@ const fragmentShader = `
       float trees = texture2D(noise,reflected.xz*.7).g*.23;
       glint *= mix(vec3(.31,.45,.36),vec3(.94,.98,1.),smoothstep(trees-.1,trees-.06,reflected.y));
       day = mix(day,glint,.31+.48*angle*angle);
-      evening += mix(glint*.29,vec3(.96,.59,.23),step(.28,base.r));
+      evening += mix(glint*.29,vec3(.96,.59,.23),step(.28,base.r)*circuit);
     #endif
     #ifdef BULB
-      evening = vec3(1.,.94,.73);
+      evening = mix(base*unlit,vec3(1.,.94,.73),circuit);
     #endif
     vec3 color = mix(day,evening,dusk);
     #ifdef GROUND
@@ -304,6 +329,19 @@ const fragmentShader = `
       ${bleeding}
       color = gl_FragColor.rgb;
     #endif
-    gl_FragColor = vec4(hazed(color,v,dist),1.);
+    color = hazed(color,v,dist);
+    color = mix(color,color*moon,blackout);
+    if (petal.w > 0.) {
+      float pool = max(0., 1.-distance(P,petal.xyz)/petalRange);
+      color += base * petalTint * petal.w * pool;
+    }
+    if (beamAim.w > 0.) {
+      vec3 ray = P - beamFrom;
+      float angle = dot(normalize(ray),beamAim.xyz);
+      float cone = smoothstep(beamCone.x,beamCone.y,angle);
+      float fade = max(0.,1.-length(ray)/beamCone.z);
+      color += base * beamTint * beamAim.w * cone * fade;
+    }
+    gl_FragColor = vec4(color,1.);
   }
 `
