@@ -52,7 +52,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
   await pause()
   const driver = createDriver({ vehicle, random }), bits = createBits({ scene, dusk: vehicle.uniforms.dusk, ground, random })
   const bodies = await createToys({ scene, speaker, blood, pause, loadToy, crew: stockFor(laps) })
-  const hunt = createHunt({ renderer, trip, scene, layout, look, random, sounds, speaker, say })
+  const hunt = createHunt({ renderer, trip, bodies, scene, layout, look, random, sounds, speaker, say })
   if (laps.length > 1) await hunt.prepare(pause)
   const balloon = createBalloon()
   scene.add(balloon.object)
@@ -141,8 +141,6 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
         from(vehicle.root.position, 'brake')
       }
       s = min(end, s + speed * dt)
-      if (phase === 'hunt') return { title: 'Clown Hunt', status: hunt.light ? 'F · Light off' : 'Walk quietly · F for light' }
-      if (index && phase === 'stands') return { title, status: 'Get ready' }
       if (phase === 'drives') along = s
       Object.assign(spot, path.at(s))
     }
@@ -435,7 +433,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     get waiting() { return phase === 'opens' ? crew.inside.length : 0 },
     get objective() {
       const title = laps.length === 1 ? 'Wind-Up Ices' : `Lap ${index + 1} / ${laps.length}`
-      if (phase === 'hunt') return { title: 'Clown Hunt', status: 'Stay quiet' }
+      if (phase === 'hunt') return { title: 'Clown Hunt', status: hunt.light ? 'F · Light off' : 'Walk quietly · F for light' }
       if (index && phase === 'stands') return { title, status: 'Get ready' }
       if (phase === 'drives') {
         if (index || along >= loop.length + begins) return { title, status: cues.return ?? 'He’s coming back' }

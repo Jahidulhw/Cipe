@@ -30,7 +30,7 @@ export function site(layout, from, [near, far], random, avoid = []) {
   }
 }
 
-export function createHunt({ renderer, trip, scene, layout, look, random, sounds, speaker, say }) {
+export function createHunt({ renderer, trip, bodies, scene, layout, look, random, sounds, speaker, say }) {
   const head = new Vector3()
   const line = 'clown-call'
   const voice = createVoice({ sounds, settings: {
@@ -55,6 +55,16 @@ export function createHunt({ renderer, trip, scene, layout, look, random, sounds
   // He never occupies a collision slot or joins the damageable horde.
   const state = { x: 0, z: 0, yaw: 0, speed: 0 }
   let nav, index, time, goal, memory, rethink, light, shot, distance, retreat
+
+  const strays = []
+  function wander(cipe) {
+    const { notice, roam } = h.strays
+    for (const m of strays) {
+      if (m.dead) continue
+      if (gap(m, cipe) <= notice) m.goal = null // use the normal attack and windup
+      else if (!m.goal || gap(m, m.goal) < h.arrive) m.goal = site(layout, m, roam, random)
+    }
+  }
 
   function walk(dt, speed) {
     let aim = goal
@@ -142,6 +152,12 @@ export function createHunt({ renderer, trip, scene, layout, look, random, sounds
   }
 
   function stop() {
+    for (const m of strays) {
+      if (m.dead || !trip.list.includes(m)) continue
+      m.dismissed = true
+      trip.dismiss(m)
+    }
+    strays.length = 0
     active = false
     scare = 0
     breathing?.stop()
@@ -178,12 +194,23 @@ export function createHunt({ renderer, trip, scene, layout, look, random, sounds
       Object.assign(state, site(layout, cipe, h.spawn, random), { speed: 0 })
       distance = gap(state, cipe)
       state.yaw = Math.atan2(cipe.x - state.x, cipe.z - state.z)
+      if (index) {
+        bodies.restock()
+        const { types, spawn, speed, health, damage, windup } = h.strays
+        for (const type of types) {
+          const spec = { ...truck.monsters[type], steady: true, speed, health, damage, windup }
+          const at = site(layout, cipe, spawn, random, strays)
+          strays.push(trip.place(type, at, bodies(type), { spec, stray: true }))
+        }
+        wander(cipe)
+      }
       rig.root.visible = true
       rig.update(0, state)
     },
     update(dt, { cipe, yaw, view, pace = 0, sprinting }) {
       if (!active || dt <= 0) return
       time += dt
+      wander(cipe)
       if (!rig.root.visible) {
         scare = Math.max(0, scare - dt)
         look.flashlight?.(cipe, view, light ? 1 : 0)

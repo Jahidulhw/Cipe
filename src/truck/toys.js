@@ -186,7 +186,7 @@ export async function createToys({ scene, speaker, blood, pause = async () => {}
       remove(m) {
         shadow.visible = false
         paint.hide.emissive.setHex(hitColor)
-        if (!m.dead) { root.visible = false; return }
+        if (!m.dead || m.dismissed) { root.visible = false; return }
         const up = m.up ?? 0
         toy.fall = { time: 0, up, ground: m.y - up }
         paint.flash(0)

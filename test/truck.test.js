@@ -92,7 +92,7 @@ async function encounter({ seed = 4, at = [-1.5, 29], sound = fakeSound(), dt = 
     guest: value(new Matrix4()), guestLow: value(new Vector3()), guestHigh: value(new Vector3()), eyes: value([new Vector4(), new Vector4()]), warm: value(new Vector4()), tail: value(new Vector4()),
   } }
   const cipe = new Vector3(at[0], player.eyeHeight, at[1]), said = [], heard = [], bursts = [], horde = createHorde({ layout, rng: random })
-  const trip = { layout, targets: [], place: (type, spot, body, how) => horde.place(type, spot, cipe, body, how), get list() { return horde.list } }
+  const trip = { layout, targets: [], dismiss: horde.remove, place: (type, spot, body, how) => horde.place(type, spot, cipe, body, how), get list() { return horde.list } }
   const blood = { marks: { pool() {}, splash() {} }, spray: { burst() {} }, burst: spot => bursts.push({ ...spot }) }
   const guest = await createGuest({ scene, look, layout, route, laps, sounds: sound.sounds, blood, trip, save, say: text => said.push(text), random, loadToy })
   const it = {
@@ -747,6 +747,7 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
   const spawn = () => assert.fail('no extra spawns between laps')
   guest.start()
   let previous, wear, survivor
+  const hunts = []
   assert.ok(it.run(400, () => {
     assert.equal(run.wave, guest.lap)
     events.push(...run.update(dt, horde.list.length, spawn))
@@ -759,8 +760,16 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
       }
       assert.equal(guest.damage.wear, wear)
     }
+    if (previous !== guest.phase && guest.phase === 'hunt') {
+      hunts.push(horde.list.length)
+      assert.ok(horde.list.every(m => m.stray && m.goal && m.spec.health < truck.monsters[m.type].health))
+    }
     previous = guest.phase
     for (const m of [...horde.list]) {
+      if (m.stray) {
+        assert.equal(guest.phase, 'hunt')
+        continue
+      }
       if (!seen.has(m)) {
         seen.add(m)
         ;(boarded[guest.lap - 1] ??= []).push(m.type)
@@ -774,6 +783,7 @@ test('all four laps use the same truck, keep damage, and unlock only after the l
     }
     return guest.phase === 'gone'
   }))
+  assert.deepEqual(hunts, [0, 2, 2])
   assert.deepEqual(boarded, truck.laps.map(l => l.crew))
   assert.deepEqual(boarded.map(list => list.length), [9, 10, 11, 12])
   assert.ok(truck.dens.length >= Math.max(...boarded.map(list => list.length)), 'each passenger has a spot in the truck')

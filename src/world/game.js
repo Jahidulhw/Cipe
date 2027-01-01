@@ -273,6 +273,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       },
       spawn: type => w.horde.spawn(camera.position, visibleFrom(viewNow()), type),
       place: (type, at, body, how) => w.horde.place(type, at, camera.position, body, how),
+      dismiss(m) { w.horde.remove(m) },
       caught(damage, floor, safe) {
         w.health = Math.max(floor, w.health - damage)
         w.hurtSafe = safe
