@@ -35,9 +35,10 @@ export async function buildLook(scene, layout, renderer, pause, low) {
   const redSky = skyLight.clone().setHex(statues.ambient), redSun = sunLight.clone().setHex(statues.key)
   const order = yard.lamps.map((_, i) => i)
   const power = b.uniforms.power.value
-  let elapsed = 0, hunting = false
+  let elapsed = 0, hunting = false, doorPower = 1
   return {
     uniforms: b.uniforms,
+    get doorPower() { return doorPower },
     flower(eye, yaw, glow) {
       const { hand, forward, power } = clownHunt.voices
       const point = b.uniforms.petal.value
@@ -64,6 +65,7 @@ export async function buildLook(scene, layout, renderer, pause, low) {
     },
     blackout(amount, seconds, event) {
       const red = event === 'statues', dark = event === 'voices'
+      doorPower = dark ? 1 - amount : 1
       const { moon, midnight } = b.uniforms
       moon.value.setHex(dark ? 0 : red ? statues.moon : clownHunt.night).convertLinearToSRGB()
       midnight.value.setHex(dark ? 0 : red ? statues.sky : clownHunt.sky).convertLinearToSRGB()

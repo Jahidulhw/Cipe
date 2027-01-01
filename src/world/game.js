@@ -1420,7 +1420,6 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     w.guest?.update(busy() ? 0 : dt, {
       cipe: camera.position, yaw: camera.rotation.y, view, sprinting: w.sprinting, pace: w.pace, airborne: w.air > 0,
     })
-    if (w.guest) built.door.root.visible = !w.guest.flower
     w.blood?.update(dt, camera.position, w.pace, w.air)
     if (told === 'end') explain()
     if (told === 'finished') {
