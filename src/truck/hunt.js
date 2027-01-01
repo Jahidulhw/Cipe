@@ -12,7 +12,7 @@ const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 
 // Choose reachable ground, well inside the fence. If the random samples
 // miss (especially in a corner), keep the distance guarantee.
-function site(layout, from, [near, far], random, avoid = [], away = null) {
+function site(layout, from, [near, far], random, avoid = [], away = null, accept = null) {
   const { grid, reach, terrain } = layout
   function candidate(i) {
     if (!Number.isFinite(reach[i])) return
@@ -20,7 +20,7 @@ function site(layout, from, [near, far], random, avoid = [], away = null) {
     // A retreat should not take him straight through the player.
     if (away && (p.x - away.x) * (away.x - from.x) + (p.z - away.z) * (away.z - from.z) <= 0) return
     if (d >= near && d <= far && terrain.edge(p.x, p.z) >= h.edge &&
-        avoid.every(actor => gap(actor, p) >= h.edge)) return p
+        avoid.every(actor => gap(actor, p) >= h.edge) && (!accept || accept(p, d))) return p
   }
   for (let n = 0; n < h.tries; n++) {
     const p = candidate(Math.floor(random() * reach.length))
@@ -41,7 +41,9 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
   } })
   let nextCall, silent, lampAge
   const { boxes, terrain, half } = layout
-  const { close } = h
+  const { close, approach } = h
+  const previous = new Vector3()
+  let evaded, rushing, cut, relocated, emerge, retry, alerted
   let beat, breath, leaning, sniffed, breathing
   const rig = createClown({
     ground: terrain.elevation,
@@ -49,6 +51,13 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
       if (time > close.silence) speaker.play('boot', { at: { x, y: terrain.elevation(x, z), z } })
     },
   })
+  const { hide, glow } = rig.paint
+  const shadow = rig.root.children.at(-1).material, shade = shadow.opacity
+  hide.alphaHash = glow.alphaHash = true
+  function appear(amount) {
+    hide.opacity = glow.opacity = amount
+    shadow.opacity = shade * amount
+  }
   rig.root.visible = false
   rig.paint.uniforms.blood.value = truck.seat.stained
   scene.add(rig.root)
@@ -68,6 +77,54 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
       if (gap(m, cipe) <= notice) m.goal = null // use the normal attack and windup
       else if (!m.goal || gap(m, m.goal) < h.arrive) m.goal = site(layout, m, roam, random)
     }
+  }
+
+  // Projection onto the viewing direction, independent of pitch or camera mode.
+  function facing(cipe, yaw, point) {
+    return (cipe.x - point.x) * Math.sin(yaw) + (cipe.z - point.z) * Math.cos(yaw)
+  }
+
+  function evade(cipe, yaw) {
+    evaded = true
+    relocated = false
+    cut = approach.cut
+    retry = 0
+    voice.stop()
+    breathing?.stop()
+    say('')
+    goal = state.look = null
+    memory = retreat = rethink = leaning = exposed = alerted = state.hunch = state.kneel = state.speed = 0
+    sniffed = false
+    const { behind, side } = approach, s = Math.sin(yaw), c = Math.cos(yaw)
+    speaker.play('giggle', { at: {
+      x: cipe.x + behind * s + side * c, y: cipe.y, z: cipe.z + behind * c - side * s,
+    }, speed: h.synth.giggleSpeed })
+  }
+
+  function disappear(dt, cipe, yaw, view) {
+    cut = Math.max(0, cut - dt)
+    const elapsed = approach.cut - cut
+    const fade = 1 - MathUtils.smoothstep(elapsed, 0, approach.fade)
+    appear(Math.min(hide.opacity, fade))
+    // Move only when fully invisible. In a corner with the whole yard in
+    // view, wait for a blind spot instead of spawning in the player's gaze.
+    if (!fade && !relocated && (retry -= dt) <= 0) {
+      const destination = site(layout, cipe, h.spawn, random, [], null,
+        (p, d) => facing(cipe, yaw, p) < -approach.margin * d)
+      retry = approach.retry
+      if (destination) {
+        Object.assign(state, destination)
+        state.yaw = Math.atan2(cipe.x - state.x, cipe.z - state.z)
+        distance = gap(state, cipe)
+        area.x = cipe.x
+        area.z = cipe.z
+        relocated = true
+        emerge = time + cut
+        rig.update(0, state)
+      } else distance = Infinity
+    }
+    const restore = MathUtils.smoothstep(elapsed, approach.cut - approach.fade, approach.cut)
+    look.flashlight?.(cipe, view, light ? fade + restore : 0)
   }
 
   function walk(dt, speed) {
@@ -91,7 +148,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
   function pose(dt, cipe, yaw) {
     rig.update(dt, state)
     rig.eyes(head)
-    if (!leaning && time >= nextCall && time <= h.duration - voice.clip(line).length) {
+    if (!leaning && !rushing && time >= nextCall && time <= h.duration - voice.clip(line).length) {
       nextCall += h.call.interval
       const seconds = voice.say(line)
       say(voice.caption.says, seconds + guide.voice.hold)
@@ -154,6 +211,10 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
     rig.root.visible = false
     distance = Infinity
     memory = leaning = 0
+    // The close-up shares the rig's materials.
+    appear(1)
+    hide.color.setScalar(1)
+    glow.color.setScalar(1)
     scare = escape.scare.duration
     speaker.play('scream', { volume: h.caught.scream })
     trip.caught?.(combat.health * h.caught.loss, h.caught.floor, scare + h.caught.safety)
@@ -180,6 +241,14 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
     prepare: pause => voice.prepare(pause, [line]),
     get distance() { return distance },
     get light() { return light },
+    get finishing() { return rushing && (rig.root.visible || scare > 0) },
+    // Block only steps into him during the short fade or a close encounter.
+    // Backing away always works, even with a fence at the player's back.
+    blocks(from, to) {
+      if (!rig.root.visible || !hide.opacity) return false
+      const d = gap(to, state)
+      return d < approach.clearance && d < gap(from, state)
+    },
     get inspecting() { return leaning > 0 },
     get tracking() { return memory > 0 },
     get scare() { return scare },
@@ -197,7 +266,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
       lampAge += dt
       look.flashlight?.(cipe, view, light ? MathUtils.smoothstep(lampAge, 0, h.transition.lampRise) : 0)
     },
-    start(lap, cipe, lit = false) {
+    start(lap, cipe, lit = false, yaw = 0) {
       active = true
       exposed = scare = 0
       index = lap
@@ -207,7 +276,13 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
       sniffed = false
       state.look = null
       memory = rethink = retreat = 0
-      time = 0
+      evaded = rushing = false
+      relocated = true
+      time = cut = emerge = alerted = 0
+      previous.copy(cipe)
+      appear(0)
+      hide.color.setScalar(approach.shade)
+      glow.color.setScalar(approach.eyes)
       // Sweep the area where the hunt began, then the last reported
       // noise. Quiet movement never updates the search area.
       area.x = cipe.x
@@ -216,7 +291,12 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
       light = lit
       shot = false
       nav ??= navigation(layout, boxes, h.radius)
-      Object.assign(state, site(layout, cipe, h.spawn, random), { speed: 0 })
+      const rim = site(layout, cipe, h.spawn, random, [], null, (p, d) => {
+        const forward = facing(cipe, yaw, p) / d
+        return forward >= approach.edge && forward <= h.lamp.inner &&
+          segmentClear(boxes, p.x, p.z, cipe.x, cipe.z, 0, cipe.y)
+      })
+      Object.assign(state, rim ?? site(layout, cipe, h.spawn, random), { speed: 0 })
       distance = gap(state, cipe)
       state.yaw = Math.atan2(cipe.x - state.x, cipe.z - state.z)
       if (index) {
@@ -242,8 +322,44 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
         look.flashlight?.(cipe, view, light ? 1 : 0)
         return
       }
+      // Measure Cipe's part of the closing distance. His own footsteps
+      // must never make him vanish while Cipe is standing still.
+      const closing = (gap(previous, state) - gap(cipe, state)) / dt
+      previous.copy(cipe)
+      if (cut || !relocated) {
+        disappear(dt, cipe, yaw, view)
+        return
+      }
       distance = gap(state, cipe)
+      appear(MathUtils.smoothstep(time - emerge, 0, approach.emerge) *
+        (rushing ? 1 : MathUtils.smoothstep(h.duration - time, 0, approach.vanish)))
+      const approaching = closing > approach.closing || (closing > 0 && distance < close.touch)
+      if (!rushing && distance <= approach.radius && approaching &&
+          segmentClear(boxes, state.x, state.z, cipe.x, cipe.z)) {
+        if (!evaded) {
+          evade(cipe, yaw)
+          shot = false
+          disappear(dt, cipe, yaw, view)
+          return
+        }
+        rushing = true
+        leaning = state.hunch = state.kneel = 0
+        voice.stop()
+        say('')
+      }
+      if (rushing) {
+        goal = cipe
+        if (distance <= close.touch && segmentClear(boxes, state.x, state.z, cipe.x, cipe.z)) {
+          catchPlayer()
+          return
+        }
+        proximity(dt, cipe, view)
+        walk(dt, approach.rush)
+        pose(dt, cipe, yaw)
+        return
+      }
       const heard = shot || (sprinting && pace > h.moving && distance < h.hearing)
+      alerted = heard ? h.memory : alerted - dt
       const seen = light && segmentClear(boxes, state.x, state.z, cipe.x, cipe.z, 0, cipe.y)
       shot = false
       proximity(dt, cipe, view)
@@ -254,7 +370,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
         retreat = h.rethink
       }
       if (retreat > 0) {
-        walk(dt, h.chase[index])
+        walk(dt, index ? h.chase[index] : approach.retreatSpeed)
         pose(dt, cipe, yaw)
         return
       }
@@ -294,7 +410,16 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
         rethink = h.rethink
         memory = 0
       }
-      walk(dt, memory > 0 ? h.chase[index] : h.search[index])
+      // In the beam he watches from its edge. Noise draws him straight in,
+      // and turning away lets him creep up from the side.
+      if (seen && alerted <= 0 && distance >= approach.radius && distance <= h.keepAway &&
+          facing(cipe, yaw, state) >= approach.edge * distance) {
+        state.speed = 0
+        state.look = cipe
+      } else {
+        state.look = null
+        walk(dt, memory > 0 ? h.chase[index] : h.search[index])
+      }
       pose(dt, cipe, yaw)
     },
     dispose() {

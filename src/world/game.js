@@ -1,5 +1,5 @@
 import { Box3, DirectionalLight, Frustum, Group, HemisphereLight, MathUtils, Matrix4, PerspectiveCamera, Plane, Quaternion, Scene, Vector3, Vector4 } from 'three'
-import { aiming, avatar, combat, door as roomDoor, journey, keepsake, player, portal, room, stamina as staminaSpec, world } from '../config.js'
+import { aiming, avatar, clownHunt, combat, door as roomDoor, journey, keepsake, player, portal, room, stamina as staminaSpec, world } from '../config.js'
 import { setGround } from '../gait.js'
 import { setDoorway } from '../player.js'
 import { lowGraphics, worlds } from '../worlds/index.js'
@@ -42,12 +42,13 @@ function createViewModel() {
   const scene = new Scene()
   const key = new DirectionalLight(0xffeedd, 1.3)
   key.position.set(-0.4, 1, 0.6)
-  scene.add(new HemisphereLight(0xfff2e4, 0x3b3246, 1.7), key)
+  const ambient = new HemisphereLight(0xfff2e4, 0x3b3246, 1.7)
+  scene.add(ambient, key)
   const rig = new Group()
   scene.add(rig)
   const fists = createFists()
   rig.add(...fists)
-  return { scene, rig, fists, keepsakes: {} }
+  return { scene, rig, fists, keepsakes: {}, key, ambient, sun: key.intensity, sky: ambient.intensity }
 }
 
 // The trips through the bedroom door. The next world is made in the
@@ -1258,6 +1259,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
         const inOpening = !run.locked && Math.abs(at.ahead) < 0.6 && Math.abs(at.across) < opening.width / 2
         collide(camera.position, inOpening ? portal.squeeze : player.radius, layout.boxes, layout.half)
         limit(camera.position, player.radius)
+        if (w.guest?.hunt.blocks(last, camera.position)) camera.position.copy(last)
         // The back of the door is a solid panel: no way in from behind.
         const was = local(doorFrame, last), now = local(doorFrame, camera.position)
         if (!run.locked && was.ahead < 0 && now.ahead >= -0.15 && Math.abs(now.across) < opening.width / 2 + player.radius) {
@@ -1453,7 +1455,11 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     camera.matrixWorld.decompose(viewModel.rig.position, viewModel.rig.quaternion, handScale)
     viewModel.rig.updateMatrixWorld(true)
     viewModel.scene.environment = roomScene.environment
-    viewModel.scene.environmentIntensity = roomScene.environmentIntensity
+    const dark = space === 'world' ? w.built.look.uniforms?.blackout?.value ?? 0 : 0
+    const power = lerp(1, clownHunt.transition.hands, dark)
+    viewModel.key.intensity = viewModel.sun * power
+    viewModel.ambient.intensity = viewModel.sky * power
+    viewModel.scene.environmentIntensity = roomScene.environmentIntensity * power
     const auto = renderer.autoClear
     renderer.autoClear = false
     renderer.clearDepth()

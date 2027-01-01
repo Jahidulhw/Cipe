@@ -134,7 +134,7 @@ export function createSpeaker({ ready }, recipes, levels, { rate = 24000, random
       out?.gain.setTargetAtTime(on ? 0 : 1, context.currentTime, ease)
     },
     // Everything off.
-    silence(seconds = 0.05) { for (const sound of live) sound.stop(seconds) },
+    silence(seconds = 0.05, except = null) { for (const sound of live) if (sound !== except) sound.stop(seconds) },
     get playing() { return [...live].filter(sound => sound.playing).map(sound => sound.name) },
   }
 }

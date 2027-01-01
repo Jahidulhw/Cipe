@@ -1029,3 +1029,66 @@ test('the call, sniff, retreat and single catch end cleanly, even on a mid-hunt 
   assert.deepEqual(guest.speaker.playing, [])
   assert.equal(it.scene.children.length, 0)
 })
+
+test('approach cuts the beam once, moves unseen, then turns into a single grab even on hunt one', async () => {
+  const it = await encounter({ at: [-12, 0] }), { cipe, guest, trip, look } = it
+  const { hunt } = guest, hits = []
+  trip.caught = (...args) => hits.push(args)
+  let beam
+  look.flashlight = (_, view, power) => { beam = power }
+  const step = (frames = 1) => {
+    for (let i = 0; i < frames; i++) hunt.update(1/60, { cipe, yaw: Math.PI })
+  }
+  hunt.start(0, cipe, true)
+  step(65)
+  const approach = () => {
+    Object.assign(hunt.state, { x: cipe.x, z: cipe.z + 10.01 })
+    cipe.z += .06
+    step()
+  }
+  approach()
+  assert.equal(it.count('giggle'), 1)
+  assert.ok(it.heard.find(e => e.name === 'giggle').options.at.z < cipe.z)
+  assert.ok(beam > 0 && beam < 1)
+  assert.ok(hunt.rig.paint.hide.opacity < 1)
+  step(14)
+  assert.equal(beam, 0)
+  assert.equal(hunt.rig.paint.hide.opacity, 0)
+  assert.ok(hunt.state.z < cipe.z && gap(cipe, hunt.state) >= 22)
+  step(16)
+  assert.equal(beam, 1)
+  step(60)
+  assert.equal(hunt.rig.paint.hide.opacity, 1)
+  approach()
+  hunt.toggle()
+  step(25)
+  assert.ok(hunt.distance < 7 && hunt.distance > 3)
+  step(40)
+  assert.ok(hunt.scare > 0 && !hunt.rig.root.visible)
+  assert.equal(it.count('giggle'), 1)
+  step(90)
+  assert.equal(hits.length, 1)
+  assert.deepEqual(hits[0].slice(0, 2), [40, 1])
+  hunt.stop()
+  hunt.start(1, cipe)
+  approach()
+  assert.equal(it.count('giggle'), 2, 'a new hunt resets the approach count')
+  guest.leave()
+  assert.equal(beam, 0)
+})
+
+test('his own approach does not count and the close encounter cannot be walked through', async () => {
+  const it = await encounter({ at: [-12, 0] }), { cipe, guest } = it, { hunt } = guest
+  hunt.start(1, cipe)
+  Object.assign(hunt.state, { x: -12, z: 11 })
+  hunt.shot()
+  for (let i = 0; i < 130; i++) hunt.update(1/60, { cipe, yaw: Math.PI })
+  assert.ok(hunt.inspecting)
+  assert.equal(it.count('giggle'), 0)
+  const rightByHim = { x: -12, z: hunt.state.z - .5 }
+  assert.ok(hunt.blocks(cipe, rightByHim))
+  assert.ok(!hunt.blocks(rightByHim, cipe))
+  hunt.stop()
+  assert.ok(!hunt.blocks(cipe, rightByHim))
+  guest.leave()
+})

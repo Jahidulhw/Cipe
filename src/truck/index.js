@@ -74,7 +74,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
 
   const spot = { ...loop.at(begins) }, cipe = new Vector3(layout.spawn?.x, 1.6, layout.spawn?.z), horn = new Vector3(), rear = new Vector3(), tie = new Vector3(), way = new Vector3()
   const walls = layout.boxes.filter(box => box.h > 4.5 && max(box.w, box.d) > 3 && (layout.opaque?.(box) ?? true)) // what a tune doesn't come through
-  let script = null, phase = 'waits', holds = true
+  let facing = 0, script = null, phase = 'waits', holds = true
   let along = begins
   let speed = 0, push = 0, backwards = false, running = false, winding = 0
   let motor = 0, tune = null, engine = null, steam = null, time = 0, tick = 0, far = 100, gap = null, away = 0, behind = false
@@ -239,8 +239,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     phase = 'dimming'
     answer = motor = push = 0
     running = false
-    engine?.stop(t.soundEase)
-    steam?.stop(t.soundEase)
+    speaker.silence(t.soundEase, tune)
     engine = steam = null
     vehicle.lights.brake = 0
     vehicle.door.goal = 0
@@ -248,11 +247,13 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     // The spring has already run down when the back doors opened.
     // Keep its last refrain going from the final passenger into the fade.
     tune ??= speaker.play('tune', { at: horn, loop: true, rise: t.soundEase })
-    let elapsed = 0, giggled = false
+    let elapsed = 0, giggled = false, extra = 0
     while (elapsed < total) {
       const dt = yield
       const before = elapsed
-      elapsed = min(total, elapsed + dt)
+      // Allow an already committed rush and its scream to finish.
+      if (elapsed + dt >= end && phase === 'hunt' && hunt.finishing && extra < h.approach.extra) extra += dt
+      else elapsed = min(total, elapsed + dt)
       const x = spot.x, z = spot.z
       backwards = elapsed >= reverse
       if (elapsed < t.street) {
@@ -294,7 +295,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
         }
         if (before < begin && elapsed >= begin) {
           phase = 'hunt'
-          hunt.start(index, cipe, hunt.light)
+          hunt.start(index, cipe, hunt.light, facing)
         }
       } else {
         if (phase !== 'return') {
@@ -550,6 +551,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
     update(dt, input) {
       const { cipe: eyes, yaw } = input
       cipe.copy(eyes)
+      facing = yaw
       if (fresh && !--fresh) for (const node of skipped) node.frustumCulled = true
       if (dt > 0) {
         time += dt
