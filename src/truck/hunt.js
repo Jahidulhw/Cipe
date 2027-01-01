@@ -56,7 +56,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
   let active = false, scare = 0, exposed = 0
   // He never occupies a collision slot or joins the damageable horde.
   const state = { x: 0, z: 0, yaw: 0, speed: 0 }
-  let nav, index, time, goal, memory, rethink, light = false, shot, distance, retreat
+  let nav, index, time, goal, memory, rethink, light = false, shot, distance, retreat, clock = 0
   const area = { x: 0, z: 0 }
 
   const strays = []
@@ -72,7 +72,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
   function walk(dt, speed) {
     let aim = goal
     if (!segmentClear(boxes, state.x, state.z, goal.x, goal.z, h.radius)) {
-      const field = nav.route(goal, time)
+      const field = nav.route(goal, clock)
       if (field[nav.grid.index(state.x, state.z)] > 0) aim = nextStep(nav.grid, field, state.x, state.z) ?? goal
     }
     const dx = aim.x - state.x, dz = aim.z - state.z
@@ -105,7 +105,11 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
     look.flashlight?.(cipe, view, light ? 1 - dip : 0)
     beat -= dt
     breath -= dt
-    if (!near || time < close.silence) return
+    if (time < close.silence) return
+    // He can cross the whole audible range within a single breath.
+    // Its panner already follows his head. Let its gain follow him too.
+    if (breathing?.playing) breathing.to(near, h.close.ease)
+    if (!near) return
     if (beat <= 0) {
       speaker.play('heartbeat', { volume: near })
       beat = MathUtils.lerp(...close.beat, near)
@@ -192,14 +196,15 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
       beat = breath = leaning = state.hunch = state.kneel = 0
       sniffed = false
       state.look = null
-      time = memory = rethink = retreat = 0
+      memory = rethink = retreat = 0
+      time = 0
       // Sweep the area where the hunt began, then the last reported
       // noise. Quiet movement never updates the search area.
       area.x = cipe.x
       area.z = cipe.z
       goal = null
       light = shot = false
-      nav = navigation(layout, boxes, h.radius)
+      nav ??= navigation(layout, boxes, h.radius)
       Object.assign(state, site(layout, cipe, h.spawn, random), { speed: 0 })
       distance = gap(state, cipe)
       state.yaw = Math.atan2(cipe.x - state.x, cipe.z - state.z)
@@ -219,6 +224,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
     update(dt, { cipe, yaw, view, pace = 0, sprinting }) {
       if (!active || dt <= 0) return
       time += dt
+      clock += dt
       wander(cipe)
       if (!rig.root.visible) {
         scare = Math.max(0, scare - dt)
