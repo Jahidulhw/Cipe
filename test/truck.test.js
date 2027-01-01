@@ -418,7 +418,7 @@ test('truck stats, healing and saved retry assistance are scoped to each lap', a
     heals.push([guest.lap, amount])
   }
   guest.start()
-  assert.ok(it.run(400, () => {
+  assert.ok(it.run(520, () => {
     for (const m of [...horde.list]) {
       if (m.led) continue
       laps.add(guest.lap)
@@ -809,8 +809,14 @@ test('a survivor holds the next truck offscreen and pause freezes the changeover
   assert.equal(guest.lap, 1)
   assert.ok(guest.holds)
   it.run(.2)
+  assert.equal(guest.phase, 'hunt')
+  assert.equal(guest.lap, 1)
+  assert.equal(guest.driver.seat.visible, false)
+  assert.ok(it.said.includes("He's not in the truck"))
+  assert.ok(!guest.speaker.playing.includes('tune'))
+  assert.ok(it.until('stands', 35))
+  assert.equal(guest.driver.seat.visible, true)
   assert.equal(guest.lap, 2)
-  assert.equal(guest.phase, 'drives')
   assert.equal(guest.crew.inside.length, truck.laps[1].crew.length)
   guest.leave()
   assert.equal(it.scene.children.length, 0)

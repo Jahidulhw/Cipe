@@ -1,5 +1,5 @@
 import { DirectionalLight, HemisphereLight, MathUtils } from 'three'
-import { yard } from '../../config.js'
+import { clownHunt, yard } from '../../config.js'
 import { builder, sunlight } from './render.js'
 import { paint, span } from './paint.js'
 import { school } from './school.js'
@@ -28,6 +28,12 @@ export async function buildLook(scene, layout, renderer, pause, low) {
   let elapsed = 0, hunting = false
   return {
     uniforms: b.uniforms,
+    blackout(amount) {
+      b.uniforms.blackout.value = amount
+      const t = b.uniforms.dusk.value
+      ambient.intensity = MathUtils.lerp(1.65 - .55*t, clownHunt.ambient, amount)
+      key.intensity = MathUtils.lerp(1.95 - 1.51*t, clownHunt.key, amount)
+    },
     dusk() { hunting = true },
     update(dt) {
       if (!hunting || elapsed >= yard.duskSeconds) return

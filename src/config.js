@@ -452,6 +452,13 @@ export const yard = {
   low: { pixelRatio: 1, paintSize: 2048, shadowSize: 2048 },
 }
 
+// The three blackouts between deliveries. All times are in seconds.
+export const clownHunt = {
+  duration: 35, warning: 3, message: 4, fade: .65,
+  pullPast: 2.1, reverse: 2.8, cabin: .34,
+  sky: 0x030512, night: 0x52608c, ambient: .33, key: .18,
+}
+
 // Only the truck's passengers. Speed and damage scale the clown's two
 // body types, before the usual door and elapsed-time speed multipliers.
 export const truckChase = {

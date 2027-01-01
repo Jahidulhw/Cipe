@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from 'three'
 import { createBalloon } from '../clown/balloon.js'
-import { door, room, truckChase } from '../config.js'
+import { clownHunt, door, room, truckChase } from '../config.js'
 import { nearness } from '../keepsake.js'
 import { segmentClear } from '../world/space.js'
 import { createSpeaker } from '../world/speaker.js'
@@ -138,6 +138,8 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
         from(vehicle.root.position, 'brake')
       }
       s = min(end, s + speed * dt)
+      if (phase === 'hunt') return { title: 'Clown Hunt', status: 'Stay quiet' }
+      if (index && phase === 'stands') return { title, status: 'Get ready' }
       if (phase === 'drives') along = s
       Object.assign(spot, path.at(s))
     }
@@ -205,25 +207,63 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
       while (crew.left) yield
       save?.clearTruckLap(index + 1)
       trip.heal?.(truckChase.heal)
-      index++
-      bodies.restock()
-      crew = board()
-      vehicle.show(true)
-      balloon.object.visible = !burst
-      honked = false
-      greeted = 0
-      gap = null
-      say(laps[index].memory, 5)
+      yield* blackout()
     }
   }
 
-  function* lap() {
+  // One silent circuit on the same road, then the usual pull-past and
+  // reverse. The clock owns this pass, even with four flat tires.
+  function* blackout() {
+    phase = 'hunt'
+    const h = clownHunt
+    driver.seat.visible = false
+    vehicle.uniforms.cabin.value = h.cabin
+    vehicle.show(true)
+    balloon.object.visible = !burst
+    answer = 0
+    speaker.silence()
+    if (!index) say("He's not in the truck", h.message)
+    let elapsed = 0
+    function* travel(path, from, to, seconds, reverse = false) {
+      backwards = reverse
+      let last = from
+      yield* rest(seconds, (share, dt) => {
+        elapsed += dt
+        look.blackout?.(smoothstep(elapsed, 0, h.fade))
+        const next = lerp(from, to, path === loop ? share : smoothstep(share, 0, 1))
+        speed = (next - last) / dt
+        last = next
+        Object.assign(spot, path.at(next))
+      })
+    }
+    yield* travel(loop, begins, 2 * loop.length + loop.south(park.from), h.duration - h.pullPast - h.reverse)
+    yield* travel(past, 0, past.length, h.pullPast)
+    yield* travel(back, 0, back.length, h.reverse, true)
+    speed = push = 0
+    backwards = false
+    look.blackout?.(0)
+    driver.seat.visible = true
+    vehicle.uniforms.cabin.value = 1
+    index++
+    bodies.restock()
+    crew = board()
+    gap = null
+    phase = 'stands'
+    starts()
+    say(laps[index].memory, h.warning)
+    yield* rest(h.warning, share => {
+      const count = Math.floor(share * crew.inside.length)
+      if (count && !crew.inside[count - 1].lit) crew.look()
+    })
+    flings()
+    phase = 'opens'
+  }
+
+  function* arrival() {
     phase = 'drives'
     along = begins
     starts()
-    // On later laps the departure from the previous stop already covered
-    // three sides of the loop. Go straight to the next stop.
-    yield* follow(loop, { start: begins, end: (index ? 1 : 2) * loop.length + loop.south(park.from), top: allowed })
+    yield* follow(loop, { start: begins, end: 2 * loop.length + loop.south(park.from), top: allowed })
     // Past the gate, and back again with its doors to the yard.
     phase = 'parks'
     yield* follow(past, { top: () => park.past.speed, halt: true })
@@ -259,6 +299,10 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     yield* rest(stop.eyes.after)
     while (crew.look()) yield* rest(stop.eyes.every)
     yield* rest(stop.first)
+  }
+
+  function* lap() {
+    if (!index) yield* arrival()
     while (crew.inside.length) {
       if (crew.inside.length === 1) yield* rest(stop.last)
       crew.send(cipe)
@@ -353,9 +397,13 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     const going = backwards ? -speed : speed
     vehicle.update(dt, spot, {
       speed: going, push, shakes: running ? 1 : 0, turning: winding ? -truck.key.winds : truck.key.turn * motor * (damage.spun ? 7 : 1),
-      thump: tire => from(vehicle.root.position, 'flap', { plain: true, volume: 0.7, speed: 0.9 + 0.2 * random() + 0.05 * tire.side }),
+      thump: phase === 'hunt' ? null : tire => from(vehicle.root.position, 'flap', { plain: true, volume: 0.7, speed: 0.9 + 0.2 * random() + 0.05 * tire.side }),
     })
     vehicle.world(rear.set(0, 1.3, -1.2), rear)
+    if (phase === 'hunt') {
+      if (!burst) balloon.update(dt, vehicle.world(tie.fromArray(build.tie), tie))
+      return
+    }
     driver.update(dt, { cipe, near: smoothstep(-far, -26, -9), wound: motor })
     if (!burst) balloon.update(dt, vehicle.world(tie.fromArray(build.tie), tie))
     damage.update(dt, { speed: going, push, running })
@@ -366,7 +414,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     }
     if (dt <= 0) return
     plays(dt)
-    greets(dt)
+    if (!index || phase !== 'stands') greets(dt)
   }
 
   vehicle.update(0, spot, {})
@@ -381,6 +429,8 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     get waiting() { return phase === 'opens' ? crew.inside.length : 0 },
     get objective() {
       const title = laps.length === 1 ? 'Wind-Up Ices' : `Lap ${index + 1} / ${laps.length}`
+      if (phase === 'hunt') return { title: 'Clown Hunt', status: 'Stay quiet' }
+      if (index && phase === 'stands') return { title, status: 'Get ready' }
       if (phase === 'drives') {
         if (index || along >= loop.length + begins) return { title, status: cues.return ?? 'He’s coming back' }
         if (along >= loop.length + loop.south(park.from)) return { title, status: cues.lap ?? 'He’s circling around' }
@@ -426,6 +476,7 @@ export async function createGuest({ scene, look, layout, route = deliveries[layo
     },
     pause(on) { speaker.pause(on) },
     leave() {
+      look.blackout?.(0)
       speaker.silence()
       bodies.dispose()
       driver.dispose()

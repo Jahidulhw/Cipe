@@ -46,7 +46,7 @@ export function createDriver({ vehicle, seed = 5, random = Math.random }) {
       state.knock = [-0.35 - 0.3 * random(), side * lerp(0.5, 0.9, random()), side * lerp(0.35, 0.7, random())]
       rig.startle()
     },
-    rayDistance: (origin, direction, limit) => rayRods(rods, origin, direction, limit),
+    rayDistance: (origin, direction, limit) => seat.visible ? rayRods(rods, origin, direction, limit) : Infinity,
     isHead: (origin, direction) => onHead(rods, origin, direction),
     // cipe is where Cipe's eyes are, and near how close he is to him, from 0
     // to 1: he leans out further to see.

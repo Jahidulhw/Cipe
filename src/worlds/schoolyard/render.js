@@ -4,7 +4,7 @@ import {
   PlaneGeometry, Quaternion, RepeatWrapping, ShaderMaterial, SphereGeometry, Vector3, Vector4, WebGLRenderTarget,
 } from 'three'
 import { bleeding } from '../../blood/stains.js'
-import { yard } from '../../config.js'
+import { clownHunt, yard } from '../../config.js'
 
 export function canvas(w, h = w) {
   const image = document.createElement('canvas')
@@ -58,6 +58,8 @@ export function builder(scene, textures, low) {
   const uniforms = {
     sun: { value: new Vector3(...yard.sun).normalize() },
     shadow: { value: null }, lightView: { value: new Matrix4() }, texel: { value: 1 / size },
+    blackout: { value: 0 }, midnight: { value: new Color(clownHunt.sky) },
+    moon: { value: new Color(clownHunt.night) },
     dusk: { value: 0 }, lamps: { value: new Float32Array(yard.lamps.flat()) },
     stains: { value: null }, stainArea: { value: new Vector4() },
     // Something big that drives around here: from the world to it, the corners
@@ -193,6 +195,8 @@ const fragmentShader = `
   #include <clipping_planes_pars_fragment>
   varying vec3 P, N, tint;
   varying vec2 st;
+  uniform float blackout;
+  uniform vec3 midnight, moon;
   uniform vec2 lamps[LAMP_COUNT];
   uniform sampler2D paving, leaf, brick, notice, stains;
   uniform vec4 stainArea, eyes[2], warm, tail;
@@ -226,7 +230,7 @@ const fragmentShader = `
     float dist = length(eye);
     vec3 v = eye/dist;
     #ifdef SKY
-      gl_FragColor = vec4(skyColor(-v),1.);
+      gl_FragColor = vec4(mix(skyColor(-v),midnight,blackout),1.);
       return;
     #endif
     vec3 n = normalize(N);
@@ -304,6 +308,7 @@ const fragmentShader = `
       ${bleeding}
       color = gl_FragColor.rgb;
     #endif
-    gl_FragColor = vec4(hazed(color,v,dist),1.);
+    color = hazed(color,v,dist);
+    gl_FragColor = vec4(mix(color,color*moon,blackout),1.);
   }
 `
