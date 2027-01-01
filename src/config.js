@@ -469,7 +469,7 @@ export const clownHunt = {
   },
   strays: { types: ['puppet', 'rabbit'], spawn: [8, 14], roam: [4, 10], notice: 4,
     speed: 1.05, health: 8, damage: 4, windup: .85 },
-  caught: { loss: .4, floor: 1, grace: .38, safety: .75, scream: .76 },
+  caught: { loss: .2, floor: 1, grace: .38, scream: .76 },
   close: { near: 10, touch: 1.5, lean: .68, sniff: 1.15, leave: 2.35, retreat: 4,
     crouch: .48, dim: .55, flicker: 7, beat: [.91, .48], breath: 2.55, ease: .09, silence: 2 },
   audio: {
@@ -503,7 +503,7 @@ export const truckChase = {
   flanks: [-1, 1, 0, -0.65, 0.65, 0], spread: 4, separation: 1.2,
   attackers: 2, windup: { small: 0.6, jack: 0.85 },
   warning: { color: 0xffa000, glow: 0.55, peak: 1.2 },
-  heal: 10, deaths: 2, retry: 0.9,
+  regen: { delay: 3, perSecond: 1 }, deaths: 2, retry: 0.9,
 }
 
 // The one return from the truck. Times in seconds, positions in room space.
@@ -537,7 +537,7 @@ export const stamina = {
 export const combat = {
   health: 100,
   lowHealth: 0.3,
-  hurtSafe: 0.6, // seconds without damage after being hit
+  hurtSafe: 1, // seconds without damage after being hit
   playerPush: 4, // m/s knockback on the player when hit
   // Slot 1: bare fists, left and right in turn. Close range, quick, always free.
   punch: { time: 0.34, hitAt: 0.1, cooldown: 0.36, range: 1.7, arc: 90, damage: 18, push: 5 },

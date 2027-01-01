@@ -399,7 +399,7 @@ test('a full crew flanks through the gate, with at most two warned attacks at on
   guest.leave()
 })
 
-test('truck stats, healing and saved retry assistance are scoped to each lap', async () => {
+test('truck stats and saved retry assistance are scoped to each lap', async () => {
   for (const [type, spec] of Object.entries(truck.monsters)) {
     const base = type === 'jack' ? clown.monsters.brute : clown.monsters.runner
     assert.equal(spec.speed, base.speed * 1.12)
@@ -412,11 +412,7 @@ test('truck stats, healing and saved retry assistance are scoped to each lap', a
   for (const lap of [1, 2, 2, 3, 3, 3]) previous.lostTruckLap(lap)
   const save = load()
   const it = await encounter({ dt: 1 / 30, save }), { guest, horde, trip } = it
-  const heals = [], laps = new Set()
-  trip.heal = amount => {
-    assert.equal(guest.crew.left, 0)
-    heals.push([guest.lap, amount])
-  }
+  const laps = new Set()
   guest.start()
   assert.ok(it.run(520, () => {
     for (const m of [...horde.list]) {
@@ -437,7 +433,6 @@ test('truck stats, healing and saved retry assistance are scoped to each lap', a
     return guest.phase === 'gone'
   }))
   assert.deepEqual([...laps], [1, 2, 3, 4])
-  assert.deepEqual(heals, [[1, 10], [2, 10], [3, 10]])
   assert.equal(load().truckDeaths(1), 0)
   assert.equal(load().truckDeaths(2), 0)
   assert.equal(load().truckDeaths(3), 0)
@@ -1022,7 +1017,7 @@ test('the call, sniff, retreat and single catch end cleanly, even on a mid-hunt 
   assert.equal(hunt.scare, 0)
   assert.equal(it.count('scream'), 1)
   assert.equal(hits.length, 1)
-  assert.deepEqual(hits[0].slice(0, 2), [40, 1])
+  assert.deepEqual(hits[0].slice(0, 2), [20, 1])
   it.horde.clear()
   guest.leave()
   assert.ok(!hunt.light && !hunt.voice.speaking)
@@ -1068,7 +1063,7 @@ test('approach cuts the beam once, moves unseen, then turns into a single grab e
   assert.equal(it.count('giggle'), 1)
   step(90)
   assert.equal(hits.length, 1)
-  assert.deepEqual(hits[0].slice(0, 2), [40, 1])
+  assert.deepEqual(hits[0].slice(0, 2), [20, 1])
   hunt.stop()
   hunt.start(1, cipe)
   approach()

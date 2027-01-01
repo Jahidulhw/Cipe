@@ -222,7 +222,6 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
         return
       }
       save?.clearTruckLap(index + 1)
-      trip.heal?.(truckChase.heal)
       yield* blackout()
     }
   }

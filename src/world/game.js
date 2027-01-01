@@ -7,7 +7,7 @@ import { createRotation } from './rotation.js'
 import { createLayout, sightHeight } from './layout.js'
 import { createRun } from './run.js'
 import { createHorde, hiddenFrom } from './monsters.js'
-import { combatAction, createStamina, punchTargets, rayMonsters, rewardKill } from './combat.js'
+import { combatAction, recover, takeHit, createStamina, punchTargets, rayMonsters, rewardKill } from './combat.js'
 import { collide, rayBoxes } from './space.js'
 import { buildWorld, createMonsterBody } from './scene.js'
 import { createHud } from './hud.js'
@@ -275,10 +275,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
       spawn: type => w.horde.spawn(camera.position, visibleFrom(viewNow()), type),
       place: (type, at, body, how) => w.horde.place(type, at, camera.position, body, how),
       dismiss(m) { w.horde.remove(m) },
-      caught(damage, floor, safe) {
-        w.health = Math.max(floor, w.health - damage)
-        w.hurtSafe = safe
-      },
+      caught(damage, floor) { takeHit(w, damage, floor) },
       heal(amount) { w.health = Math.min(combat.health, w.health + amount) },
       get alive() { return w.horde.list.filter(m => Number.isFinite(m.health)).length },
       get list() { return w.horde.list },
@@ -974,9 +971,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
 
   function hurt(damage, monster) {
     const safe = w.dodge && w.dodge.time < staminaSpec.safe
-    if (safe || w.hurtSafe > 0 || busy() || w.story?.scare?.active) return
-    w.health -= damage
-    w.hurtSafe = combat.hurtSafe
+    if (safe || busy() || w.story?.scare?.active || !takeHit(w, damage)) return
     const dx = camera.position.x - monster.x, dz = camera.position.z - monster.z
     const length = Math.hypot(dx, dz) || 1
     w.push.x += dx / length * combat.playerPush
@@ -1193,7 +1188,7 @@ export function createJourney({ renderer, roomScene, camera, cipe, controls, ite
     const { elevation, limit, speedAt } = layout.terrain
     w.clock += dt
     if (!busy() && dt > 0) {
-      w.hurtSafe -= dt
+      recover(w, dt)
       w.punchWait -= dt
       w.dodgeWait -= dt
       // Moving: walk, sprint with Shift, or dash while dodging.

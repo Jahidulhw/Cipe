@@ -1,5 +1,22 @@
-import { coins, combat, stamina as spec } from '../config.js'
+import { coins, combat, truckChase, stamina as spec } from '../config.js'
 import { segmentClear } from './space.js'
+
+// All hits share one clock. A grab can leave Cipe barely alive.
+export function takeHit(state, damage, floor = 0) {
+  if (state.hurtSafe > 0 || state.health <= 0) return false
+  state.health = Math.max(floor, state.health - damage)
+  state.hurtSafe = combat.hurtSafe
+  return true
+}
+
+export function recover(state, dt) {
+  state.hurtSafe -= dt
+  const { delay, perSecond } = truckChase.regen
+  const rested = combat.hurtSafe - state.hurtSafe - delay
+  if (state.guest && state.health > 0 && rested > 0) {
+    state.health = Math.min(combat.health, state.health + Math.min(rested, dt) * perSecond)
+  }
+}
 
 // Sprinting drains stamina continuously, a dodge takes a lump. It comes back
 // after a short rest.

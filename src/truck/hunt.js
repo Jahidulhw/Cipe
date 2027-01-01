@@ -218,7 +218,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
     glow.color.setScalar(1)
     scare = escape.scare.duration
     speaker.play('scream', { volume: h.caught.scream })
-    trip.caught?.(combat.health * h.caught.loss, h.caught.floor, scare + h.caught.safety)
+    trip.caught?.(combat.health * h.caught.loss, h.caught.floor)
   }
 
   function stop() {
