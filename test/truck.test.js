@@ -1092,3 +1092,18 @@ test('his own approach does not count and the close encounter cannot be walked t
   assert.ok(!hunt.blocks(cipe, rightByHim))
   guest.leave()
 })
+
+test('leaving the beam on him slows the search but cannot freeze him forever', async () => {
+  const it = await encounter({ at: [-12, 0] }), { cipe, guest } = it, { hunt } = guest
+  hunt.start(1, cipe, true, Math.PI)
+  Object.assign(hunt.state, { x: -12, z: 12 })
+  const run = seconds => {
+    for (let i = 0; i < seconds * 60; i++) hunt.update(1/60, { cipe, yaw: Math.PI })
+  }
+  run(3)
+  assert.equal(hunt.distance, 12)
+  run(2)
+  assert.ok(hunt.distance < 10)
+  assert.equal(it.count('giggle'), 0)
+  guest.leave()
+})

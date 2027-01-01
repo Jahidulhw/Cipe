@@ -465,7 +465,7 @@ export const clownHunt = {
   approach: {
     radius: 10, cut: .5, fade: .18, behind: 2.8, side: .7, margin: .18,
     emerge: .85, vanish: .85, shade: .048, eyes: .17, rush: 10.5,
-    closing: .24, retreatSpeed: 1.8, edge: .76, retry: .35, clearance: .95, extra: 3,
+    closing: .24, retreatSpeed: 1.8, edge: .76, retry: .35, clearance: .95, extra: 3, watch: 4,
   },
   strays: { types: ['puppet', 'rabbit'], spawn: [8, 14], roam: [4, 10], notice: 4,
     speed: 1.05, health: 8, damage: 4, windup: .85 },

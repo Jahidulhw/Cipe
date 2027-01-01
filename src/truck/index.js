@@ -201,6 +201,7 @@ export async function createGuest({ renderer, scene, look, layout, route = deliv
       index = Math.max(0, Math.min(laps.length - 2, Number(new URLSearchParams(location.search).get('hunts')) - 1 || 0))
       while (index < laps.length - 1) {
         Object.assign(spot, back.at(back.length))
+        vehicle.uniforms.cabin.value = 0
         yield* blackout()
         vehicle.door.goal = 0
         vehicle.door.open.fill(0)

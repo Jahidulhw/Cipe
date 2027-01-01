@@ -43,7 +43,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
   const { boxes, terrain, half } = layout
   const { close, approach } = h
   const previous = new Vector3()
-  let evaded, rushing, cut, relocated, emerge, retry, alerted
+  let evaded, rushing, cut, relocated, emerge, retry, alerted, watching
   let beat, breath, leaning, sniffed, breathing
   const rig = createClown({
     ground: terrain.elevation,
@@ -93,7 +93,8 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
     breathing?.stop()
     say('')
     goal = state.look = null
-    memory = retreat = rethink = leaning = exposed = alerted = state.hunch = state.kneel = state.speed = 0
+    memory = retreat = rethink = leaning = exposed = alerted = watching = 0
+    state.hunch = state.kneel = state.speed = 0
     sniffed = false
     const { behind, side } = approach, s = Math.sin(yaw), c = Math.cos(yaw)
     speaker.play('giggle', { at: {
@@ -278,7 +279,7 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
       memory = rethink = retreat = 0
       evaded = rushing = false
       relocated = true
-      time = cut = emerge = alerted = 0
+      time = cut = emerge = alerted = watching = 0
       previous.copy(cipe)
       appear(0)
       hide.color.setScalar(approach.shade)
@@ -331,10 +332,11 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
         return
       }
       distance = gap(state, cipe)
+      const last = h.duration + (rushing ? approach.extra : 0)
       appear(MathUtils.smoothstep(time - emerge, 0, approach.emerge) *
-        (rushing ? 1 : MathUtils.smoothstep(h.duration - time, 0, approach.vanish)))
+        MathUtils.smoothstep(last - time, 0, approach.vanish))
       const approaching = closing > approach.closing || (closing > 0 && distance < close.touch)
-      if (!rushing && distance <= approach.radius && approaching &&
+      if (!rushing && time < h.duration - approach.vanish && distance <= approach.radius && approaching &&
           segmentClear(boxes, state.x, state.z, cipe.x, cipe.z)) {
         if (!evaded) {
           evade(cipe, yaw)
@@ -412,8 +414,10 @@ export function createHunt({ renderer, trip, bodies, scene, layout, look, random
       }
       // In the beam he watches from its edge. Noise draws him straight in,
       // and turning away lets him creep up from the side.
-      if (seen && alerted <= 0 && distance >= approach.radius && distance <= h.keepAway &&
-          facing(cipe, yaw, state) >= approach.edge * distance) {
+      const watched = seen && alerted <= 0 && distance >= approach.radius && distance <= h.keepAway &&
+        facing(cipe, yaw, state) >= approach.edge * distance
+      watching = watched ? watching + dt : 0
+      if (watched && watching < approach.watch) {
         state.speed = 0
         state.look = cipe
       } else {
